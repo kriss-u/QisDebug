@@ -62,8 +62,8 @@ The audience is anyone writing Qiskit code who suspects a bug in their circuits,
 
 *   **Recording overhead budget.** The brief suggested at most about 2 µs per appended instruction for source attribution, measured on a 10,000-gate build loop. This has not been measured or confirmed. Until it is, 1.0 measures and publishes the overhead, and does not commit to a number.
 *   **Detached analyzer on Windows and in sandboxes.** To verify: that a process started with `DETACHED_PROCESS` survives the parent's exit on Windows, and how macOS app sandboxes and CI runners treat it. The reader fallback keeps findings correct either way; this only affects how often the user waits.
-*   **Startup hook packaging.** The `QISDEBUG` route needs a `.pth` file at the root of `site-packages`. setuptools has no clean way to install one. To verify on a built wheel: whether to switch the build backend to hatchling.
-*   **Qiskit 2.x construction path.** The construction hook patches `QuantumCircuit.append`/`_append`. To verify on each supported Qiskit 2.x minor version: whether `qc.h()`, `qc.cx()` and the other standard-gate methods still pass through a patched Python path, or reach native code that skips it.
+*   **Startup hook packaging (resolved in stage 1).** The build backend is now hatchling. `[tool.hatch.build.targets.wheel.force-include]` places `qisdebug.pth` at the root of `site-packages` for both wheel and editable installs, verified in a clean virtual environment. `qisdebug run` still probes the hook and falls back to `python -m qisdebug._startup` where it does not fire.
+*   **Qiskit 2.x construction path (checked on 2.6.2).** Standard-gate methods reach `_append` through `_append_standard_gate` and Qiskit's `_OuterCircuitScopeInterface`, whose `.circuit` is the circuit; `measure`, `reset` and `unitary` go through `append` first; `compose` reaches neither and has its own wrapper. `qisdebug doctor` and the coverage record report whether gate methods reach the patch. Still to repeat on each new Qiskit minor version.
 *   **Prior art to verify: LintQ and QChecker.** Both are reported to be static checkers for Qiskit, and QChecker is reportedly evaluated on Bugs4Q. If confirmed, they are the baseline, and qisdebug's claim rests on the rules that need run-time facts (section 9 of the brief).
 *   **Thesis contribution (author, later).** Is the thesis claim passive full-lifecycle capture, or measured bug localization? The second needs an outside bug corpus, which brings back the Bugs4Q protocol questions.
 *   **Warnings and `--fail-on-findings`.** Default: only problems make the exit code non-zero, and warnings do not. This needs confirming once users have tried it.
@@ -633,6 +633,22 @@ Environment overrides are `QISDEBUG_DIR`, `QISDEBUG_INCLUDE` and `QISDEBUG_EXCLU
 | `tests/test_activation.py`, `test_construction.py`, `test_execution.py`, `test_transpile.py`, `test_store.py`, `test_breakpoints.py`, `test_watch.py` | Delete | Replaced by the tests above, or features removed. |
 | `.github/workflows/test.yml` | Modify | Install `.[dev]` (`viz` is gone). New jobs: `lint-imports`; a bare-wheel job that installs only the wheel, runs `QISDEBUG=1 python bench/patterns/p01_*/buggy.py`, then `qisdebug show --json`, and checks the expected finding; and a core-without-qiskit job. The smoke step also checks `qisdebug doctor` reports the startup hook. |
 | `.pre-commit-config.yaml` | Modify | Add a `lint-imports` hook beside pylint and pyright. |
+
+#### Stage 1 as built (2026-11-27)
+
+Stage 1 landed with these differences from the table above. Each is either a decision the code forced or a smaller detail the plan left open:
+
+- **Version.** `pyproject.toml` keeps the version semantic-release owns (`0.2.0`) instead of a hand-set `1.0.0b0`. `major_on_zero = true` is set, so the first breaking release from `main` or `beta` is numbered 1.0.0 or a 1.0.0 pre-release.
+- **Shared hook state** lives in `src/qisdebug/qiskit/hooks/__init__.py` (`HookContext`), not only a package marker. It holds the active session, program creation and the append attribution rule. An append is recorded only when every frame between the user's code and `_append` is qisdebug's wrapper, a method of the same circuit, a scope object whose `.circuit` is that circuit (`_OuterCircuitScopeInterface`, which Qiskit 2.x uses for standard gates), or Qiskit's control-flow builder. Any other library frame means Qiskit is building a circuit for itself (gate definitions inside `Statevector`, `to_gate`, `copy`), which is not recorded.
+- **`ProgramSpec`** is in `core/model.py`, and `Program` extends it, so `Recorder.add_program` takes one spec instead of nine arguments. Op records are an immutable `NamedTuple`; their position is set by `Recorder.add_ops` (the field is `position`, because a namedtuple field named `index` would shadow `tuple.index`).
+- **Program baselines.** A program created on its first append uses the length from before that append as its baseline, so the op-count check (`coverage.op_count_match`) compares like with like.
+- **Source classification is cached per filename**, not per code object. Code objects compare equal across files when their bytecode and name match.
+- **`qisdebug run --dir DIR`** sets the run directory (the plan's `--save`). `qisdebug run` probes the startup hook with `QISDEBUG=probe` before choosing between `python script.py` and `python -m qisdebug._startup script.py`.
+- **`src/qisdebug/cli/__main__.py`** adds `python -m qisdebug.cli`, for environments without the console script. Tests use it.
+- **Session end** writes the run with `manifest.analysis.state = "pending"`. Starting the detached analyzer is stage 2.
+- **Counts reads** through `BitArray.get_counts` (the Sampler path) return plain dicts and are not recorded. `Result.get_counts` and `Counts` lookups are.
+- **`GenericBackendV2`** is marked noisy (not ideal), since it simulates with a noise model when Aer is installed. Its `run` is recorded as the device call; the inner simulator call is not recorded separately.
+- **Import contracts** cover `qisdebug.core` and `qisdebug.cli` now; contracts for `qisdebug.gui` and `qisdebug.mcp` are added when those packages exist.
 
 ### Stage 2: shadow simulation and the first checks
 

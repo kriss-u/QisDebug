@@ -152,7 +152,8 @@ def state_after_line(script: Path, upto_line: int) -> Statevector:
     namespace: dict[str, object] = {}
     sys.path.insert(0, str(script.parent))
     try:
-        exec(  # pylint: disable=exec-used  # corpus scripts are our own files; this builds the circuit prefix only
+        # Corpus scripts are our own files; this builds the circuit prefix only.
+        exec(  # pylint: disable=exec-used
             "\n".join(script.read_text(encoding="utf-8").splitlines()[:upto_line]), namespace
         )
     finally:

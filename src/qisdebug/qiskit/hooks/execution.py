@@ -1,0 +1,357 @@
+"""Recording execution on backends and primitives, without changing what runs.
+
+The wrappers record the call (what circuit version, which backend and
+target, the shots and seeds) and pass the user's arguments through
+untouched. Results are recorded when the user reads ``job.result()``.
+
+Only the outermost ``run`` is recorded. ``GenericBackendV2.run`` delegates to
+an inner simulator, and the ``Backend*V2`` primitives call ``backend.run`` on
+a worker thread; the reentry guard covers the first, and the second is never
+recorded because a worker thread has no user frame to attribute it to.
+"""
+
+from __future__ import annotations
+
+import functools
+import sys
+import time
+from collections.abc import Callable
+from typing import Any, Literal
+
+import numpy as np
+
+from ...core import patches
+from ...core.model import Backend, Execution, ExecItem
+from ...core.recorder import new_id
+from .. import convert
+from . import HookContext, Reentry, active
+
+RESULT_TAG = "_qisdebug_execution"
+Kind = Literal["backend", "sampler", "estimator"]
+
+BACKENDS = (
+    ("qiskit.providers.basic_provider.basic_simulator", "BasicSimulator"),
+    ("qiskit.providers.fake_provider.generic_backend_v2", "GenericBackendV2"),
+    ("qiskit_aer.backends.aerbackend", "AerBackend"),
+)
+PRIMITIVES: tuple[tuple[str, str, Kind], ...] = (
+    ("qiskit.primitives", "StatevectorSampler", "sampler"),
+    ("qiskit.primitives", "StatevectorEstimator", "estimator"),
+    ("qiskit.primitives", "BackendSamplerV2", "sampler"),
+    ("qiskit.primitives", "BackendEstimatorV2", "estimator"),
+    ("qiskit_aer.primitives", "SamplerV2", "sampler"),
+    ("qiskit_aer.primitives", "EstimatorV2", "estimator"),
+)
+IDEAL = frozenset({"BasicSimulator", "StatevectorSampler", "StatevectorEstimator", "AerSimulator"})
+OPTION_KEYS = ("shots", "seed_simulator", "method", "memory", "seed")
+
+
+def install(resolve: Callable[[str, str], Any]) -> tuple[bool, list[str]]:
+    """Patch every backend and primitive that is importable; return whether any applied."""
+    applied = False
+    missing: list[str] = []
+    for module, name in BACKENDS:
+        owner = resolve(module, name)
+        if owner is None:
+            continue
+        if patches.patch(owner, "run", _backend_wrapper):
+            applied = True
+        else:
+            missing.append(f"{name}.run")
+    for module, name, kind in PRIMITIVES:
+        owner = resolve(module, name)
+        if owner is None:
+            continue
+        if patches.patch(owner, "run", _primitive_factory(kind)):
+            applied = True
+        else:
+            missing.append(f"{name}.run")
+    return applied, missing
+
+
+def describe_backend(backend: Any) -> Backend:
+    """Return what the run model needs to know about ``backend``."""
+    cls = type(backend).__name__
+    noise_model = _option(backend, "noise_model")
+    noisy = noise_model is not None or cls == "GenericBackendV2"
+    name = convert.backend_name(backend)
+    return Backend(
+        name=name,
+        cls=f"{type(backend).__module__}.{type(backend).__qualname__}",
+        target=convert.target_of(backend, name),
+        ideal=cls in IDEAL and not noisy,
+        noisy=noisy,
+    )
+
+
+def _option(backend: Any, key: str) -> Any:
+    options = getattr(backend, "options", None)
+    if options is None:
+        return None
+    try:
+        return getattr(options, key, None)
+    except AttributeError:
+        return None
+
+
+def _options(backend: Any, kwargs: dict[str, Any]) -> dict[str, float | int | str | bool | None]:
+    found: dict[str, float | int | str | bool | None] = {}
+    for key in OPTION_KEYS:
+        value = kwargs.get(key, _option(backend, key))
+        if isinstance(value, (bool, int, float, str)) or value is None:
+            if value is not None:
+                found[key] = value
+    found["noise_model"] = kwargs.get("noise_model", _option(backend, "noise_model")) is not None
+    return found
+
+
+def _item(context: HookContext, circuit: Any, at: Any, shots: int | None) -> ExecItem:
+    program_id = context.ensure_program(circuit, at)
+    with context.recorder.suspended():
+        circuit_b64 = convert.qpy_b64(circuit)
+    return ExecItem(
+        program=program_id,
+        version=context.recorder.version(program_id),
+        circuit_b64=circuit_b64,
+        shots=shots,
+    )
+
+
+def _backend_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(original)
+    def run(self: Any, run_input: Any, *args: Any, **kwargs: Any) -> Any:
+        context = active()
+        if context is None:
+            return original(self, run_input, *args, **kwargs)
+        # Fast frame access; inspect.stack() reads every frame's source.
+        frame = sys._getframe(1)  # pylint: disable=protected-access
+        site = context.site(frame)
+        circuits = list(run_input) if isinstance(run_input, (list, tuple)) else [run_input]
+        if site is None or not all(hasattr(c, "data") for c in circuits):
+            return original(self, run_input, *args, **kwargs)
+        with Reentry():
+            record: Execution | None = None
+            try:
+                options = _options(self, kwargs)
+                shots = options.get("shots")
+                record = context.recorder.add_execution(
+                    Execution(
+                        id=new_id(),
+                        kind="backend",
+                        at=site[0],
+                        backend=describe_backend(self),
+                        options=options,
+                        items=[
+                            _item(context, c, site[0], shots if isinstance(shots, int) else None)
+                            for c in circuits
+                        ],
+                    )
+                )
+            except Exception as error:  # never let recording stop the user's job
+                context.recorder.hook_error("execution", error)
+            started = time.perf_counter()
+            with context.recorder.suspended():
+                job = original(self, run_input, *args, **kwargs)
+            if record is not None:
+                _intercept_backend_result(context, job, record, circuits, started)
+        return job
+
+    return run
+
+
+def _intercept_backend_result(
+    context: HookContext, job: Any, record: Execution, circuits: list[Any], started: float
+) -> None:
+    original_result = getattr(job, "result", None)
+    if original_result is None:
+        return
+    state = {"done": False}
+
+    @functools.wraps(original_result)
+    def result(*args: Any, **kwargs: Any) -> Any:
+        try:
+            outcome = original_result(*args, **kwargs)
+        except BaseException as error:
+            if not state["done"]:
+                state["done"] = True
+                record.success = False
+                record.error = f"{type(error).__name__}: {error}"[:300]
+            raise
+        if not state["done"]:
+            state["done"] = True
+            try:
+                _ingest_backend_result(outcome, record, circuits, started)
+                setattr(
+                    outcome, RESULT_TAG, (record.id, [convert.program_id_of(c) for c in circuits])
+                )
+            except Exception as error:  # a result we can't read is a gap, not a crash
+                context.recorder.hook_error("execution", error)
+        return outcome
+
+    job.result = result
+
+
+def _ingest_backend_result(
+    outcome: Any, record: Execution, circuits: list[Any], started: float
+) -> None:
+    record.success = bool(getattr(outcome, "success", True))
+    record.duration = float(getattr(outcome, "time_taken", 0.0) or (time.perf_counter() - started))
+    for index, (item, circuit) in enumerate(zip(record.items, circuits)):
+        try:
+            counts = {str(k): int(v) for k, v in dict(outcome.get_counts(index)).items()}
+        except Exception:  # a result without counts (for example a statevector run)
+            continue
+        item.counts = counts
+        _, cregs = convert.registers(circuit)
+        item.counts_by_register = convert.split_counts(counts, cregs)
+        item.shots = item.shots or sum(counts.values())
+
+
+def _primitive_factory(kind: Kind) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    def factory(original: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(original)
+        def run(self: Any, pubs: Any, *args: Any, **kwargs: Any) -> Any:
+            context = active()
+            if context is None:
+                return original(self, pubs, *args, **kwargs)
+            # Fast frame access; inspect.stack() reads every frame's source.
+            frame = sys._getframe(1)  # pylint: disable=protected-access
+            site = context.site(frame)
+            if site is None:
+                return original(self, pubs, *args, **kwargs)
+            try:
+                pubs = list(pubs)
+            except TypeError:
+                return original(self, pubs, *args, **kwargs)
+            with Reentry():
+                record: Execution | None = None
+                try:
+                    record = context.recorder.add_execution(
+                        Execution(
+                            id=new_id(),
+                            kind=kind,
+                            at=site[0],
+                            backend=_primitive_backend(self),
+                            options={
+                                k: v
+                                for k, v in kwargs.items()
+                                if isinstance(v, (int, float, str, bool))
+                            },
+                            items=[_pub_item(context, pub, kind, site[0], kwargs) for pub in pubs],
+                        )
+                    )
+                except Exception as error:  # never let recording stop the user's job
+                    context.recorder.hook_error("execution", error)
+                started = time.perf_counter()
+                with context.recorder.suspended():
+                    job = original(self, pubs, *args, **kwargs)
+                if record is not None:
+                    _intercept_primitive_result(context, job, record, kind, started)
+            return job
+
+        return run
+
+    return factory
+
+
+def _primitive_backend(primitive: Any) -> Backend:
+    inner = getattr(primitive, "backend", None) or getattr(primitive, "_backend", None)
+    if inner is not None and not callable(inner):
+        described = describe_backend(inner)
+        return described.model_copy(update={"cls": f"{type(primitive).__name__}({described.cls})"})
+    cls = type(primitive).__name__
+    return Backend(
+        name=cls,
+        cls=f"{type(primitive).__module__}.{type(primitive).__qualname__}",
+        ideal=cls in IDEAL,
+    )
+
+
+def _pub_item(
+    context: HookContext, pub: Any, kind: Kind, at: Any, kwargs: dict[str, Any]
+) -> ExecItem:
+    circuit = _pub_circuit(pub)
+    item = _item(context, circuit, at, None) if circuit is not None else ExecItem()
+    try:
+        if kind == "sampler":
+            from qiskit.primitives.containers.sampler_pub import SamplerPub
+
+            coerced = SamplerPub.coerce(pub, kwargs.get("shots"))
+            item.shots = coerced.shots
+        else:
+            from qiskit.primitives.containers.estimator_pub import EstimatorPub
+
+            coerced = EstimatorPub.coerce(pub, kwargs.get("precision"))
+            item.observables = [
+                {str(k): float(v) for k, v in dict(term).items()}
+                for term in np.asarray(coerced.observables.tolist(), dtype=object).ravel()
+            ]
+        if coerced.circuit.num_parameters:
+            values = np.asarray(coerced.parameter_values.as_array(), dtype=float)
+            item.parameter_values = values.reshape(-1, coerced.circuit.num_parameters).tolist()
+    except Exception as error:  # an unusual PUB shape; the circuit is still recorded
+        context.recorder.hook_error("execution", error)
+    return item
+
+
+def _pub_circuit(pub: Any) -> Any | None:
+    if hasattr(pub, "data") and hasattr(pub, "num_qubits"):
+        return pub
+    circuit = getattr(pub, "circuit", None)
+    if circuit is not None and hasattr(circuit, "data"):
+        return circuit
+    if isinstance(pub, (tuple, list)) and pub and hasattr(pub[0], "data"):
+        return pub[0]
+    return None
+
+
+def _intercept_primitive_result(
+    context: HookContext, job: Any, record: Execution, kind: Kind, started: float
+) -> None:
+    original_result = getattr(job, "result", None)
+    if original_result is None:
+        return
+    state = {"done": False}
+
+    @functools.wraps(original_result)
+    def result(*args: Any, **kwargs: Any) -> Any:
+        try:
+            outcome = original_result(*args, **kwargs)
+        except BaseException as error:
+            if not state["done"]:
+                state["done"] = True
+                record.success = False
+                record.error = f"{type(error).__name__}: {error}"[:300]
+            raise
+        if not state["done"]:
+            state["done"] = True
+            try:
+                record.success = True
+                record.duration = time.perf_counter() - started
+                for index, item in enumerate(record.items):
+                    _ingest_pub(outcome[index], item, kind)
+            except Exception as error:  # a result we can't read is a gap, not a crash
+                context.recorder.hook_error("execution", error)
+        return outcome
+
+    job.result = result
+
+
+def _ingest_pub(pub_result: Any, item: ExecItem, kind: Kind) -> None:
+    data = pub_result.data
+    if kind == "estimator":
+        item.evs = [float(v) for v in np.asarray(data.evs, dtype=float).ravel()]
+        stds = getattr(data, "stds", None)
+        if stds is not None:
+            item.stds = [float(v) for v in np.asarray(stds, dtype=float).ravel()]
+        return
+    by_register: dict[str, dict[str, int]] = {}
+    for name, value in data.items():
+        get_counts = getattr(value, "get_counts", None)
+        if callable(get_counts):
+            counts: Any = get_counts()
+            by_register[str(name)] = {str(k): int(v) for k, v in dict(counts).items()}
+    item.counts_by_register = by_register or None
+    joined = pub_result.join_data()
+    item.counts = {str(k): int(v) for k, v in dict(joined.get_counts()).items()}
+    item.shots = int(joined.num_shots)

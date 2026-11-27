@@ -2,9 +2,9 @@
 
 QisDebug is published on [PyPI](https://pypi.org/project/qisdebug/).
 
-> **The 1.0 rewrite is in progress.** The code on the `rewrite/1.0` branch
-> exposes only the package version. To use QisDebug today, install the 0.2
-> release with `pip install "qisdebug<1"`. Its install guide is the
+> **The 1.0 rewrite is in progress.** The `rewrite/1.0` branch records runs
+> but does not analyse them yet. To use a released version, install 0.2 with
+> `pip install "qisdebug<1"`; its install guide is the
 > [0.2.0 INSTALL.md](https://github.com/kriss-u/QisDebug/blob/v0.2.0/INSTALL.md).
 
 ## Requirements
@@ -53,8 +53,14 @@ pip install -e ".[docs]"       # Sphinx toolchain for building documentation
 ## Verifying the install
 
 ```bash
-python -c "import qisdebug; print(qisdebug.__version__)"
+qisdebug doctor
 ```
+
+It prints the installed versions, whether the `QISDEBUG=1` startup hook fires
+in this interpreter, and whether each hook layer attaches to the installed
+Qiskit. The startup hook is a one-line `qisdebug.pth` file the package places
+in `site-packages`; it does nothing unless `QISDEBUG` is set. If it does not
+fire, `qisdebug run` still works by starting the session itself.
 
 ## Running the test suite
 

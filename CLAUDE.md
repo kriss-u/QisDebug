@@ -23,9 +23,10 @@ maintained library, not a demo.
 
 ## Status
 
-The `rewrite/1.0` branch has removed the 0.2 implementation. The package
-exposes only `__version__` until the stages below land. The source of truth
-for the design is:
+The `rewrite/1.0` branch has removed the 0.2 implementation and is building
+1.0 in stages. Stages 0 (pattern corpus) and 1 (recording core) are done:
+`QISDEBUG=1`, `qisdebug run` and `start()`/`end()` record complete run files.
+Analysis and findings are stage 2. The source of truth for the design is:
 
 - `docs/designs/qisdebug_1_0_design.md`: the design document, including the
   "Interfaces fixed by this plan" section and a per-stage list of every file

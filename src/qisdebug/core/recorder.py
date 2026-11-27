@@ -1,0 +1,261 @@
+"""In-memory recording for one session.
+
+Hooks call into a :class:`Recorder` while the user's program runs. Ops, the
+high-volume record, are kept as small slotted records; everything is turned
+into the validated models of :mod:`.model` once, by :meth:`Recorder.build_run`
+at the end of the session. All mutation happens under one lock, because user
+code may build circuits on several threads.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+import uuid
+import weakref
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Any, NamedTuple
+
+from .model import (
+    Coverage,
+    Execution,
+    HookError,
+    Lineage,
+    Manifest,
+    Op,
+    OpOrigin,
+    ParamValue,
+    Program,
+    ProgramSpec,
+    Read,
+    Run,
+    SourceLoc,
+    Transpile,
+)
+
+MAX_HOOK_ERRORS = 50
+
+
+def new_id() -> str:
+    """Return a short random id for a program, transpile or execution."""
+    return uuid.uuid4().hex[:12]
+
+
+class OpRecord(NamedTuple):
+    """One appended instruction, before conversion to :class:`~.model.Op`.
+
+    ``position`` is assigned by :meth:`Recorder.add_ops`; hooks pass 0. (A
+    namedtuple field cannot be called ``index``: that would shadow
+    ``tuple.index``.)
+    """
+
+    program: str
+    position: int
+    name: str
+    qubits: tuple[int, ...]
+    clbits: tuple[int, ...]
+    params: tuple[ParamValue, ...]
+    at: SourceLoc | None
+    callers: tuple[SourceLoc, ...]
+    origin: OpOrigin
+
+
+@dataclass(slots=True)
+class ProgramRecord:
+    """A tracked program and what is needed to check its op count at the end."""
+
+    model: Program
+    baseline: int
+    probe: Callable[[], int | None] | None = None
+    version: int = 0
+
+
+@dataclass
+class _State:
+    """Everything the recorder accumulates."""
+
+    programs: dict[str, ProgramRecord] = field(default_factory=dict)
+    ops: list[OpRecord] = field(default_factory=list)
+    lineage: list[Lineage] = field(default_factory=list)
+    transpiles: list[Transpile] = field(default_factory=list)
+    executions: list[Execution] = field(default_factory=list)
+    reads: list[Read] = field(default_factory=list)
+    coverage: Coverage = field(default_factory=Coverage)
+
+
+class Recorder:
+    """Thread-safe store for what the hooks observe during one session."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._state = _State()
+        self._local = threading.local()
+        self._subscribers: list[Callable[[str, Any], None]] = []
+        self.started = time.time()
+
+    @contextmanager
+    def suspended(self) -> Generator[None, None, None]:
+        """Stop recording on this thread for the duration of the block."""
+        self._local.depth = getattr(self._local, "depth", 0) + 1
+        try:
+            yield
+        finally:
+            self._local.depth -= 1
+
+    def is_suspended(self) -> bool:
+        """Return whether recording is suspended on this thread."""
+        return getattr(self._local, "depth", 0) > 0
+
+    def subscribe(self, callback: Callable[[str, Any], None]) -> None:
+        """Call ``callback(kind, record)`` for every record added from now on."""
+        with self._lock:
+            self._subscribers.append(callback)
+
+    def _notify(self, kind: str, record: Any) -> None:
+        for callback in self._subscribers:
+            try:
+                callback(kind, record)
+            except Exception as error:  # a subscriber must never break recording
+                self.hook_error("subscriber", error)
+
+    def add_program(
+        self,
+        spec: ProgramSpec,
+        baseline: int,
+        live: Any = None,
+        measure: Callable[[Any], int] | None = None,
+    ) -> str:
+        """Start tracking a program; ``live``/``measure`` let its op count be checked at the end."""
+        program_id = new_id()
+        probe: Callable[[], int | None] | None = None
+        if live is not None and measure is not None:
+            reference = weakref.ref(live)
+
+            def probe_count() -> int | None:
+                target = reference()
+                return None if target is None else measure(target)
+
+            probe = probe_count
+        model = Program(id=program_id, **spec.model_dump())
+        with self._lock:
+            self._state.programs[program_id] = ProgramRecord(model, baseline, probe)
+        self._notify("program", model)
+        return program_id
+
+    def has_program(self, program_id: str) -> bool:
+        """Return whether ``program_id`` is tracked by this session."""
+        with self._lock:
+            return program_id in self._state.programs
+
+    def resize_program(self, program_id: str, spec: ProgramSpec) -> None:
+        """Update a program's width and registers after the user added bits."""
+        with self._lock:
+            record = self._state.programs.get(program_id)
+            if record is not None:
+                record.model.num_qubits = spec.num_qubits
+                record.model.num_clbits = spec.num_clbits
+                record.model.qregs = spec.qregs
+                record.model.cregs = spec.cregs
+
+    def version(self, program_id: str) -> int:
+        """Return how many ops have been recorded on ``program_id`` so far."""
+        with self._lock:
+            record = self._state.programs.get(program_id)
+            return 0 if record is None else record.version
+
+    def add_ops(self, program_id: str, ops: list[OpRecord]) -> None:
+        """Append ops to a program; their ``index`` is assigned here."""
+        if not ops:
+            return
+        with self._lock:
+            record = self._state.programs.get(program_id)
+            if record is None:
+                return
+            start = record.baseline + record.version
+            indexed = [op._replace(position=start + offset) for offset, op in enumerate(ops)]
+            record.version += len(indexed)
+            self._state.ops.extend(indexed)
+        for op in indexed:
+            self._notify("op", op)
+
+    def add_lineage(self, edge: Lineage) -> None:
+        """Record that one program was derived from another."""
+        with self._lock:
+            self._state.lineage.append(edge)
+        self._notify("lineage", edge)
+
+    def add_transpile(self, record: Transpile) -> Transpile:
+        """Record a pass-manager run; the caller may keep filling in ``record``."""
+        with self._lock:
+            self._state.transpiles.append(record)
+        self._notify("transpile", record)
+        return record
+
+    def add_execution(self, record: Execution) -> Execution:
+        """Record a run call; the caller fills in results when they arrive."""
+        with self._lock:
+            self._state.executions.append(record)
+        self._notify("execution", record)
+        return record
+
+    def add_read(self, record: Read) -> None:
+        """Record a counts key the user's code looked up."""
+        with self._lock:
+            self._state.reads.append(record)
+        self._notify("read", record)
+
+    def hook_error(self, hook: str, error: BaseException) -> None:
+        """Record an exception a hook swallowed, so the gap shows in coverage."""
+        message = f"{type(error).__name__}: {error}"[:300]
+        with self._lock:
+            errors = self._state.coverage.hook_errors
+            if len(errors) < MAX_HOOK_ERRORS:
+                errors.append(HookError(hook=hook, message=message))
+
+    def set_hooks(self, hooks: dict[str, bool], missing: list[str]) -> None:
+        """Record which hook layers attached and which patch targets were missing."""
+        with self._lock:
+            self._state.coverage.hooks = dict(hooks)
+            self._state.coverage.missing_targets = list(missing)
+
+    def build_run(self, manifest: Manifest) -> Run:
+        """Convert everything recorded into a validated :class:`~.model.Run`."""
+        with self._lock:
+            state = self._state
+            coverage = state.coverage.model_copy(deep=True)
+            programs = []
+            for program_id, record in state.programs.items():
+                record.model.ops_recorded = record.version
+                programs.append(record.model)
+                if record.probe is not None:
+                    actual = record.probe()
+                    if actual is not None:
+                        coverage.op_count_match[program_id] = (
+                            actual == record.baseline + record.version
+                        )
+            ops = [
+                Op(
+                    program=op.program,
+                    index=op.position,
+                    name=op.name,
+                    qubits=list(op.qubits),
+                    clbits=list(op.clbits),
+                    params=list(op.params),
+                    at=op.at,
+                    callers=list(op.callers),
+                    origin=op.origin,
+                )
+                for op in state.ops
+            ]
+            return Run(
+                manifest=manifest,
+                programs=programs,
+                lineage=list(state.lineage),
+                ops=ops,
+                transpiles=list(state.transpiles),
+                executions=list(state.executions),
+                reads=list(state.reads),
+                coverage=coverage,
+            )

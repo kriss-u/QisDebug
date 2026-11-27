@@ -26,3 +26,9 @@ repos:
         language: system
         files: ^(src|tests)/.*\.py$
         pass_filenames: false
+      - id: import-linter
+        name: import-linter
+        entry: lint-imports
+        language: system
+        files: ^src/.*\.py$
+        pass_filenames: false

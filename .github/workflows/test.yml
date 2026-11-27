@@ -71,10 +71,35 @@ jobs:
       - name: Pyright
         run: pyright src tests
 
+      - name: Import contracts
+        run: lint-imports
+
       - name: Build and check distributions
         run: |
           uv build
           twine check --strict dist/*
+
+      - name: Bare install records a corpus script through the startup hook
+        run: |
           uv venv /tmp/smoke
           uv pip install --python /tmp/smoke dist/*.whl
-          cd /tmp && /tmp/smoke/bin/python -c "import qisdebug; print(qisdebug.__version__)"
+          /tmp/smoke/bin/qisdebug doctor
+          cd bench/patterns/p01_compose_not_inplace
+          QISDEBUG=1 QISDEBUG_DIR=/tmp/smoke-runs /tmp/smoke/bin/python buggy.py
+          /tmp/smoke/bin/qisdebug dump "$(ls -t /tmp/smoke-runs/*.qdrun | head -1)" > /tmp/run.json
+          /tmp/smoke/bin/python - <<'PY'
+          import json
+          run = json.load(open("/tmp/run.json"))
+          assert run["manifest"]["started_by"] == "env", run["manifest"]
+          assert all(run["coverage"]["hooks"].values()), run["coverage"]
+          lines = {op["at"]["line"] for op in run["ops"]}
+          assert 16 in lines, lines
+          print("bare install ok:", len(run["ops"]), "ops")
+          PY
+
+      - name: Core works with no SDK installed
+        run: |
+          uv venv /tmp/nosdk
+          uv pip install --python /tmp/nosdk --no-deps dist/*.whl
+          uv pip install --python /tmp/nosdk pydantic numpy pytest
+          /tmp/nosdk/bin/python -m pytest -p no:cacheprovider tests/test_core_no_qiskit.py

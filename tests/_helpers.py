@@ -1,0 +1,57 @@
+"""Helpers for recording code in-process or in a child process and loading the run."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import qisdebug
+from qisdebug.core.model import Op, Program, Run
+
+
+def record(body: Callable[[], object]) -> Run:
+    """Start a session, call ``body``, end the session and return the loaded run."""
+    qisdebug.start()
+    try:
+        body()
+    finally:
+        path = qisdebug.end()
+    assert path is not None
+    return qisdebug.load_run(path)
+
+
+def run_cli(
+    arguments: list[str], cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run ``qisdebug <arguments>`` as a child process."""
+    return subprocess.run(
+        [sys.executable, "-m", "qisdebug.cli", *arguments],
+        cwd=cwd,
+        env={**os.environ, **(env or {})},
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+
+def latest_run(run_dir: Path) -> Run:
+    """Load the newest run file in ``run_dir``."""
+    files = sorted(run_dir.glob("*.qdrun"), key=lambda p: p.stat().st_mtime)
+    assert files, f"no run file in {run_dir}"
+    return qisdebug.load_run(files[-1])
+
+
+def program_named(run: Run, name: str) -> Program:
+    """Return the only program in ``run`` with ``name``."""
+    found = [p for p in run.programs if p.name == name]
+    assert len(found) == 1, [p.name for p in run.programs]
+    return found[0]
+
+
+def ops_of(run: Run, program: Program) -> list[Op]:
+    """Return ``program``'s ops in order."""
+    return sorted((o for o in run.ops if o.program == program.id), key=lambda o: o.index)

@@ -1,0 +1,284 @@
+"""The run model: everything one recording session captured, as validated data.
+
+These models are what a ``.qdrun`` file holds (see :mod:`.runfile`) and what
+every surface reads. They contain only plain data -- names, integer indices,
+numbers, strings and base64 circuit bytes -- so the core never depends on an
+SDK's types. The recorder builds them once, at the end of a session, from its
+lightweight in-memory records.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+SCHEMA_VERSION = 1
+
+Severity = Literal["problem", "warning"]
+Tier = Literal["A", "B", "C", "D"]
+Stage = Literal["built", "transpiled", "executed"]
+LineageVia = Literal["copy", "assign_parameters", "compose", "inverse", "power", "transpile"]
+ParamValue = float | str
+OpOrigin = Literal["append", "compose", "derived"]
+
+
+class _Model(BaseModel):
+    """Base for run-file models: unknown fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class SourceLoc(_Model):
+    """A position in the user's source code."""
+
+    file: str
+    line: int
+    function: str
+    sha256: str | None = None
+
+
+class AnalysisState(_Model):
+    """Where analysis of this run stands."""
+
+    state: Literal["pending", "running", "done", "failed"] = "pending"
+    pid: int | None = None
+    started: float | None = None
+    version: str | None = None
+    error: str | None = None
+
+
+class Manifest(_Model):
+    """Who recorded the run, how, and with what."""
+
+    qisdebug: str
+    python: str
+    sdk: str
+    sdk_version: str | None = None
+    extras: dict[str, str] = Field(default_factory=dict)
+    script: str | None = None
+    argv: list[str] = Field(default_factory=list)
+    cwd: str
+    started: float
+    ended: float | None = None
+    started_by: Literal["start", "env", "run"] = "start"
+    analysis: AnalysisState = Field(default_factory=AnalysisState)
+
+
+class Register(_Model):
+    """A named register and the flat bit indices it covers."""
+
+    name: str
+    bits: list[int]
+
+
+class ProgramSpec(_Model):
+    """What a hook knows about a circuit when it starts tracking it."""
+
+    name: str | None = None
+    num_qubits: int
+    num_clbits: int
+    qregs: list[Register] = Field(default_factory=list)
+    cregs: list[Register] = Field(default_factory=list)
+    created_at: SourceLoc | None = None
+
+
+class Program(ProgramSpec):
+    """One circuit object the user built, copied, bound or transpiled."""
+
+    id: str
+    ops_recorded: int = 0
+
+
+class Lineage(_Model):
+    """A program derived from another one."""
+
+    child: str
+    parent: str
+    parent_version: int
+    via: LineageVia
+    at: SourceLoc | None = None
+    other: str | None = None
+    positional_binding: bool | None = None
+    parameter_order: list[str] | None = None
+
+
+class Op(_Model):
+    """One instruction appended to a program."""
+
+    program: str
+    index: int
+    name: str
+    qubits: list[int]
+    clbits: list[int]
+    params: list[ParamValue] = Field(default_factory=list)
+    at: SourceLoc | None = None
+    callers: list[SourceLoc] = Field(default_factory=list)
+    origin: OpOrigin = "append"
+
+
+class Target(_Model):
+    """The shape of a device or transpile target, for comparing two of them."""
+
+    name: str | None = None
+    num_qubits: int | None = None
+    basis: list[str] = Field(default_factory=list)
+    coupling: list[tuple[int, int]] | None = None
+
+
+class Layout(_Model):
+    """A transpiled circuit's layout, as virtual-to-physical index lists."""
+
+    input_qubits: int
+    initial: list[int]
+    final: list[int] | None = None
+
+
+class Pass(_Model):
+    """One transpiler pass."""
+
+    name: str
+    duration: float
+    depth: int | None = None
+    size: int | None = None
+    changed: bool = False
+    props_added: list[str] = Field(default_factory=list)
+    props_removed: list[str] = Field(default_factory=list)
+    props_changed: list[str] = Field(default_factory=list)
+    circuit_b64: str | None = None
+
+
+class Transpile(_Model):
+    """One pass-manager run over one circuit."""
+
+    id: str
+    input: str
+    input_version: int
+    output: str | None = None
+    at: SourceLoc | None = None
+    target: Target | None = None
+    passes: list[Pass] = Field(default_factory=list)
+    layout: Layout | None = None
+    duration: float = 0.0
+    batched: bool = False
+    output_b64: str | None = None
+
+
+class Backend(_Model):
+    """What a circuit ran on."""
+
+    name: str | None = None
+    cls: str
+    target: Target | None = None
+    ideal: bool = False
+    noisy: bool = False
+
+
+class ExecItem(_Model):
+    """One circuit (or PUB) within an execution, and its result."""
+
+    program: str | None = None
+    version: int | None = None
+    circuit_b64: str | None = None
+    shots: int | None = None
+    parameter_values: list[list[float]] | None = None
+    observables: list[dict[str, float]] | None = None
+    counts: dict[str, int] | None = None
+    counts_by_register: dict[str, dict[str, int]] | None = None
+    evs: list[float] | None = None
+    stds: list[float] | None = None
+
+
+class Execution(_Model):
+    """One ``run`` call on a backend or primitive."""
+
+    id: str
+    kind: Literal["backend", "sampler", "estimator"]
+    at: SourceLoc | None = None
+    backend: Backend
+    options: dict[str, float | int | str | bool | None] = Field(default_factory=dict)
+    items: list[ExecItem] = Field(default_factory=list)
+    duration: float | None = None
+    success: bool | None = None
+    error: str | None = None
+
+
+class Read(_Model):
+    """A counts key the user's code looked up."""
+
+    execution: str
+    item: int
+    key: str
+    at: SourceLoc
+
+
+class Assertion(_Model):
+    """An expectation recorded by an ``assert_*`` call."""
+
+    id: str
+    program: str
+    upto_op: int
+    kind: Literal["state", "distribution", "equivalent"]
+    expected: dict[str, list[float]] | dict[str, float] | str
+    atol: float = 1e-6
+    label: str | None = None
+    at: SourceLoc
+
+
+class FindingTarget(_Model):
+    """The part of the circuit a finding is about."""
+
+    program: str
+    op_start: int | None = None
+    op_end: int | None = None
+    stage: Stage = "built"
+
+
+class Finding(_Model):
+    """A check's report of something that looks wrong."""
+
+    id: str
+    rule: str
+    severity: Severity
+    tier: Tier
+    message: str
+    evidence: dict[str, float | int | str | bool | None | list[str]] = Field(default_factory=dict)
+    at: SourceLoc | None = None
+    related: list[SourceLoc] = Field(default_factory=list)
+    target: FindingTarget | None = None
+    next_step: str = ""
+
+
+class HookError(_Model):
+    """An exception a hook caught instead of letting it reach user code."""
+
+    hook: str
+    message: str
+
+
+class Coverage(_Model):
+    """What was and wasn't recorded or checked, so gaps are never silent."""
+
+    hooks: dict[str, bool] = Field(default_factory=dict)
+    missing_targets: list[str] = Field(default_factory=list)
+    hook_errors: list[HookError] = Field(default_factory=list)
+    op_count_match: dict[str, bool] = Field(default_factory=dict)
+    checks: dict[str, str] = Field(default_factory=dict)
+
+
+class Run(_Model):
+    """Everything one session recorded, plus its analysis once done."""
+
+    schema_version: int = Field(default=SCHEMA_VERSION, alias="schema")
+    manifest: Manifest
+    programs: list[Program] = Field(default_factory=list)
+    lineage: list[Lineage] = Field(default_factory=list)
+    ops: list[Op] = Field(default_factory=list)
+    transpiles: list[Transpile] = Field(default_factory=list)
+    executions: list[Execution] = Field(default_factory=list)
+    reads: list[Read] = Field(default_factory=list)
+    assertions: list[Assertion] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    coverage: Coverage = Field(default_factory=Coverage)
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)

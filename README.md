@@ -11,10 +11,12 @@
 
 A findings-first debugger for [Qiskit](https://www.ibm.com/quantum/qiskit).
 
-> **Status: 1.0 rewrite in progress.** This branch has removed the 0.2
-> implementation. The package currently exposes only its version, while the
-> 1.0 design is built stage by stage. For a working release, install
-> `pip install "qisdebug<1"` (0.2), which is documented in the
+> **Status: 1.0 rewrite in progress.** Recording works on this branch:
+> `QISDEBUG=1`, `qisdebug run` and `qisdebug.start()`/`end()` write a run file
+> holding every circuit, gate (with the source line that added it),
+> transpile and execution. Analysis, and so findings, arrive in the next
+> stage; until then `qisdebug dump` shows what was recorded. For a released
+> version, install `pip install "qisdebug<1"` (0.2), documented in the
 > [0.2.0 README](https://github.com/kriss-u/QisDebug/blob/v0.2.0/README.md).
 
 QisDebug 0.2 recorded everything that happened to a circuit (every gate,
@@ -31,8 +33,8 @@ it.
 
 ## What 1.0 will do
 
-Everything in this section is **planned, not yet implemented**. The full
-design is in
+Recording (the first subsection) is implemented; everything after it is
+**planned, not yet implemented**. The full design is in
 [`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0_design.md),
 and the brainstorm that led to it is in
 [`docs/designs/qisdebug_1_0.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0.md).
@@ -56,8 +58,14 @@ qisdebug.end()
 
 Recording never changes the circuit, options or job your backend receives,
 and never sends extra jobs to hardware. When the script ends, qisdebug writes
-one run file under `.qisdebug/runs/` and your program exits. Analysis runs in
-a separate process, so it never slows your program down.
+one run file under `.qisdebug/runs/` and your program exits. Analysis will run
+in a separate process, so it never slows your program down. Add `.qisdebug/`
+to your project's `.gitignore`.
+
+```bash
+qisdebug dump                      # the newest run, as JSON
+qisdebug doctor                    # versions, the startup hook, and which hook layers attach
+```
 
 ### Findings that point at code
 

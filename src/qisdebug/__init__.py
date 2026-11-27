@@ -1,14 +1,54 @@
-"""QisDebug: a findings-first debugger for Qiskit, being rebuilt for 1.0.
+"""QisDebug: a findings-first debugger for Qiskit (1.0, in development).
 
-The 0.2 implementation (replay timelines, watches, breakpoints, the Textual
-and pywebview viewers, and the 26-tool MCP server) has been removed. The 1.0
-design that replaces it is in ``docs/designs/qisdebug_1_0_design.md``. Until
-its stages land, this package exposes only its version. Install
-``qisdebug<1`` for the 0.2 release.
+Record a run without changing your code, in one of three ways::
+
+    QISDEBUG=1 python script.py
+    qisdebug run script.py
+
+or, in code, with flat calls that need no re-indenting::
+
+    import qisdebug
+
+    qisdebug.start()
+    # ... your existing Qiskit code ...
+    qisdebug.end()
+
+When recording ends, the run is written to one ``.qdrun`` file under
+``.qisdebug/runs/``. Importing this module patches nothing; only
+:func:`start` (or the ``QISDEBUG`` variable) does.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from .core import runfile
+from .core.config import Config
+from .core.errors import ExtraMissingError, QisDebugError, RunNotFoundError, RunSchemaError
+from .core.model import Finding, Run, Severity
+from .core.session import Session, end, recording, start
+
 __version__ = "0.2.0"
 
-__all__ = ["__version__"]
+
+def load_run(path: str | Path) -> Run:
+    """Read and validate the run file at ``path``."""
+    return runfile.read(Path(path))
+
+
+__all__ = [
+    "Config",
+    "ExtraMissingError",
+    "Finding",
+    "QisDebugError",
+    "Run",
+    "RunNotFoundError",
+    "RunSchemaError",
+    "Session",
+    "Severity",
+    "__version__",
+    "end",
+    "load_run",
+    "recording",
+    "start",
+]

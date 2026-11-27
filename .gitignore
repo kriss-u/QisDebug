@@ -13,3 +13,6 @@ docs/_build/
 .vscode/
 .idea/
 docs/reference/
+
+# QisDebug run files
+.qisdebug/

@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
 
 [project]
 name = "qisdebug"
@@ -38,7 +38,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=7",
+    "hypothesis>=6",
     "pylint==4.1.3",
+    "import-linter>=2.1",
     "astroid==4.3.4",
     "pylint-pydantic==0.4.1",
     "pyright==1.1.414",
@@ -56,11 +58,33 @@ Documentation = "https://qisdebug.readthedocs.io"
 Issues = "https://github.com/kriss-u/QisDebug/issues"
 Changelog = "https://github.com/kriss-u/QisDebug/blob/main/CHANGELOG.md"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[project.scripts]
+qisdebug = "qisdebug.cli.main:main"
 
-[tool.setuptools.package-data]
-"qisdebug" = ["py.typed"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/qisdebug"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/qisdebug.pth" = "qisdebug.pth"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "bench", "docs", "README.md", "INSTALL.md", "CONTRIBUTING.md", "CHANGELOG.md", "CITATION.cff", "LICENSE"]
+
+[tool.importlinter]
+root_packages = ["qisdebug"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core is SDK-neutral and knows no surface"
+type = "forbidden"
+source_modules = ["qisdebug.core"]
+forbidden_modules = ["qisdebug.qiskit", "qisdebug.cli", "qiskit", "qiskit_aer"]
+
+[[tool.importlinter.contracts]]
+name = "the CLI never imports the SDK or its adapter"
+type = "forbidden"
+source_modules = ["qisdebug.cli"]
+forbidden_modules = ["qisdebug.qiskit", "qiskit", "qiskit_aer"]
 
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
@@ -71,7 +95,7 @@ version_variables = [
 commit_parser = "conventional"
 tag_format = "v{version}"
 allow_zero_version = true
-major_on_zero = false
+major_on_zero = true
 # CITATION.cff's version is stamped via version_variables above; its release
 # date has no built-in stamper, so the build step sets it and assets commits it.
 build_command = "python .github/scripts/stamp_citation_date.py && python -m build"

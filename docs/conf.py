@@ -44,17 +44,20 @@ autodoc_default_options = {
     "exclude-members": "model_config",
 }
 autodoc_member_order = "bysource"
-autodoc_typehints = "description"
+# sphinx-autodoc-typehints documents every parameter type, and autodoc's own
+# typehint recording is off. Autodoc evaluates hints against module globals
+# only, so a name bound under TYPE_CHECKING (e.g. QisDebug inside
+# _hooks.execution.TimelineHandle) makes it fall back to raw strings, and a raw
+# "type" then fuzzy-matches the event models' ``type`` fields. The extension
+# runs TYPE_CHECKING blocks itself, so its hints resolve.
+autodoc_typehints = "none"
+always_document_param_types = True
 # Methods overriding a third-party base (e.g. Textual's Screen.compose) would
 # otherwise inherit that library's Markdown docstring, which isn't valid reST.
 autodoc_inherit_docstrings = False
 # The MCP SDK is an optional extra imported at module level by the server, so
 # it's mocked to let the server module be documented without installing it.
 autodoc_mock_imports = ["mcp"]
-# Every module uses postponed annotations, so a bare ``type`` hint reaches the
-# Python domain as the string "type", whose fuzzy lookup then links it to one
-# of the event models' ``type`` fields. Qualifying it avoids that wrong link.
-autodoc_type_aliases = {"type": "builtins.type"}
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),

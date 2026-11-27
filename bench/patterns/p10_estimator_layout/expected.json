@@ -1,0 +1,26 @@
+{
+  "id": "p10",
+  "title": "Estimator observable not mapped with apply_layout after transpiling",
+  "tier": "B",
+  "symptom": "Buggy measures physical qubit 0 (virtual qubit 1) and prints <Z0>=1.00; fixed prints <Z0>=-1.00.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "R7",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 13,
+        "line_contains": "result = StatevectorEstimator().run([(isa, observable)]).result()"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

@@ -1,0 +1,126 @@
+# Bug-pattern corpus
+
+Each directory here holds a small Qiskit 2.x program with a known bug, and
+states what QisDebug 1.0 must report about it. It is the acceptance test for
+the 1.0 checks (design goal G2). A new check starts by adding a pattern here,
+then writing the check that makes it pass. The corpus is not shipped in the
+wheel.
+
+The patterns use Qiskit's built-in `BasicSimulator`, `StatevectorEstimator`
+and `GenericBackendV2`, so they run without Aer. Only `n01_noisy_backend`
+needs `qiskit-aer`. All randomness is seeded, so every script prints the same
+output on every run.
+
+## Layout
+
+A bug pattern (`pNN_*`) has three or four files:
+
+| File | Contents |
+| --- | --- |
+| `buggy.py` | The program with the bug. It runs to completion and prints its result. |
+| `fixed.py` | The same program with the bug fixed. |
+| `expected.json` | What QisDebug must report on each script (format below). |
+| `expectations.json` | Tier D patterns only: the states an assertion, a baseline or an agent would supply. |
+
+A negative control (`nNN_*`) or the secrets case (`s01_secrets`) has a single
+`script.py` and `expected.json`.
+
+## Tiers
+
+| Tier | Source of the oracle | Patterns |
+| --- | --- | --- |
+| A | Built vs executed: what ran differs from what was built | p08, p09, n01 |
+| B | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, n02, s01 |
+| C | The user's own result lookups | p04 |
+| D | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13 |
+
+Tier D bugs are wrong but valid circuits: the program does exactly what the
+code says. QisDebug reports nothing for them unless it's given an
+expectation. Their `expected.json` says so, and the expectations that do
+localize them are in `expectations.json`.
+
+## `expected.json`
+
+```text
+{
+  "id": "p01",
+  "title": "one line",
+  "tier": "A" | "B" | "C" | "D",
+  "symptom": "what the buggy and fixed scripts print, and why it matters",
+  "symptom_kind": "differs" | "none",    # "differs": buggy and fixed print different output
+  "requires": ["aer"],                     # extras needed to run the script
+  "argv": [...], "env": {...},             # optional: how to run the script
+  "forbidden_strings": [...],              # optional: must not appear in any QisDebug output
+  "buggy" | "fixed" | "script": {
+    "script": "buggy.py",
+    "expect": [                            # findings that must be reported
+      {"rule": "R1", "severity": "problem" | "warning", "file": "buggy.py",
+       "line": 16, "line_contains": "qc.compose(bell_pair())"}
+    ],
+    "allow": ["R5"],                       # other rules that may also fire (warnings or problems)
+    "require_skips": [                     # coverage entries that must say a check was skipped
+      {"check": "A1", "reason_contains": "noisy"}
+    ],
+    "with_expectations": {                 # tier D only
+      "file": "expectations.json",
+      "first_failing": "buggy.py:19" | null
+    }
+  }
+}
+```
+
+Any problem finding that is not in `expect` or `allow` fails the pattern.
+`line_contains` is checked against `line`, so if a script is edited and the
+line moves, the corpus test fails instead of silently pointing at the wrong
+code.
+
+## `expectations.json`
+
+```text
+{
+  "expectations": [
+    {"at": "buggy.py:19", "at_contains": "qc.cx(1, 0)", "fixed_at_contains": "qc.cx(0, 1)",
+     "state": {"<basis label>": [re, im], ...}, "atol": 1e-6}
+  ]
+}
+```
+
+`state` is the exact state the circuit should be in after the line in `at`,
+written as sparse amplitudes keyed in Qiskit's little-endian bit order.
+Measurements are removed before comparing. The states were computed from
+`fixed.py` with `qiskit.quantum_info.Statevector`, not written by hand. On
+`buggy.py` every point before `first_failing` must pass and `first_failing`
+must fail. On `fixed.py`, where each point is the line holding
+`fixed_at_contains` (the fix can change the line itself), every point must
+pass.
+
+## Patterns
+
+| Id | Bug | Rule | Severity |
+| --- | --- | --- | --- |
+| p01 | `compose()` without `inplace=True` drops the subroutine | R1 | problem |
+| p02 | `assign_parameters([...])` binds in alphabetical, not creation, order | R6 | warning |
+| p03 | `measure_all()` over existing classical bits adds a second register | R2 | warning |
+| p04 | Counts key read big-endian; Qiskit keys are little-endian | C1 | problem |
+| p05 | Off-by-one loop leaves a measured qubit with no gate | R5 | warning |
+| p06 | Gate placed after the qubit's final measurement | R3 | warning |
+| p07 | Two qubits measured into the same classical bit | R4 | warning |
+| p08 | Gates added after `transpile()` never reach the executed circuit | R8 | problem |
+| p09 | Transpiled for one backend, run on another | R9 | problem |
+| p10 | Estimator observable not mapped with `apply_layout` | R7 | problem |
+| p11 | QPE kickback with `crz` where `cp` is needed | tier D | |
+| p12 | `cx` with control and target swapped | tier D | |
+| p13 | Hand-written inverse QFT missing its swaps | tier D | |
+| n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
+| n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
+| s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | R1 | problem |
+
+Notes from building the corpus on qiskit 2.6.2:
+
+- In p09 both `GenericBackendV2` instances report the same name
+  (`generic_backend_3q`). R9 has to compare coupling maps and basis gates, not
+  backend names. A simulator ignores the coupling map, so the counts don't
+  change; on hardware the circuit would be rejected or rerouted.
+- In p11 and p13 the buggy scripts print identical counts. That's a
+  coincidence of the two circuits, not an error: their exact output
+  distributions are the same.

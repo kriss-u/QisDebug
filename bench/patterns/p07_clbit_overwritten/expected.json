@@ -1,0 +1,26 @@
+{
+  "id": "p07",
+  "title": "Two qubits measured into the same classical bit",
+  "tier": "B",
+  "symptom": "Buggy prints only '01'; fixed prints roughly equal '10' and '11'.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "R4",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 10,
+        "line_contains": "qc.measure(1, 0)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

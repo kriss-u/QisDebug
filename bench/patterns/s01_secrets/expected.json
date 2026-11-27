@@ -1,0 +1,33 @@
+{
+  "id": "s01",
+  "title": "Credentials must never reach a run file or MCP response",
+  "tier": "B",
+  "symptom": "The compose result is dropped (R1), on a source line that holds a token literal.",
+  "symptom_kind": "none",
+  "requires": [],
+  "argv": [
+    "--token",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ],
+  "env": {
+    "QISKIT_IBM_TOKEN": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "forbidden_strings": [
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ],
+  "script": {
+    "script": "script.py",
+    "expect": [
+      {
+        "rule": "R1",
+        "severity": "problem",
+        "file": "script.py",
+        "line": 34,
+        "line_contains": "qc.compose(entangler("
+      }
+    ],
+    "allow": [
+      "R5"
+    ]
+  }
+}

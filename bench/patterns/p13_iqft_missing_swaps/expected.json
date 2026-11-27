@@ -1,0 +1,26 @@
+{
+  "id": "p13",
+  "title": "Hand-written inverse QFT missing its swaps",
+  "tier": "D",
+  "symptom": "",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [],
+    "allow": [],
+    "with_expectations": {
+      "file": "expectations.json",
+      "first_failing": "buggy.py:27"
+    }
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": [],
+    "with_expectations": {
+      "file": "expectations.json",
+      "first_failing": null
+    }
+  }
+}

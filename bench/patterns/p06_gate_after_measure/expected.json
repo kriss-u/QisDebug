@@ -1,0 +1,26 @@
+{
+  "id": "p06",
+  "title": "A gate placed after the qubit's final measurement",
+  "tier": "B",
+  "symptom": "Buggy prints roughly equal '0' and '1'; fixed prints only '0'.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "R3",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 9,
+        "line_contains": "qc.h(0)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

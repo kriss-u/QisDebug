@@ -1,0 +1,28 @@
+{
+  "id": "p01",
+  "title": "compose() without inplace=True drops the subroutine",
+  "tier": "B",
+  "symptom": "Buggy prints only '00'; fixed prints roughly equal '00' and '11'.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "R1",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 16,
+        "line_contains": "qc.compose(bell_pair())"
+      }
+    ],
+    "allow": [
+      "R5"
+    ]
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

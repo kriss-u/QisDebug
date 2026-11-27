@@ -1,0 +1,26 @@
+{
+  "id": "p04",
+  "title": "Reading a counts key in big-endian order when Qiskit's keys are little-endian",
+  "tier": "C",
+  "symptom": "Buggy prints 0.00; fixed prints 1.00.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "C1",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 10,
+        "line_contains": "p_q0_one = counts.get(\"10\", 0) / 1000"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

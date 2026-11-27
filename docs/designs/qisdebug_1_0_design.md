@@ -565,13 +565,14 @@ Environment overrides are `QISDEBUG_DIR`, `QISDEBUG_INCLUDE` and `QISDEBUG_EXCLU
 | `bench/patterns/p08_stale_transpiled_circuit/…` | Create | P8, R8. |
 | `bench/patterns/p09_target_mismatch/…` | Create | P9, R9. |
 | `bench/patterns/p10_estimator_layout/…` | Create | P10, R7. |
-| `bench/patterns/p11_qpe_crz_vs_cp/…` | Create | P11, from `examples/bug_1.py`. `expected.json` requires a finding only when the included assertion is present, to show the tier D path. |
+| `bench/patterns/p11_qpe_crz_vs_cp/{buggy.py,fixed.py,_qpe.py,expected.json,expectations.json}` | Create | P11, from `examples/bug_1.py`. No rule fires on it. `expectations.json` holds the states an agent or `qisdebug check` would supply (computed from `fixed.py` with `Statevector`), and `expected.json` names the first one that must fail. The expectations live in a file rather than an `assert_state` call so the script runs before stage 3a; assertions are tested in stage 3a. |
 | `bench/patterns/p12_swapped_control/…` | Create | P12, tier D, same form as P11. |
 | `bench/patterns/p13_iqft_missing_swaps/…` | Create | P13, tier D, same form as P11. |
 | `bench/patterns/n01_noisy_backend/script.py, expected.json` | Create | Negative control N1: a correct circuit on `AerSimulator.from_backend(...)` must give `skipped: noisy or non-ideal backend`, never a problem. |
 | `bench/patterns/n02_qubit_reuse/…` | Create | Negative control N2: intentional mid-circuit measure and reset must stay quiet or report `skipped: dynamic`. |
 | `bench/patterns/s01_secrets/script.py, expected.json` | Create | S1: a fake token in `argv`, in `QISKIT_IBM_TOKEN`, in a `QiskitRuntimeService(token=...)` call that fails offline, and on a flagged source line. The test fails if the token appears anywhere in the output. |
-| `bench/overhead.py` | Create | Measures per-op recording overhead on a 10,000-gate loop with and without recording. Prints microseconds per op for the docs. |
+| `bench/overhead.py` | Create | Measures per-op recording overhead on a 10,000-gate loop with and without recording. Prints microseconds per op for the docs. Until `qisdebug.start` exists it measures only the baseline. |
+| `tests/test_pattern_corpus.py` | Create | Checks the corpus itself, without QisDebug code: every `expected.json` validates against a Pydantic schema, every expected line still holds its `line_contains` text, every script runs, buggy and fixed outputs differ where `symptom_kind` says so, and on tier D patterns the first failing expectation on `buggy.py` is the stated one while all pass on `fixed.py`. This is the stage 0 exit check. `tests/test_corpus.py` (stage 2) adds the check that QisDebug reports the expected findings. |
 
 ### Stage 1: recording core
 

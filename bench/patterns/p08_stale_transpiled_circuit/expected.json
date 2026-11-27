@@ -1,0 +1,26 @@
+{
+  "id": "p08",
+  "title": "Gates added after transpile() never reach the executed circuit",
+  "tier": "A",
+  "symptom": "Buggy prints <ZZ>=0.00; fixed prints <ZZ>=1.00.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "R8",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 11,
+        "line_contains": "result = StatevectorEstimator().run([(isa, SparsePauliOp(\"ZZ\"))]).result()"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

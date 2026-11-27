@@ -1,0 +1,36 @@
+{
+  "expectations": [
+    {
+      "at": "buggy.py:7",
+      "at_contains": "qc.h(0)",
+      "state": {
+        "00": [
+          0.7071067812,
+          0.0
+        ],
+        "01": [
+          0.7071067812,
+          0.0
+        ]
+      },
+      "atol": 1e-06,
+      "fixed_at_contains": "qc.h(0)"
+    },
+    {
+      "at": "buggy.py:8",
+      "at_contains": "qc.cx(1, 0)",
+      "state": {
+        "00": [
+          0.7071067812,
+          0.0
+        ],
+        "11": [
+          0.7071067812,
+          0.0
+        ]
+      },
+      "atol": 1e-06,
+      "fixed_at_contains": "qc.cx(0, 1)"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "n01",
+  "title": "Correct circuit on a noisy backend (false-positive guard)",
+  "tier": "A",
+  "symptom": "Noise produces '01' and '10' outcomes that an ideal Bell pair never gives. They must not be reported as impossible outcomes.",
+  "symptom_kind": "none",
+  "requires": [
+    "aer"
+  ],
+  "script": {
+    "script": "script.py",
+    "expect": [],
+    "allow": [],
+    "require_skips": [
+      {
+        "check": "A1",
+        "reason_contains": "noisy"
+      }
+    ]
+  }
+}

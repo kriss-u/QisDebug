@@ -1,0 +1,26 @@
+{
+  "id": "p11",
+  "title": "QPE kickback uses crz where cp is needed",
+  "tier": "D",
+  "symptom": "",
+  "symptom_kind": "differs",
+  "requires": [],
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [],
+    "allow": [],
+    "with_expectations": {
+      "file": "expectations.json",
+      "first_failing": "buggy.py:20"
+    }
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": [],
+    "with_expectations": {
+      "file": "expectations.json",
+      "first_failing": null
+    }
+  }
+}

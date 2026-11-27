@@ -1,0 +1,26 @@
+{
+  "id": "p12",
+  "title": "cx with control and target swapped",
+  "tier": "D",
+  "symptom": "Buggy prints '00' and '01'; fixed prints '00' and '11'.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [],
+    "allow": [],
+    "with_expectations": {
+      "file": "expectations.json",
+      "first_failing": "buggy.py:8"
+    }
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": [],
+    "with_expectations": {
+      "file": "expectations.json",
+      "first_failing": null
+    }
+  }
+}

@@ -100,6 +100,8 @@ def _start_records(
     records = []
     for circuit in items:
         program_id = context.ensure_program(circuit, site[0])
+        with context.recorder.suspended():
+            input_b64 = convert.qpy_b64(circuit)
         records.append(
             context.recorder.add_transpile(
                 Transpile(
@@ -109,6 +111,7 @@ def _start_records(
                     at=site[0],
                     target=target,
                     batched=batched,
+                    input_b64=input_b64,
                 )
             )
         )

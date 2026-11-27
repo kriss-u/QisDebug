@@ -9,7 +9,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from _helpers import latest_run, run_cli
+from _helpers import latest_run, run_cli, run_python
 
 import qisdebug
 
@@ -41,14 +41,7 @@ def _via_pth(tmp_path: Path, script: Path, env: dict[str, str]) -> subprocess.Co
         f"import site, runpy; site.addsitedir({str(site_dir)!r}); "
         f"runpy.run_path({str(script)!r}, run_name='__main__')"
     )
-    return subprocess.run(
-        [sys.executable, "-c", bootstrap],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
-    )
+    return run_python(bootstrap, env)
 
 
 def test_pth_line_starts_a_session_only_when_the_variable_is_set(
@@ -111,7 +104,7 @@ def test_qisdebug_run_json_summary(tmp_path: Path, run_dir: Path) -> None:
     result = run_cli(["run", "--json", "--dir", str(run_dir), str(script)], cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     summary = json.loads(result.stdout[result.stdout.index("{") :])
-    assert summary["ops"] == 2 and summary["analysis"] == "pending"
+    assert summary["ops"] == 2 and summary["analysis"] == "done"
     assert qisdebug.load_run(summary["run"]).ops[0].name == "h"
 
 

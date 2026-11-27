@@ -8,6 +8,9 @@ Commands in this release:
   process with ``QISDEBUG=1``; if this interpreter's ``.pth`` startup hook does
   not fire, the child starts the session through ``qisdebug._startup``
   instead. The script's exit code becomes this command's exit code.
+* ``qisdebug show [RUN] [--json]`` -- print the verdict: findings, skipped
+  checks and coverage gaps. Analyses the run first if nothing else has.
+* ``qisdebug analyze RUN [--force]`` -- run the checks on a run file again.
 * ``qisdebug dump [RUN]`` -- print a run file as indented JSON.
 * ``qisdebug doctor`` -- report versions, extras, the startup hook and which
   hook layers attach on the installed Qiskit.
@@ -23,13 +26,14 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from ..core import runfile, session
+from ..core import analyzer, runfile, session
 from ..core.config import Config
 from ..core.errors import QisDebugError
 from ..core.model import Run
+from .render import verdict
 
 EXIT_FINDINGS = 3
 EXIT_INTERRUPTED = 130
@@ -53,6 +57,16 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("-m", dest="module", help="run a module, as python -m does")
     run.add_argument("target", nargs=argparse.REMAINDER, help="script.py [args...], or args for -m")
 
+    show = commands.add_parser("show", help="print a run's findings")
+    show.add_argument("run", nargs="?", type=Path)
+    show.add_argument("--json", action="store_true")
+
+    analyze = commands.add_parser("analyze", help="run the checks on a run file")
+    analyze.add_argument("run", type=Path)
+    analyze.add_argument(
+        "--force", action="store_true", help="analyse again even if already analysed"
+    )
+
     dump = commands.add_parser("dump", help="print a run file as JSON")
     dump.add_argument("run", nargs="?", type=Path)
 
@@ -64,23 +78,31 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``qisdebug`` command line and return its exit code."""
     session.discard()
-    args = _parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+    parser = _parser()
+    args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
     if args.version:
         print(f"qisdebug {_version()}")
         return 0
+    handler = COMMANDS.get(args.command or "")
+    if handler is None:
+        parser.print_help()
+        return 2
     try:
-        if args.command == "run":
-            return _run(args)
-        if args.command == "dump":
-            print(runfile.dump_json(_resolve_run(args.run)))
-            return 0
-        if args.command == "doctor":
-            return _doctor(args.json)
+        return handler(args)
     except QisDebugError as error:
         print(f"qisdebug: {error}", file=sys.stderr)
         return 2
-    _parser().print_help()
-    return 2
+
+
+def _analyze(args: argparse.Namespace) -> int:
+    run = analyzer.analyze(args.run, force=args.force)
+    print(verdict(run, args.run))
+    return 0 if run.manifest.analysis.state == "done" else 1
+
+
+def _dump(args: argparse.Namespace) -> int:
+    print(runfile.dump_json(_resolve_run(args.run)))
+    return 0
 
 
 def _version() -> str:
@@ -146,12 +168,24 @@ def _run(args: argparse.Namespace) -> int:
     if run_path is None:
         print("qisdebug: the script ended without writing a run file", file=sys.stderr)
         return code
-    run = runfile.read(run_path)
+    run = analyzer.analyze(run_path)
     if args.json:
         print(json.dumps(_summary(run, run_path, code), indent=2))
     else:
-        print(_summary_line(run, run_path), file=sys.stderr)
+        print(verdict(run, run_path), file=sys.stderr)
+    if args.fail_on_findings and any(f.severity == "problem" for f in run.findings) and code == 0:
+        return EXIT_FINDINGS
     return code
+
+
+def _show(args: argparse.Namespace) -> int:
+    path = _resolve_run(args.run)
+    run = analyzer.ensure_analyzed(path)
+    if args.json:
+        print(json.dumps(_summary(run, path, 0) | {"exit_code": None}, indent=2))
+    else:
+        print(verdict(run, path))
+    return 0
 
 
 def _summary(run: Run, path: Path, exit_code: int) -> dict[str, object]:
@@ -168,17 +202,8 @@ def _summary(run: Run, path: Path, exit_code: int) -> dict[str, object]:
     }
 
 
-def _summary_line(run: Run, path: Path) -> str:
-    hooks = ", ".join(name for name, ok in run.coverage.hooks.items() if not ok)
-    gaps = f"; layers not attached: {hooks}" if hooks else ""
-    return (
-        f"qisdebug: recorded {len(run.programs)} circuits, {len(run.ops)} ops, "
-        f"{len(run.transpiles)} transpiles, {len(run.executions)} executions{gaps}\n"
-        f"qisdebug: analysis: {run.manifest.analysis.state} -> {path}"
-    )
-
-
-def _doctor(as_json: bool) -> int:
+def _doctor(args: argparse.Namespace) -> int:
+    as_json = bool(args.json)
     from importlib import metadata
 
     versions: dict[str, str | None] = {}
@@ -220,3 +245,12 @@ def _doctor(as_json: bool) -> int:
         print(f"  missing target: {missing}")
     print(f"run directory: {result['run_dir']}")
     return 0
+
+
+COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "run": _run,
+    "show": _show,
+    "analyze": _analyze,
+    "dump": _dump,
+    "doctor": _doctor,
+}

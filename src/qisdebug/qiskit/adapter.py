@@ -8,11 +8,15 @@ as not attached, with the missing targets listed in the run's coverage.
 
 from __future__ import annotations
 
-from ..core.adapter import InstallReport
+from collections.abc import Callable
+
+from ..core.adapter import InstallReport, Skip
+from ..core.budget import Budget
+from ..core.checks import CheckContext, CheckResult
 from ..core.config import Config
 from ..core.recorder import Recorder
 from ..core.source import SourceLocator
-from . import hooks
+from . import checks, hooks, shadow
 from .compat import distribution_version, resolve
 from .hooks import construction, execution, results, transpile
 
@@ -70,6 +74,16 @@ class QiskitAdapter:
     def sdk_version(self) -> str | None:
         """Return the installed Qiskit version."""
         return distribution_version("qiskit")
+
+    def exact_distribution(
+        self, circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
+    ) -> dict[str, float] | Skip:
+        """Return a recorded circuit's exact outcome distribution, keyed like Qiskit counts."""
+        return shadow.exact_distribution(circuit_b64, parameter_values, budget)
+
+    def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
+        """Return the Qiskit-specific checks (R7, R9)."""
+        return list(checks.CHECKS)
 
     def extras(self) -> dict[str, str]:
         """Return versions of optional Qiskit packages that are installed."""

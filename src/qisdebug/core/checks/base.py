@@ -1,0 +1,183 @@
+"""The types every check shares: results, the run index, the context and finding builder.
+
+Kept apart from the package ``__init__`` so the rule modules can import them
+without importing the registry that imports the rule modules.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, Field
+
+from ..budget import Budget
+from ..model import (
+    ExecItem,
+    Execution,
+    Finding,
+    FindingTarget,
+    Lineage,
+    Op,
+    Program,
+    Run,
+    Severity,
+    SourceLoc,
+    Tier,
+    Transpile,
+)
+
+if TYPE_CHECKING:
+    from ..adapter import Adapter
+
+ALIGNED_DERIVATIONS = frozenset({"copy", "assign_parameters"})
+RULE_TIERS: dict[str, Tier] = {
+    "R1": "B",
+    "R2": "B",
+    "R3": "B",
+    "R4": "B",
+    "R5": "B",
+    "R6": "B",
+    "R7": "B",
+    "R8": "A",
+    "R9": "A",
+    "A1": "A",
+    "A2": "A",
+    "C1": "C",
+}
+Evidence = float | int | str | bool | None | list[str]
+
+
+class Detail(BaseModel):
+    """The optional parts of a finding."""
+
+    next_step: str = ""
+    target: FindingTarget | None = None
+    related: list[SourceLoc] = Field(default_factory=list)
+    evidence: dict[str, Evidence] = Field(default_factory=dict)
+
+
+def make_finding(
+    rule: str, severity: Severity, message: str, at: SourceLoc | None, detail: Detail
+) -> Finding:
+    """Build a finding; its id is assigned when the analysis numbers all findings."""
+    return Finding(
+        id="",
+        rule=rule,
+        severity=severity,
+        tier=RULE_TIERS.get(rule, "B"),
+        message=message,
+        at=at,
+        related=detail.related,
+        target=detail.target,
+        next_step=detail.next_step,
+        evidence=detail.evidence,
+    )
+
+
+@dataclass
+class CheckResult:
+    """What one check found."""
+
+    findings: list[Finding] = field(default_factory=list)
+    examined: int = 0
+    skipped: list[str] = field(default_factory=list)
+
+
+Check = Callable[["CheckContext"], CheckResult]
+
+
+class RunIndex:
+    """Lookups over one run, built once per analysis."""
+
+    def __init__(self, run: Run) -> None:
+        self.run = run
+        self.programs: dict[str, Program] = {p.id: p for p in run.programs}
+        grouped: dict[str, list[Op]] = defaultdict(list)
+        for op in run.ops:
+            grouped[op.program].append(op)
+        self.ops: dict[str, list[Op]] = {
+            pid: sorted(ops, key=lambda o: o.index) for pid, ops in grouped.items()
+        }
+        self.parents: dict[str, Lineage] = {edge.child: edge for edge in run.lineage}
+        self.children: dict[str, list[Lineage]] = defaultdict(list)
+        for edge in run.lineage:
+            self.children[edge.parent].append(edge)
+        self.transpile_by_output: dict[str, Transpile] = {
+            t.output: t for t in run.transpiles if t.output
+        }
+        self._resolved: dict[str, list[Op]] = {}
+
+    def resolved_ops(self, program_id: str) -> list[Op]:
+        """Return a program's ops with copied and bound ops attributed to their original lines."""
+        if program_id in self._resolved:
+            return self._resolved[program_id]
+        ops = self.ops.get(program_id, [])
+        edge = self.parents.get(program_id)
+        if edge is not None and edge.via in ALIGNED_DERIVATIONS and edge.parent != program_id:
+            parent = {op.index: op for op in self.resolved_ops(edge.parent)}
+            ops = [
+                op.model_copy(
+                    update={"at": parent[op.index].at, "callers": parent[op.index].callers}
+                )
+                if op.origin == "derived" and op.index in parent and op.index < edge.parent_version
+                else op
+                for op in ops
+            ]
+        self._resolved[program_id] = ops
+        return ops
+
+    def logical_ops(self, item: ExecItem) -> tuple[str, list[Op]] | None:
+        """Return the built program behind an executed item and its ops as they were when it ran.
+
+        For a transpiled circuit this is the transpile's input at the
+        version that was transpiled; otherwise the executed program itself.
+        """
+        if item.program is None:
+            return None
+        transpile = self.transpile_by_output.get(item.program)
+        if transpile is not None:
+            ops = self.resolved_ops(transpile.input)
+            return transpile.input, [op for op in ops if op.index < transpile.input_version]
+        ops = self.resolved_ops(item.program)
+        limit = item.version if item.version is not None else len(ops)
+        return item.program, [op for op in ops if op.index < limit]
+
+    def measured_items(self) -> list[tuple[Execution, int, ExecItem]]:
+        """Return every executed item that produced counts."""
+        return [
+            (execution, index, item)
+            for execution in self.run.executions
+            for index, item in enumerate(execution.items)
+            if item.counts is not None
+        ]
+
+
+@dataclass
+class CheckContext:
+    """What a check may use: the run, its index, the SDK adapter and the analysis budget."""
+
+    run: Run
+    index: RunIndex
+    adapter: Adapter
+    budget: Budget
+    baseline: Run | None = None
+    _distributions: dict[tuple[str, str], dict[str, float] | str] = field(default_factory=dict)
+
+    def exact_distribution(
+        self, circuit_b64: str | None, parameter_values: list[list[float]] | None
+    ) -> dict[str, float] | str:
+        """Return a circuit's exact outcome distribution, or the reason it could not be computed.
+
+        Results are cached per circuit and parameter values, so a circuit
+        that is both sampled and read is simulated once.
+        """
+        if circuit_b64 is None:
+            return "circuit bytes were not recorded"
+        key = (circuit_b64, repr(parameter_values))
+        if key not in self._distributions:
+            outcome = self.adapter.exact_distribution(circuit_b64, parameter_values, self.budget)
+            self._distributions[key] = outcome if isinstance(outcome, dict) else outcome.reason
+        return self._distributions[key]

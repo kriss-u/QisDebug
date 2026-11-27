@@ -186,6 +186,14 @@ class Recorder:
             self._state.lineage.append(edge)
         self._notify("lineage", edge)
 
+    def parent_of(self, child_id: str, via: str) -> str | None:
+        """Return the program ``child_id`` was derived from through ``via``, if any."""
+        with self._lock:
+            for edge in reversed(self._state.lineage):
+                if edge.child == child_id and edge.via == via:
+                    return edge.parent
+        return None
+
     def add_transpile(self, record: Transpile) -> Transpile:
         """Record a pass-manager run; the caller may keep filling in ``record``."""
         with self._lock:

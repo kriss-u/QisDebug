@@ -18,6 +18,7 @@ def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]
         if name.startswith("QISDEBUG"):
             monkeypatch.delenv(name)
     monkeypatch.setenv("QISDEBUG_DIR", str(tmp_path / "runs"))
+    monkeypatch.setenv("QISDEBUG_ANALYZE", "off")
     yield
     session.discard()
 

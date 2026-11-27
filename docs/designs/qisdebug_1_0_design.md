@@ -673,6 +673,19 @@ Stage 1 landed with these differences from the table above. Each is either a dec
 | `tests/test_corpus.py` | Create | Parametrized over `bench/patterns/`: runs each script in a child process and compares findings with `expected.json`. This is the G2 acceptance test. |
 | `tests/test_analysis.py` | Delete | Ported into `test_compare.py`. |
 
+#### Stage 2 as built (2026-11-27)
+
+All 29 corpus cases pass: each buggy pattern gets exactly its expected rule, severity and line, every fixed pattern is clean (no warnings either), n01 and n02 report A1 as skipped for the stated reasons, and the tier D patterns produce nothing without expectations. Differences from the table above:
+
+- **Run model additions** (schema 1, unreleased): `ExecItem.source_version` (the transpile source's op count when the run was submitted), `ExecItem.observables_layout_applied`, `Transpile.input_b64`, `Manifest.adapter`. R8 needs the first: comparing with the source's final version would flag the legitimate loop "transpile, run, extend, transpile, run". R7 needs the second: an unmapped observable cannot be told from a hand-mapped one by its contents, so the hook tags observables returned by `SparsePauliOp.apply_layout` / `SparseObservable.apply_layout`.
+- **A1 compares with the built circuit.** For a transpiled circuit the reference distribution is the circuit as it was when transpiled (`input_b64`), not the executed circuit, which on an ideal backend would always agree with itself. A2 (G-test) is reported by the same check and shares its coverage entry.
+- **R5 is narrow** to keep false positives down: it fires only when the qubits measured on the same line as the untouched one were all set by one shared line, the shape of a loop one short. Measuring an untouched ancilla on its own is not flagged.
+- **R9 compares targets, not names**, and reports a problem only when the executed circuit uses qubit pairs or gates the backend lacks; targets that merely differ are a warning.
+- **Check types live in `core/checks/base.py`**, so rule modules don't import the registry that imports them.
+- **`QISDEBUG_ANALYZE`**: `background` (default, the detached analyzer), `parent` (`qisdebug run`), `off` (no automatic analysis; readers analyse on demand; used by the test suite).
+- **The G-test's chi-square tail** is computed with the regularized incomplete gamma function in pure Python, so the core needs no scipy.
+- **Memory cap on macOS** uses total physical memory, since macOS does not report available pages.
+
 ### Stage 3a: assertions and the agent interface
 
 | File | Action | What and why |

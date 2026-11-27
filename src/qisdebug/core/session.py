@@ -34,6 +34,7 @@ from .source import SourceLocator
 
 StartedBy = Literal["start", "env", "run"]
 REPORT_VARIABLE = "QISDEBUG_RUN_REPORT"
+ANALYZE_VARIABLE = "QISDEBUG_ANALYZE"
 
 _lock = threading.RLock()
 
@@ -59,14 +60,17 @@ def _package_version() -> str:
 class Session:
     """A recording in progress: its configuration, recorder and adapter."""
 
-    def __init__(self, config: Config, started_by: StartedBy, adapter: Adapter) -> None:
-        self.cwd = Path.cwd()
-        run_dir = config.run_dir if config.run_dir.is_absolute() else self.cwd / config.run_dir
+    def __init__(
+        self, config: Config, started_by: StartedBy, adapter: Adapter, adapter_module: str
+    ) -> None:
+        cwd = Path.cwd()
+        run_dir = config.run_dir if config.run_dir.is_absolute() else cwd / config.run_dir
         self.config = config.model_copy(update={"run_dir": run_dir})
         self.started_by: StartedBy = started_by
         self.recorder = Recorder()
-        self.locator = SourceLocator(self.config, self.cwd)
+        self.locator = SourceLocator(self.config, cwd)
         self.adapter = adapter
+        self.adapter_module = adapter_module
         self.report = InstallReport()
 
     def install(self) -> None:
@@ -91,11 +95,12 @@ class Session:
             qisdebug=_package_version(),
             python=sys.version.split()[0],
             sdk=self.adapter.name,
+            adapter=self.adapter_module,
             sdk_version=self.adapter.sdk_version(),
             extras=self.adapter.extras(),
             script=self.locator.display_path(script) if script else None,
             argv=redactor.scrub_argv(list(sys.argv[1:])),
-            cwd=str(self.cwd),
+            cwd=self.locator.cwd,
             started=self.recorder.started,
             ended=time.time(),
             started_by=self.started_by,
@@ -128,7 +133,7 @@ def start(
         resolved = Config.from_env(config)
         if run_dir is not None:
             resolved = resolved.model_copy(update={"run_dir": Path(run_dir)})
-        session = Session(resolved, started_by, load_adapter(adapter))
+        session = Session(resolved, started_by, load_adapter(adapter), adapter)
         session.install()
         _STATE.active = session
         _install_exit_handlers()
@@ -142,7 +147,17 @@ def end() -> Path | None:
     if session is None:
         return None
     path = session.finish()
-    print(f"qisdebug: recorded -> {path}", file=sys.stderr)
+    mode = os.environ.get(ANALYZE_VARIABLE, "background")
+    if mode == "background":
+        from .analyzer import spawn_detached
+
+        spawn_detached(path)
+        print(
+            f"qisdebug: recorded -> {path}; analysing in background (qisdebug show)",
+            file=sys.stderr,
+        )
+    else:
+        print(f"qisdebug: recorded -> {path}", file=sys.stderr)
     report = os.environ.get(REPORT_VARIABLE)
     if report:
         Path(report).write_text(str(path), encoding="utf-8")

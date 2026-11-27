@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 import textwrap
 from pathlib import Path
+
+from _helpers import clean_environment, run_python
 
 CHILD = textwrap.dedent(
     """
@@ -34,17 +34,7 @@ CHILD = textwrap.dedent(
 
 def test_core_needs_no_sdk(tmp_path: Path) -> None:
     """Importing and using qisdebug.core never imports qiskit."""
-    environment = {k: v for k, v in os.environ.items() if not k.startswith("QISDEBUG")}
-    environment["PYTHONPATH"] = os.pathsep.join(
-        [str(Path(__file__).parent), environment.get("PYTHONPATH", "")]
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", CHILD, str(tmp_path / "runs")],
-        env=environment,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
+    pythonpath = os.pathsep.join([str(Path(__file__).parent), os.environ.get("PYTHONPATH", "")])
+    result = run_python(CHILD, clean_environment(PYTHONPATH=pythonpath), str(tmp_path / "runs"))
     assert result.returncode == 0, result.stderr
     assert "core-ok" in result.stdout

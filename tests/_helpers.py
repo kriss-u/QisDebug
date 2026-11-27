@@ -23,6 +23,43 @@ def record(body: Callable[[], object]) -> Run:
     return qisdebug.load_run(path)
 
 
+def record_and_analyze(body: Callable[[], object]) -> Run:
+    """Record ``body`` in-process, then analyse the run file and return the analysed run."""
+    from qisdebug.core import analyzer
+
+    qisdebug.start()
+    try:
+        body()
+    finally:
+        path = qisdebug.end()
+    assert path is not None
+    return analyzer.analyze(path)
+
+
+def rules(run: Run) -> list[tuple[str, str]]:
+    """Return ``(rule, severity)`` for every finding in ``run``."""
+    return [(f.rule, f.severity) for f in run.findings]
+
+
+def run_python(code: str, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``python -c code args`` with exactly ``env`` and return the finished process."""
+    return subprocess.run(
+        [sys.executable, "-c", code, *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+
+def clean_environment(**extra: str) -> dict[str, str]:
+    """Return the current environment without QISDEBUG variables, plus ``extra``."""
+    environment = {k: v for k, v in os.environ.items() if not k.startswith("QISDEBUG")}
+    environment.update(extra)
+    return environment
+
+
 def run_cli(
     arguments: list[str], cwd: Path, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:

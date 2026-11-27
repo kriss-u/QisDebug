@@ -3,7 +3,7 @@
 QisDebug is published on [PyPI](https://pypi.org/project/qisdebug/).
 
 > **The 1.0 rewrite is in progress.** The `rewrite/1.0` branch records runs
-> but does not analyse them yet. To use a released version, install 0.2 with
+> and reports findings; the GUI and MCP server are not built yet. To use a released version, install 0.2 with
 > `pip install "qisdebug<1"`; its install guide is the
 > [0.2.0 INSTALL.md](https://github.com/kriss-u/QisDebug/blob/v0.2.0/INSTALL.md).
 

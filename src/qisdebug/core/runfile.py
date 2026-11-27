@@ -23,7 +23,7 @@ from .redact import Redactor
 
 SUFFIX = ".qdrun"
 READABLE_SCHEMAS = frozenset({SCHEMA_VERSION, SCHEMA_VERSION - 1} - {0})
-GENERATED_FIELDS = frozenset({"sha256", "circuit_b64", "output_b64"})
+GENERATED_FIELDS = frozenset({"sha256", "circuit_b64", "input_b64", "output_b64"})
 
 
 def write(run: Run, path: Path, redactor: Redactor) -> Path:

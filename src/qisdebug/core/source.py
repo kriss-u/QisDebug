@@ -50,6 +50,11 @@ class SourceLocator:
         self._user: dict[str, bool] = {}
         self._hashes: dict[str, str | None] = {}
 
+    @property
+    def cwd(self) -> str:
+        """Return the resolved working directory paths are shown relative to."""
+        return self._cwd
+
     def is_user_code(self, code: CodeType) -> bool:
         """Return whether ``code`` belongs to the user's program."""
         filename = code.co_filename

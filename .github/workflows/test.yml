@@ -87,14 +87,17 @@ jobs:
           cd bench/patterns/p01_compose_not_inplace
           QISDEBUG=1 QISDEBUG_DIR=/tmp/smoke-runs /tmp/smoke/bin/python buggy.py
           /tmp/smoke/bin/qisdebug dump "$(ls -t /tmp/smoke-runs/*.qdrun | head -1)" > /tmp/run.json
+          QISDEBUG_DIR=/tmp/smoke-runs /tmp/smoke/bin/qisdebug show --json > /tmp/show.json
           /tmp/smoke/bin/python - <<'PY'
           import json
           run = json.load(open("/tmp/run.json"))
           assert run["manifest"]["started_by"] == "env", run["manifest"]
           assert all(run["coverage"]["hooks"].values()), run["coverage"]
-          lines = {op["at"]["line"] for op in run["ops"]}
-          assert 16 in lines, lines
-          print("bare install ok:", len(run["ops"]), "ops")
+          assert 16 in {op["at"]["line"] for op in run["ops"]}
+          shown = json.load(open("/tmp/show.json"))
+          found = [(f["rule"], f["at"]["line"]) for f in shown["findings"]]
+          assert ("R1", 16) in found, found
+          print("bare install ok:", len(run["ops"]), "ops, findings", found)
           PY
 
       - name: Core works with no SDK installed

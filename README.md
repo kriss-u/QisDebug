@@ -11,12 +11,12 @@
 
 A findings-first debugger for [Qiskit](https://www.ibm.com/quantum/qiskit).
 
-> **Status: 1.0 rewrite in progress.** Recording works on this branch:
-> `QISDEBUG=1`, `qisdebug run` and `qisdebug.start()`/`end()` write a run file
-> holding every circuit, gate (with the source line that added it),
-> transpile and execution. Analysis, and so findings, arrive in the next
-> stage; until then `qisdebug dump` shows what was recorded. For a released
-> version, install `pip install "qisdebug<1"` (0.2), documented in the
+> **Status: 1.0 rewrite in progress.** Recording and findings work on this
+> branch: `QISDEBUG=1`, `qisdebug run` and `qisdebug.start()`/`end()` record a
+> run, and `qisdebug run`/`qisdebug show` report what looks wrong, with the
+> line that caused it. Assertions, the MCP server and the GUI come in the
+> next stages. For a released version, install `pip install "qisdebug<1"`
+> (0.2), documented in the
 > [0.2.0 README](https://github.com/kriss-u/QisDebug/blob/v0.2.0/README.md).
 
 QisDebug 0.2 recorded everything that happened to a circuit (every gate,
@@ -33,8 +33,8 @@ it.
 
 ## What 1.0 will do
 
-Recording (the first subsection) is implemented; everything after it is
-**planned, not yet implemented**. The full design is in
+Recording and the checks are implemented. Assertions, the GUI and the MCP
+server (marked *planned* below) are not yet. The full design is in
 [`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0_design.md),
 and the brainstorm that led to it is in
 [`docs/designs/qisdebug_1_0.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0.md).
@@ -58,9 +58,9 @@ qisdebug.end()
 
 Recording never changes the circuit, options or job your backend receives,
 and never sends extra jobs to hardware. When the script ends, qisdebug writes
-one run file under `.qisdebug/runs/` and your program exits. Analysis will run
-in a separate process, so it never slows your program down. Add `.qisdebug/`
-to your project's `.gitignore`.
+one run file under `.qisdebug/runs/` and your program exits. Analysis runs in
+a separate process (or in `qisdebug run` itself), so it never slows your
+program down. Add `.qisdebug/` to your project's `.gitignore`.
 
 ```bash
 qisdebug dump                      # the newest run, as JSON
@@ -83,14 +83,21 @@ After the run, checks look for problems:
   is about zero while the bit-reversed key holds the probability, which points
   to a bit-order mistake.
 - **Expectations** from one-line assertions (`qisdebug.assert_state(...)`),
-  a saved baseline run, or a coding agent.
+  a saved baseline run, or a coding agent (*planned*).
+
+Real output from `qisdebug run buggy.py` on one of the bundled bug patterns
+(`bench/patterns/p04_bit_order_read`):
 
 ```text
-qisdebug: 1 problem, 1 warning, 2 checks skipped
-PROBLEM  bell.py:27  counts["01"] has ideal probability 0; "10" has 0.50 (bit order?)
-WARNING  bell.py:14  qubit 2 is measured but no gate acts on it
-skipped  exact vs sampled for 'qft': mid-circuit measurement
+qisdebug: 1 circuits recorded, 11 checks run, 1 problem(s), 0 warning(s)
+PROBLEM  C1  buggy.py:10  counts['10'] has ideal probability 0.00, but the bit-reversed
+                          key '01' has 1.00; Qiskit writes classical bit 0 on the right
+run file -> .qisdebug/runs/2026-11-27T17-53-45-826-buggy.qdrun
 ```
+
+A check that could not run says why (`skipped A1 noisy or non-ideal
+backend`) instead of passing silently. The rule catalogue, R1 to R9, A1, A2
+and C1, is in the design document.
 
 **What it will not catch on its own:** a circuit that is wrong but valid,
 such as `crz` where `cp` was meant. The program does exactly what the code
@@ -99,13 +106,15 @@ knows the intended algorithm.
 
 ### Looking at findings
 
-- `qisdebug show` prints findings and coverage. `--finding N` and
-  `--at FILE:LINE` print the source, the circuit around it, and the state at
-  that point. Every command takes `--json`.
-- `qisdebug show --gui` opens a native window (pywebview) with three panes
+- `qisdebug show [RUN]` prints the verdict for the newest (or given) run,
+  analysing it first if nothing has; `qisdebug analyze RUN --force` re-runs
+  the checks. `--json` gives machine-readable output. *Planned:* `--finding N`
+  and `--at FILE:LINE`, printing the source, the circuit around it, and the
+  state at that point.
+- *Planned:* `qisdebug show --gui` opens a native window (pywebview) with three panes
   (findings, your source, and the circuit and state) that all follow one
   cursor. No HTML files or browser tabs are involved.
-- An MCP server with six findings-first tools, and a skill document, let
+- *Planned:* an MCP server with six findings-first tools, and a skill document, let
   coding agents run scripts, read findings and check expectations.
 
 Run files never contain credentials. Tokens in arguments, environment

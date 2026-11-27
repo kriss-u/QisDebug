@@ -54,6 +54,7 @@ class Manifest(_Model):
     qisdebug: str
     python: str
     sdk: str
+    adapter: str = "qisdebug.qiskit"
     sdk_version: str | None = None
     extras: dict[str, str] = Field(default_factory=dict)
     script: str | None = None
@@ -161,6 +162,7 @@ class Transpile(_Model):
     layout: Layout | None = None
     duration: float = 0.0
     batched: bool = False
+    input_b64: str | None = None
     output_b64: str | None = None
 
 
@@ -175,10 +177,19 @@ class Backend(_Model):
 
 
 class ExecItem(_Model):
-    """One circuit (or PUB) within an execution, and its result."""
+    """One circuit (or PUB) within an execution, and its result.
+
+    ``source_version`` is, for a transpiled circuit, how many ops its source
+    program had when this execution was submitted. Compared with the
+    transpile's ``input_version`` it shows gates added after transpiling.
+    ``observables_layout_applied`` says whether every observable passed was
+    produced by ``apply_layout``.
+    """
 
     program: str | None = None
     version: int | None = None
+    source_version: int | None = None
+    observables_layout_applied: bool | None = None
     circuit_b64: str | None = None
     shots: int | None = None
     parameter_values: list[list[float]] | None = None

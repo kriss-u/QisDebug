@@ -27,6 +27,12 @@ from .. import convert
 from . import HookContext, Reentry, active
 
 RESULT_TAG = "_qisdebug_execution"
+LAYOUT_TAG = "_qisdebug_layout_applied"
+OBSERVABLES = (
+    ("qiskit.quantum_info.operators.symplectic.sparse_pauli_op", "SparsePauliOp"),
+    ("qiskit.quantum_info", "SparseObservable"),
+)
+_mapped: dict[int, Any] = {}
 Kind = Literal["backend", "sampler", "estimator"]
 
 BACKENDS = (
@@ -66,7 +72,33 @@ def install(resolve: Callable[[str, str], Any]) -> tuple[bool, list[str]]:
             applied = True
         else:
             missing.append(f"{name}.run")
+    _mapped.clear()
+    for module, name in OBSERVABLES:
+        owner = resolve(module, name)
+        if owner is not None and not patches.patch(owner, "apply_layout", _apply_layout_wrapper):
+            missing.append(f"{name}.apply_layout")
     return applied, missing
+
+
+def _apply_layout_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
+    """Mark observables produced by ``apply_layout`` so check R7 can tell mapped from unmapped."""
+
+    @functools.wraps(original)
+    def apply_layout(self: Any, *args: Any, **kwargs: Any) -> Any:
+        result = original(self, *args, **kwargs)
+        if active() is not None:
+            try:
+                setattr(result, LAYOUT_TAG, True)
+            except (AttributeError, TypeError):
+                _mapped[id(result)] = result
+        return result
+
+    return apply_layout
+
+
+def layout_applied(observable: Any) -> bool:
+    """Return whether ``observable`` came from ``apply_layout`` during this session."""
+    return bool(getattr(observable, LAYOUT_TAG, False)) or id(observable) in _mapped
 
 
 def describe_backend(backend: Any) -> Backend:
@@ -109,9 +141,11 @@ def _item(context: HookContext, circuit: Any, at: Any, shots: int | None) -> Exe
     program_id = context.ensure_program(circuit, at)
     with context.recorder.suspended():
         circuit_b64 = convert.qpy_b64(circuit)
+    source = context.recorder.parent_of(program_id, "transpile")
     return ExecItem(
         program=program_id,
         version=context.recorder.version(program_id),
+        source_version=None if source is None else context.recorder.version(source),
         circuit_b64=circuit_b64,
         shots=shots,
     )
@@ -281,17 +315,30 @@ def _pub_item(
         else:
             from qiskit.primitives.containers.estimator_pub import EstimatorPub
 
+            item.observables_layout_applied = _observables_mapped(pub)
             coerced = EstimatorPub.coerce(pub, kwargs.get("precision"))
             item.observables = [
                 {str(k): float(v) for k, v in dict(term).items()}
                 for term in np.asarray(coerced.observables.tolist(), dtype=object).ravel()
             ]
         if coerced.circuit.num_parameters:
-            values = np.asarray(coerced.parameter_values.as_array(), dtype=float)
+            parameters = list(coerced.circuit.parameters)
+            values = np.asarray(coerced.parameter_values.as_array(parameters), dtype=float)
             item.parameter_values = values.reshape(-1, coerced.circuit.num_parameters).tolist()
     except Exception as error:  # an unusual PUB shape; the circuit is still recorded
         context.recorder.hook_error("execution", error)
     return item
+
+
+def _observables_mapped(pub: Any) -> bool:
+    """Return whether every observable object in an Estimator PUB came from ``apply_layout``."""
+    raw = (
+        pub[1]
+        if isinstance(pub, (tuple, list)) and len(pub) > 1
+        else getattr(pub, "observables", None)
+    )
+    flat = list(np.asarray(raw, dtype=object).ravel()) if isinstance(raw, (list, tuple)) else [raw]
+    return bool(flat) and all(layout_applied(observable) for observable in flat)
 
 
 def _pub_circuit(pub: Any) -> Any | None:

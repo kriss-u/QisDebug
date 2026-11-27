@@ -1,0 +1,275 @@
+"""Structure rules (tier B): circuit shapes that are almost always mistakes.
+
+Each rule reads only the recorded ops, lineage and executions, and needs facts
+a static linter can't see reliably: qubit and clbit indices after loops and
+broadcasting, which circuit actually ran, and the parameter objects behind a
+binding.
+
+* **R1** a circuit returned by ``compose``/``copy``/``assign_parameters``/
+  ``inverse``/``power`` is never used (problem)
+* **R2** ``measure_all()`` on a circuit that already had classical bits (warning)
+* **R3** a gate after a qubit's final measurement (warning)
+* **R4** a classical bit written twice with no read in between (warning)
+* **R5** a measured qubit no gate touched, while the qubits measured with it
+  were all touched by one line, as a loop one short would leave it (warning)
+* **R6** positional ``assign_parameters`` where creation order differs from
+  the alphabetical order Qiskit binds in (warning)
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+
+from ..model import FindingTarget, Op, SourceLoc
+from .base import CheckContext, CheckResult, Detail, RunIndex, make_finding
+
+NOT_GATES = frozenset({"measure", "barrier", "delay"})
+DERIVING = {
+    "compose": (
+        "compose() returned a new circuit that is never used; "
+        "the circuit it was called on is unchanged"
+    ),
+    "copy": "copy() returned a circuit that is never used",
+    "assign_parameters": "assign_parameters() returned a bound circuit that is never used",
+    "inverse": "inverse() returned a circuit that is never used",
+    "power": "power() returned a circuit that is never used",
+}
+NEXT_STEPS = {
+    "compose": "Pass inplace=True, or assign the result and run that circuit.",
+}
+MEASURE_ALL_REGISTER = "meas"
+
+
+def _measured_programs(index: RunIndex) -> Iterable[tuple[str, list[Op]]]:
+    seen: set[tuple[str, int]] = set()
+    for _, _, item in index.measured_items():
+        logical = index.logical_ops(item)
+        if logical is None:
+            continue
+        program_id, ops = logical
+        key = (program_id, len(ops))
+        if key not in seen:
+            seen.add(key)
+            yield program_id, ops
+
+
+def unused_result(context: CheckContext) -> CheckResult:
+    """R1: a derived circuit that is never run, transpiled, composed, derived from or extended."""
+    run = context.run
+    used = {item.program for e in run.executions for item in e.items}
+    used |= {t.input for t in run.transpiles}
+    used |= {edge.parent for edge in run.lineage if edge.parent != edge.child}
+    used |= {edge.other for edge in run.lineage if edge.other}
+    used |= {op.program for op in run.ops if op.origin != "derived"}
+    result = CheckResult()
+    for edge in run.lineage:
+        if edge.via not in DERIVING:
+            continue
+        result.examined += 1
+        if edge.child in used or edge.child == edge.parent:
+            continue
+        detail = Detail(
+            next_step=NEXT_STEPS.get(edge.via, "Use the returned circuit, or remove the call."),
+            target=FindingTarget(program=edge.parent, stage="built"),
+            evidence={"via": edge.via},
+        )
+        result.findings.append(make_finding("R1", "problem", DERIVING[edge.via], edge.at, detail))
+    return result
+
+
+def measure_all_over_existing(context: CheckContext) -> CheckResult:
+    """R2: measure_all() added a second classical register to a circuit that already had one."""
+    result = CheckResult()
+    for program_id, ops in _measured_programs(context.index):
+        program = context.index.programs.get(program_id)
+        if program is None:
+            continue
+        result.examined += 1
+        meas = next((r for r in program.cregs if r.name == MEASURE_ALL_REGISTER), None)
+        others = [r for r in program.cregs if r.name != MEASURE_ALL_REGISTER and r.bits]
+        if meas is None or not others:
+            continue
+        writes = [
+            op for op in ops if op.name == "measure" and op.clbits and op.clbits[0] in meas.bits
+        ]
+        lines = {(op.at.file, op.at.line) for op in writes if op.at}
+        if len(lines) != 1:
+            continue
+        at = writes[0].at
+        register_names = ", ".join(r.name for r in others)
+        message = (
+            f"measure_all() added register 'meas' to a circuit that already has {register_names}; "
+            "counts keys now hold both registers, separated by a space"
+        )
+        detail = Detail(
+            next_step="Use measure() into the existing register, or create the circuit without "
+            "classical bits.",
+            target=FindingTarget(
+                program=program_id, op_start=writes[0].index, op_end=writes[-1].index
+            ),
+            evidence={"existing_registers": [r.name for r in others]},
+        )
+        result.findings.append(make_finding("R2", "warning", message, at, detail))
+    return result
+
+
+def gate_after_final_measure(context: CheckContext) -> CheckResult:
+    """R3: a gate on a qubit after that qubit's last measurement cannot affect the counts."""
+    result = CheckResult()
+    for program_id, ops in _measured_programs(context.index):
+        result.examined += 1
+        last_measure: dict[int, int] = {}
+        for position, op in enumerate(ops):
+            if op.name == "measure":
+                for qubit in op.qubits:
+                    last_measure[qubit] = position
+        for position, op in enumerate(ops):
+            if op.name in NOT_GATES:
+                continue
+            late = [q for q in op.qubits if q in last_measure and position > last_measure[q]]
+            if late:
+                message = (
+                    f"{op.name} on qubit {late[0]} comes after its final measurement, "
+                    "so it cannot change the results"
+                )
+                detail = Detail(
+                    next_step="Move the gate before the measurement, or remove it.",
+                    target=FindingTarget(program=program_id, op_start=op.index, op_end=op.index),
+                    evidence={"qubit": late[0]},
+                )
+                result.findings.append(make_finding("R3", "warning", message, op.at, detail))
+                break
+    return result
+
+
+def clbit_overwritten(context: CheckContext) -> CheckResult:
+    """R4: a classical bit written by a second measurement before anything read the first."""
+    result = CheckResult()
+    for program_id, ops in _measured_programs(context.index):
+        result.examined += 1
+        pending: dict[int, Op] = {}
+        for op in ops:
+            if op.name == "measure":
+                for clbit in op.clbits:
+                    if clbit in pending:
+                        first = pending[clbit]
+                        message = (
+                            f"classical bit {clbit} is overwritten: it already held "
+                            f"the measurement of qubit {first.qubits[0]}, which is lost"
+                        )
+                        detail = Detail(
+                            related=[first.at] if first.at else [],
+                            next_step="Measure into a different classical bit.",
+                            target=FindingTarget(
+                                program=program_id, op_start=op.index, op_end=op.index
+                            ),
+                            evidence={"clbit": clbit},
+                        )
+                        result.findings.append(
+                            make_finding("R4", "warning", message, op.at, detail)
+                        )
+                    pending[clbit] = op
+            else:
+                for clbit in op.clbits:
+                    pending.pop(clbit, None)
+    return result
+
+
+def _gate_lines_and_measures(
+    ops: list[Op],
+) -> tuple[dict[int, set[tuple[str, int]]], dict[tuple[str, int], list[Op]]]:
+    """Return the source lines that set each qubit, and the measure ops grouped by line."""
+    touched: dict[int, set[tuple[str, int]]] = {}
+    groups: dict[tuple[str, int], list[Op]] = {}
+    for op in ops:
+        if op.at is None:
+            continue
+        if op.name == "measure":
+            groups.setdefault((op.at.file, op.at.line), []).append(op)
+        elif op.name not in NOT_GATES and op.name != "reset":
+            for qubit in op.qubits:
+                touched.setdefault(qubit, set()).add((op.at.file, op.at.line))
+    return touched, groups
+
+
+def untouched_measured_qubit(context: CheckContext) -> CheckResult:
+    """R5: a measured qubit left out of a gate layer every other measured qubit got."""
+    result = CheckResult()
+    for program_id, ops in _measured_programs(context.index):
+        result.examined += 1
+        touched, groups = _gate_lines_and_measures(ops)
+        for group in groups.values():
+            qubits = [op.qubits[0] for op in group if op.qubits]
+            missing = [q for q in qubits if q not in touched]
+            present = [q for q in qubits if q in touched]
+            shared = (
+                set.intersection(*(touched[q] for q in present)) if len(present) >= 2 else set()
+            )
+            if not missing or not shared:
+                continue
+            file, line = sorted(shared)[0]
+            message = (
+                f"qubit {missing[0]} is measured but no gate acts on it, while qubits {present} "
+                f"were all set by {file}:{line}; it will always read 0"
+            )
+            detail = Detail(
+                related=[SourceLoc(file=file, line=line, function="")],
+                next_step=f"Check the range or loop at {file}:{line}.",
+                target=FindingTarget(
+                    program=program_id, op_start=group[0].index, op_end=group[-1].index
+                ),
+                evidence={"qubit": missing[0]},
+            )
+            result.findings.append(make_finding("R5", "warning", message, group[0].at, detail))
+    return result
+
+
+def positional_binding(context: CheckContext) -> CheckResult:
+    """R6: positional binding whose order differs from the order the parameters were created."""
+    result = CheckResult()
+    for edge in context.run.lineage:
+        if (
+            edge.via != "assign_parameters"
+            or not edge.positional_binding
+            or not edge.parameter_order
+        ):
+            continue
+        result.examined += 1
+        order = edge.parameter_order
+        created = _creation_order(context.index.resolved_ops(edge.parent), order)
+        if len(order) < 2 or created == order:
+            continue
+        message = (
+            f"assign_parameters got a list, which Qiskit binds in sorted order {order}; "
+            f"the parameters were created in the order {created}"
+        )
+        detail = Detail(
+            next_step="Pass a dict {parameter: value}, so each value lands on its parameter.",
+            target=FindingTarget(program=edge.parent, stage="built"),
+            evidence={"binding_order": order, "creation_order": created},
+        )
+        result.findings.append(make_finding("R6", "warning", message, edge.at, detail))
+    return result
+
+
+def _creation_order(ops: list[Op], names: list[str]) -> list[str]:
+    patterns = {name: re.compile(rf"(?<![\w\[]){re.escape(name)}(?![\w])") for name in names}
+    seen: list[str] = []
+    for op in ops:
+        for param in op.params:
+            if isinstance(param, str):
+                for name, pattern in patterns.items():
+                    if name not in seen and pattern.search(param):
+                        seen.append(name)
+    return seen + [name for name in names if name not in seen]
+
+
+CHECKS = [
+    ("R1", unused_result),
+    ("R2", measure_all_over_existing),
+    ("R3", gate_after_final_measure),
+    ("R4", clbit_overwritten),
+    ("R5", untouched_measured_qubit),
+    ("R6", positional_binding),
+]

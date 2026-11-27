@@ -10,15 +10,26 @@ protocol in stage 2.
 from __future__ import annotations
 
 import importlib
-from typing import Protocol
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Protocol
 
 from pydantic import BaseModel, Field
 
+from .budget import Budget
 from .config import Config
 from .recorder import Recorder
 from .source import SourceLocator
 
+if TYPE_CHECKING:
+    from .checks import CheckContext, CheckResult
+
 DEFAULT_ADAPTER = "qisdebug.qiskit"
+
+
+class Skip(BaseModel):
+    """Why a computation was not done (too large, dynamic circuit, unsupported input)."""
+
+    reason: str
 
 
 class InstallReport(BaseModel):
@@ -35,19 +46,29 @@ class Adapter(Protocol):
 
     def install(self, recorder: Recorder, locator: SourceLocator, config: Config) -> InstallReport:
         """Install the SDK's hooks so they feed ``recorder``."""
-        ...
+        raise NotImplementedError
 
     def uninstall(self) -> None:
         """Remove the SDK's hooks; patches themselves are restored by :mod:`.patches`."""
-        ...
+        raise NotImplementedError
 
     def sdk_version(self) -> str | None:
         """Return the installed SDK version, if known."""
-        ...
+        raise NotImplementedError
 
     def extras(self) -> dict[str, str]:
         """Return versions of optional SDK packages present (for example a simulator)."""
-        ...
+        raise NotImplementedError
+
+    def exact_distribution(
+        self, circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
+    ) -> dict[str, float] | Skip:
+        """Return the exact outcome distribution of a circuit, keyed as the SDK's counts are."""
+        raise NotImplementedError
+
+    def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
+        """Return the SDK-specific checks, as ``(rule id, check)`` pairs."""
+        raise NotImplementedError
 
 
 def load_adapter(module_name: str = DEFAULT_ADAPTER) -> Adapter:

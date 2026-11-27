@@ -2,14 +2,15 @@
 
 QisDebug is published on [PyPI](https://pypi.org/project/qisdebug/).
 
+> **The 1.0 rewrite is in progress.** The code on the `rewrite/1.0` branch
+> exposes only the package version. To use QisDebug today, install the 0.2
+> release with `pip install "qisdebug<1"`. Its install guide is the
+> [0.2.0 INSTALL.md](https://github.com/kriss-u/QisDebug/blob/v0.2.0/INSTALL.md).
+
 ## Requirements
 
 - Python >= 3.10
-- [Qiskit](https://www.ibm.com/quantum/qiskit) >= 1.0
-- `qiskit-aer` >= 0.14, if you want statevector capture during execution
-- `matplotlib`, if you want histogram/Bloch-sphere image rendering
-- `pywebview`, if you want the native GUI timeline viewer
-- `mcp`, if you want the `qisdebug-mcp` server for AI-agent debugging
+- [Qiskit](https://www.ibm.com/quantum/qiskit) >= 2.0
 
 ## From PyPI
 
@@ -21,28 +22,30 @@ source .venv/bin/activate      # .venv\Scripts\activate on Windows
 pip install qisdebug
 ```
 
-### Optional extras
+### Optional extras (planned for 1.0)
 
-The core install pulls in `qiskit`, `pydantic`, and the terminal UI
-dependencies. Enable extras depending on what you need:
+The base install will hold everything needed to record a run and get
+findings: `qiskit`, `numpy` and `pydantic`. Each extra adds one surface or
+capability, and none of them is defined yet on this branch:
 
-```bash
-pip install "qisdebug[aer]"    # statevector capture on Aer
-pip install "qisdebug[viz]"    # histogram/Bloch-sphere image rendering
-pip install "qisdebug[gui]"    # native GUI timeline viewer
-pip install "qisdebug[mcp]"    # MCP server (qisdebug-mcp) for AI-agent debugging
-```
+| Extra | Adds | Enables |
+| --- | --- | --- |
+| `gui` | `pywebview`, `matplotlib`, `pygments` | The native findings window |
+| `mcp` | `mcp>=2,<3` | The `qisdebug-mcp` server for coding agents |
+| `pretty` | `rich` | Colour and tables in CLI output |
+| `aer` | `qiskit-aer` | Aer as the shadow simulator for wider circuits |
+| `qcec` | `mqt.qcec` | Equivalence checks for large circuits |
+| `all` | all of the above | |
 
-Extras can be combined, e.g. `pip install "qisdebug[aer,viz,gui]"`.
+A command that needs a missing extra will print the `pip install` line to run
+and exit with code 2, instead of failing with a traceback.
 
 ## From source
-
-To work on QisDebug itself, or to try unreleased changes, clone the
-repository and install it in editable mode:
 
 ```bash
 git clone https://github.com/kriss-u/QisDebug.git
 cd QisDebug
+git switch rewrite/1.0
 pip install -e ".[dev]"        # test, lint and release toolchain
 pip install -e ".[docs]"       # Sphinx toolchain for building documentation
 ```
@@ -50,11 +53,8 @@ pip install -e ".[docs]"       # Sphinx toolchain for building documentation
 ## Verifying the install
 
 ```bash
-qisdebug --version
-python -c "import qisdebug; d = qisdebug.QisDebug(); print(d.start().active); d.end()"
+python -c "import qisdebug; print(qisdebug.__version__)"
 ```
-
-The second command should print `True` and exit cleanly.
 
 ## Running the test suite
 

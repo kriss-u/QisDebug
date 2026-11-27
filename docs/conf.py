@@ -46,18 +46,14 @@ autodoc_default_options = {
 autodoc_member_order = "bysource"
 # sphinx-autodoc-typehints documents every parameter type, and autodoc's own
 # typehint recording is off. Autodoc evaluates hints against module globals
-# only, so a name bound under TYPE_CHECKING (e.g. QisDebug inside
-# _hooks.execution.TimelineHandle) makes it fall back to raw strings, and a raw
-# "type" then fuzzy-matches the event models' ``type`` fields. The extension
-# runs TYPE_CHECKING blocks itself, so its hints resolve.
+# only, so a name bound only under TYPE_CHECKING makes it fall back to raw
+# strings, which can then fuzzy-match an unrelated attribute of the same name.
+# The extension runs TYPE_CHECKING blocks itself, so its hints resolve.
 autodoc_typehints = "none"
 always_document_param_types = True
-# Methods overriding a third-party base (e.g. Textual's Screen.compose) would
-# otherwise inherit that library's Markdown docstring, which isn't valid reST.
+# Methods overriding a third-party base would otherwise inherit that
+# library's docstring, which may be Markdown rather than valid reST.
 autodoc_inherit_docstrings = False
-# The MCP SDK is an optional extra imported at module level by the server, so
-# it's mocked to let the server module be documented without installing it.
-autodoc_mock_imports = ["mcp"]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
@@ -74,7 +70,7 @@ html_baseurl = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
 REFERENCE_DIR = DOCS_DIR / "reference"
 # Documented on api.md from their __all__; also listing them here would
 # describe the re-exported objects twice under the same name.
-PUBLIC_MODULES = {"qisdebug", "qisdebug.visualizer"}
+PUBLIC_MODULES = {"qisdebug"}
 
 
 def _public_names_defined_in(module_name: str) -> list[tuple[str, str]]:

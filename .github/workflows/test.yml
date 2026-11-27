@@ -42,7 +42,7 @@ jobs:
           cache-dependency-glob: pyproject.toml
 
       - name: Install dependencies
-        run: uv pip install -e ".[dev,viz]"
+        run: uv pip install -e ".[dev]"
 
       - name: Run tests
         run: pytest
@@ -63,7 +63,7 @@ jobs:
           cache-dependency-glob: pyproject.toml
 
       - name: Install dependencies
-        run: uv pip install -e ".[dev,viz]"
+        run: uv pip install -e ".[dev]"
 
       - name: Pylint
         run: pylint src tests
@@ -77,4 +77,4 @@ jobs:
           twine check --strict dist/*
           uv venv /tmp/smoke
           uv pip install --python /tmp/smoke dist/*.whl
-          cd /tmp && /tmp/smoke/bin/qisdebug --version
+          cd /tmp && /tmp/smoke/bin/python -c "import qisdebug; print(qisdebug.__version__)"

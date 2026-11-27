@@ -1,77 +1,14 @@
-"""QisDebug: zero-touch instrumentation and timeline debugging for Qiskit.
+"""QisDebug: a findings-first debugger for Qiskit, being rebuilt for 1.0.
 
-Attach full circuit and execution visibility to existing Qiskit code without
-changing it::
-
-    import qisdebug
-
-    debug = qisdebug.QisDebug()
-    debug.start()
-
-    # ... build, transpile and run circuits exactly as usual ...
-
-    print(debug.get(circuit).summary())
-
-    debug.end()
-
-Importing this module has no side effects; nothing is patched until
-:meth:`QisDebug.start` is called, and :meth:`QisDebug.end` restores every
-original method this instance was using. Multiple independently scoped
-``QisDebug()`` instances can be started at once.
+The 0.2 implementation (replay timelines, watches, breakpoints, the Textual
+and pywebview viewers, and the 26-tool MCP server) has been removed. The 1.0
+design that replaces it is in ``docs/designs/qisdebug_1_0_design.md``. Until
+its stages land, this package exposes only its version. Install
+``qisdebug<1`` for the 0.2 release.
 """
 
 from __future__ import annotations
 
-from ._breakpoints import (
-    AnomalyCondition,
-    BreakpointCondition,
-    BreakpointHit,
-    GateMatchCondition,
-    SeqThresholdCondition,
-    WatchThresholdCondition,
-)
-from ._config import QisDebugConfig
-from ._debug import ActivationReport, QisDebug
-from ._errors import QisDebugError, TimelineNotFoundError
-from ._events import (
-    EventType,
-    ExecutionFinishedEvent,
-    ExecutionSubmittedEvent,
-    GateEvent,
-    NoteEvent,
-    PropertySetChanges,
-    StateSnapshotEvent,
-    TelemetryEvent,
-    Timeline,
-    TranspileFinishedEvent,
-    TranspilePassEvent,
-    TranspileStartedEvent,
-)
-
 __version__ = "0.2.0"
 
-__all__ = [
-    "ActivationReport",
-    "AnomalyCondition",
-    "BreakpointCondition",
-    "BreakpointHit",
-    "EventType",
-    "ExecutionFinishedEvent",
-    "ExecutionSubmittedEvent",
-    "GateEvent",
-    "GateMatchCondition",
-    "NoteEvent",
-    "PropertySetChanges",
-    "QisDebug",
-    "QisDebugConfig",
-    "QisDebugError",
-    "SeqThresholdCondition",
-    "StateSnapshotEvent",
-    "TelemetryEvent",
-    "Timeline",
-    "TimelineNotFoundError",
-    "TranspileFinishedEvent",
-    "TranspilePassEvent",
-    "TranspileStartedEvent",
-    "WatchThresholdCondition",
-]
+__all__ = ["__version__"]

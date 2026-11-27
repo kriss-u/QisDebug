@@ -35,7 +35,7 @@ source_suffix = {
     ".md": "markdown",
 }
 
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "designs"]
 
 autodoc_default_options = {
     "members": True,

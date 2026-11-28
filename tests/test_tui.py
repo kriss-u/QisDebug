@@ -360,7 +360,11 @@ def test_arrows_scroll_the_source_past_the_circuits_lines(runs: dict[str, Path])
 
 
 def test_coverage_lists_checks_and_goes_to_their_lines(runs: dict[str, Path]) -> None:
-    """The Coverage tab names every check; opening S1 and picking its line selects the finding."""
+    """The Coverage tab names every check; checks sharing a line open together; a line goes there.
+
+    S2 and S3 both examine the circuit measured on line 17, which once gave
+    two list entries the same id and crashed the tab.
+    """
     app = QisDebugApp(runs["buggy"])
     seen: dict[str, str] = {}
 
@@ -374,7 +378,18 @@ def test_coverage_lists_checks_and_goes_to_their_lines(runs: dict[str, Path]) ->
         await pilot.press("enter")
         await _settle(app, pilot)
         seen["explained"] = _text(app, "#coverage-detail")
-        listed.highlighted = listed.get_option_index("at:buggy.py:16")
+        listed.highlighted = listed.get_option_index("check:S3")
+        await pilot.press("enter")
+        await _settle(app, pilot)
+        listed.highlighted = listed.get_option_index("check:S2")
+        await pilot.press("enter")
+        await _settle(app, pilot)
+        seen["shared"] = " | ".join(
+            str(listed.get_option_at_index(i).prompt)
+            for i in range(listed.option_count)
+            if (listed.get_option_at_index(i).id or "").startswith(("at:S2|", "at:S3|"))
+        )
+        listed.highlighted = listed.get_option_index("at:S1|buggy.py:16")
         await pilot.press("enter")
         await _settle(app, pilot)
         seen["status"] = _text(app, "#status")
@@ -385,6 +400,7 @@ def test_coverage_lists_checks_and_goes_to_their_lines(runs: dict[str, Path]) ->
     assert "n/a: no assertions in this run" in seen["rows"]
     assert "never used" in seen["explained"] and "Status: problem" in seen["explained"]
     assert seen["selected"] == "S1-1" and "at buggy.py:16" in seen["status"]
+    assert seen["shared"].count("buggy.py:17") == 2
 
 
 def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> None:

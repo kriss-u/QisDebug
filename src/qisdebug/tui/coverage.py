@@ -93,7 +93,9 @@ class CoveragePane(Vertical):
                         options.append(Option(none, disabled=True))
                     for place in row.places:
                         line = Text(f"      → {place}", style="cyan")
-                        options.append(Option(line, id=f"at:{place}"))
+                        # Several checks can examine the same line (S2-S5 the same
+                        # measured circuit), so the id names the check too.
+                        options.append(Option(line, id=f"at:{row.rule}|{place}"))
         listed.add_options(options)
         if highlighted is not None and highlighted < listed.option_count:
             listed.highlighted = highlighted
@@ -106,7 +108,8 @@ class CoveragePane(Vertical):
             self.opened ^= {option_id.removeprefix("check:")}
             self._fill()
         elif option_id.startswith("at:"):
-            file, _, line = option_id.removeprefix("at:").rpartition(":")
+            place = option_id.removeprefix("at:").partition("|")[2]
+            file, _, line = place.rpartition(":")
             if line.isdigit():
                 self.post_message(self.GoTo(file, int(line)))
 

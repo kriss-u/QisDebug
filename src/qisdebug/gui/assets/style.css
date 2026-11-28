@@ -17,12 +17,11 @@
   --accent: #2f6fde;
   --accent-fg: #ffffff;
   --accent-soft: #e8f0fd;
+  --select: #cde0fc;
   --problem: #c9302c;
   --problem-soft: #fdeceb;
-  --problem-strong: #f8d4d2;
   --warning: #a16207;
   --warning-soft: #fdf5dc;
-  --warning-strong: #f7e3a8;
   --good: #1f7a3d;
   --good-soft: #e5f4ea;
   --gate: #ffffff;
@@ -57,12 +56,11 @@
     --accent: #5b9bff;
     --accent-fg: #0b1220;
     --accent-soft: #15284a;
+    --select: #1f4278;
     --problem: #ff6b63;
     --problem-soft: #3a1a1c;
-    --problem-strong: #5a2327;
     --warning: #e2a93b;
     --warning-soft: #352a12;
-    --warning-strong: #54401a;
     --good: #4cc76f;
     --good-soft: #15301f;
     --gate: #1a2029;
@@ -330,30 +328,56 @@ main > * { min-width: 0; min-height: 0; }
 .coverage ul { padding-left: 18px; }
 
 /* Runs and comparisons */
-.runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.runs li {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+.pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  white-space: nowrap;
 }
-.runs li code { font-size: 11.5px; }
-.runs li .muted { font-size: 12px; }
-.runs li.current { background: var(--accent-soft); }
-.runs li.current code { color: var(--accent); }
-.runs .actions { display: flex; gap: 6px; margin-top: 8px; }
-.runs .actions button { min-height: 24px; padding: 2px 10px; font-size: 12px; }
-.comparison {
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.problem { background: var(--problem-soft); color: var(--problem); }
+.pill.warning { background: var(--warning-soft); color: var(--warning); }
+.pill.accent { background: var(--accent-soft); color: var(--accent); }
+.chip { font: 11px var(--mono); padding: 1px 7px; border-radius: var(--radius-sm); background: var(--panel); color: var(--muted); }
+.arrow { color: var(--faint); }
+button.small { min-height: 24px; padding: 2px 10px; font-size: 12px; }
+
+.runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.run {
+  padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 10px 12px;
-  margin-bottom: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
 }
-.comparison-head { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font: 11px var(--mono); overflow-wrap: anywhere; }
-.comparison-head button { margin-left: auto; min-height: 24px; padding: 2px 10px; }
-.diff-entry { padding: 6px 0; border-top: 1px solid var(--line); }
+.run.current { background: var(--accent-soft); }
+.run-top { display: flex; align-items: center; gap: 8px; }
+.run-script { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-ago { margin-left: auto; color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.run-when { color: var(--muted); font-size: 12px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.run-verdict { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.run .actions { display: grid; grid-template-columns: auto 1fr; gap: 6px; margin-top: 10px; }
+.run .actions button { min-height: 28px; font-size: 12px; }
+.comparison {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+.comparison-head { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
+.comparison-head button { margin-left: auto; }
+.comparison-runs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12.5px; }
+.comparison-findings { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.comparison-findings .pill { font-weight: 500; font-family: var(--mono); font-size: 11px; }
+.diff-entry { padding: 8px 0 2px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.diff-name { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.diff-first { margin-bottom: 2px; }
 
 /* Source */
 .source { display: flex; flex-direction: column; background: var(--surface); }
@@ -377,22 +401,20 @@ main > * { min-width: 0; min-height: 0; }
 .line { display: flex; white-space: pre; padding-right: 14px; }
 .line.active, .line.finding-problem, .line.finding-warning { cursor: pointer; }
 .line.active:hover { background: var(--hover); }
-/* The cursor's line is tinted blue and its number turns blue and bold. Every
-   finding's line is tinted by severity, the selected finding's more strongly
-   and in bold; on a finding's line the finding's tint wins, and the cursor
-   keeps its number. */
-.line.cursor { background: var(--accent-soft); }
+/* The line the cursor is on is the selection: a strong blue tint and bold
+   text, over any finding's colour. Every other finding's line keeps a soft
+   tint of its severity, with its line number in that colour. A line shown
+   from the Coverage tab that the cursor cannot stand on gets a grey tint. */
 .line.finding-warning { background: var(--warning-soft); }
 .line.finding-problem { background: var(--problem-soft); }
-.line.finding-line { font-weight: 600; }
+.line.finding-warning .number { color: var(--warning); font-weight: 700; }
+.line.finding-problem .number { color: var(--problem); font-weight: 700; }
 .line.shown-line { background: var(--hover); }
-.line.finding-line.finding-problem { background: var(--problem-strong); }
-.line.finding-line.finding-warning { background: var(--warning-strong); }
+.line.cursor, .line.cursor.finding-problem, .line.cursor.finding-warning { background: var(--select); font-weight: 700; }
 .gutter, .number { flex: none; }
 .gutter { width: 20px; text-align: center; color: var(--accent); font-size: 8px; line-height: 20px; }
 .number { width: 42px; text-align: right; padding-right: 14px; color: var(--faint); user-select: none; }
-.line.finding-line .number { color: var(--fg); }
-.line.cursor .number { color: var(--accent); font-weight: 700; }
+.line.cursor .number { color: var(--accent); }
 .text .k { color: var(--code-k); }
 .text .s { color: var(--code-s); }
 .text .n { color: var(--code-n); }
@@ -429,7 +451,7 @@ svg.circuit { display: block; }
 .op .measure-line { stroke: var(--gate-stroke); stroke-dasharray: 3 2; }
 .op .measure-arrow { fill: var(--gate-stroke); }
 .op.future { opacity: 0.3; }
-.op.target .gate, .op.target .plus { fill: var(--problem-strong); }
+.op.target .gate, .op.target .plus { fill: var(--problem-soft); }
 .op.target .gate-label { fill: var(--problem); }
 .op.current .gate, .op.current .plus { fill: var(--accent-soft); }
 .op.current .gate-label { fill: var(--accent); }

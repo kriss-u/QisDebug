@@ -78,7 +78,7 @@ function Header({ ov, busy, onRerun }) {
   return html`
     <header>
       <strong>qisdebug</strong>
-      <span class="run-id" title=${ov.path}>${ov.run_id}</span>
+      <span class="run-id" title=${`${ov.run_id}\n${ov.path}`}>${whenText(ov.started)}</span>
       <span class="muted">${ov.script || "(no script)"}</span>
       <span class=${`verdict ${ov.problems ? "bad" : "good"}`}>
         ${ov.problems} problem${ov.problems === 1 ? "" : "s"}, ${ov.warnings} warning${ov.warnings === 1 ? "" : "s"}
@@ -169,6 +169,40 @@ function Coverage({ coverage, groups, onGo }) {
     </div>`;
 }
 
+// Times in words: "Today 13:10:13", "Yesterday 09:42", "Nov 27, 14:05",
+// and how long ago, so two runs are easy to tell apart.
+const pad = (n) => String(n).padStart(2, "0");
+function whenText(seconds) {
+  if (!seconds) return "";
+  const date = new Date(seconds * 1000);
+  const now = new Date();
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const then = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = Math.round((day - then) / 86400000);
+  if (days === 0) return `Today ${clock}:${pad(date.getSeconds())}`;
+  if (days === 1) return `Yesterday ${clock}`;
+  const month = date.toLocaleString(undefined, { month: "short" });
+  const year = date.getFullYear() === now.getFullYear() ? "" : ` ${date.getFullYear()}`;
+  return `${month} ${date.getDate()}${year}, ${clock}`;
+}
+function agoText(seconds) {
+  const gone = Math.max(0, Date.now() / 1000 - seconds);
+  if (gone < 45) return "just now";
+  if (gone < 3600) return `${Math.round(gone / 60)} min ago`;
+  if (gone < 86400) return `${Math.round(gone / 3600)} h ago`;
+  return `${Math.round(gone / 86400)} days ago`;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function Verdict({ analysis, problems, warnings }) {
+  if (analysis !== "done") return html`<span class="pill">${analysis}</span>`;
+  if (!problems && !warnings) return html`<span class="pill good">No findings</span>`;
+  return html`
+    ${problems > 0 && html`<span class="pill problem">${plural(problems, "problem")}</span>`}
+    ${warnings > 0 && html`<span class="pill warning">${plural(warnings, "warning")}</span>`}`;
+}
+
 function Runs({ api, ov, onOpen, onCompared }) {
   const [list, setList] = useState(null);
   useEffect(() => { api.runs().then(setList); }, [ov.path]);
@@ -176,37 +210,61 @@ function Runs({ api, ov, onOpen, onCompared }) {
   if (list.error) return html`<p class="muted">${list.error}</p>`;
   return html`
     <ul class="runs">
-      ${list.runs.map((r) => html`
-        <li class=${r.path === list.current ? "current" : ""}>
-          <div><code>${r.id}</code></div>
-          <div class="muted">${r.script || "-"} · ${r.analysis === "done" ? `${r.problems} problem(s), ${r.warnings} warning(s)` : r.analysis}</div>
-          ${r.path !== list.current && html`
-            <div class="actions">
-              <button onClick=${() => onOpen(r.id)}>Open</button>
-              <button onClick=${() => api.compare(r.id).then(onCompared)}>Compare</button>
-            </div>`}
-        </li>`)}
+      ${list.runs.map((r) => {
+        const current = r.path === list.current;
+        return html`
+          <li class=${`run ${current ? "current" : ""}`} title=${r.id}>
+            <div class="run-top">
+              <span class="run-script">${r.script || "(no script)"}</span>
+              ${current && html`<span class="pill accent">Open</span>`}
+              <span class="run-ago">${agoText(r.started)}</span>
+            </div>
+            <div class="run-when">${whenText(r.started)}</div>
+            <div class="run-verdict"><${Verdict} ...${r} /></div>
+            ${!current && html`
+              <div class="actions">
+                <button onClick=${() => onOpen(r.id)}>Open</button>
+                <button onClick=${() => api.compare(r.id).then((d) => onCompared({ ...d, other: r }))}>Compare with this run</button>
+              </div>`}
+          </li>`;
+      })}
     </ul>`;
 }
 
-function Comparison({ diff, onJump, onClose }) {
-  if (diff.error) return html`<p class="muted">${diff.error}</p>`;
+function Comparison({ diff, ov, onJump, onClose }) {
+  if (diff.error) return html`<div class="comparison"><p class="muted">${diff.error}</p></div>`;
+  const other = diff.other || {};
+  const change = (n) => `${n >= 0 ? "+" : ""}${n}`;
   return html`
     <div class="comparison">
-      <div class="comparison-head"><strong>${diff.run_a}</strong> → <strong>${diff.run_b}</strong>
-        <button onClick=${onClose}>Close</button></div>
-      ${diff.programs.length === 0 && html`<p class="muted">No differences in the executed circuits.</p>`}
+      <div class="comparison-head">
+        <div class="comparison-runs">
+          <span class="muted">Comparing</span>
+          <span><strong>this run</strong> <span class="muted">${whenText(ov.started)}</span></span>
+          <span class="arrow">→</span>
+          <span><strong>${other.script || "other run"}</strong> <span class="muted">${whenText(other.started)}</span></span>
+        </div>
+        <button class="small" onClick=${onClose}>Close</button>
+      </div>
+      ${(diff.findings_only_in_a.length > 0 || diff.findings_only_in_b.length > 0) && html`
+        <div class="comparison-findings">
+          ${diff.findings_only_in_a.map((k) => html`<span class="pill good">Finding gone: ${k}</span>`)}
+          ${diff.findings_only_in_b.map((k) => html`<span class="pill problem">New finding: ${k}</span>`)}
+        </div>`}
+      ${diff.programs.length === 0 && html`<p class="muted">No differences in the circuits that ran.</p>`}
       ${diff.programs.map((p) => html`
         <div class="diff-entry">
-          <div>${p.name || p.program_a}: size ${p.size_delta >= 0 ? "+" : ""}${p.size_delta}, depth ${p.depth_delta >= 0 ? "+" : ""}${p.depth_delta}</div>
+          <div class="diff-name">
+            <strong>${p.name || p.program_a}</strong>
+            <span class="chip">size ${change(p.size_delta)}</span>
+            <span class="chip">depth ${change(p.depth_delta)}</span>
+          </div>
           ${p.first_divergent_op !== null && html`
-            <div>First different op ${p.first_divergent_op}:
+            <div class="diff-first">First different instruction (#${p.first_divergent_op}):
               <a onClick=${() => onJump(p.program_a, p.first_divergent_op + 1)}>${p.op_a ? `${p.op_a.name} at ${p.at_a}` : "(nothing)"}</a>
-              → ${p.op_b ? `${p.op_b.name} at ${p.at_b}` : "(nothing)"}</div>`}
-          ${p.counts_total_variation !== null && html`<div class="muted">counts total variation ${p.counts_total_variation.toFixed(4)}</div>`}
+              <span class="arrow">→</span> ${p.op_b ? `${p.op_b.name} at ${p.at_b}` : "(nothing)"}</div>`}
+          ${p.counts_total_variation !== null && html`<div class="muted">Counts differ by ${(p.counts_total_variation * 100).toFixed(1)}% (total variation)</div>`}
         </div>`)}
-      ${diff.findings_only_in_a.map((k) => html`<div class="good">Finding gone: ${k}</div>`)}
-      ${diff.findings_only_in_b.map((k) => html`<div class="bad">New finding: ${k}</div>`)}
     </div>`;
 }
 
@@ -492,7 +550,7 @@ function App({ api }) {
   return html`
     <${Header} ov=${ov} busy=${busy} onRerun=${rerun} />
     ${newer.length > 0 && html`
-      <div class="banner">A newer run of this script was recorded: <code>${newer[0].id}</code>
+      <div class="banner">A newer run of this script was recorded (${whenText(newer[0].started)}).
         <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
     ${message && html`<div class="banner warn" onClick=${() => setMessage(null)}>${message}</div>`}
     ${ov.analysis.state === "failed" && html`<div class="banner warn">Analysis failed${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
@@ -504,7 +562,7 @@ function App({ api }) {
             <button class=${tab === key ? "active" : ""} onClick=${() => setTab(key)}>${label}</button>`)}
         </div>
         <div class="left-body">
-          ${diff && html`<${Comparison} diff=${diff} onJump=${moveTo} onClose=${() => setDiff(null)} />`}
+          ${diff && html`<${Comparison} diff=${diff} ov=${ov} onJump=${moveTo} onClose=${() => setDiff(null)} />`}
           ${tab === "findings" && (ov.findings.length === 0
             ? html`<p class="muted">${ov.analysis.state === "pending" || ov.analysis.state === "running"
                 ? "Running the checks…"

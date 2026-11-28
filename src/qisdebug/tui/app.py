@@ -46,14 +46,10 @@ from .coverage import CoveragePane
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
 LINE_STYLES = {
-    "problem": Style(bgcolor="#4a1a1a"),
-    "warning": Style(bgcolor="#4a3a0a"),
+    "problem": Style(bgcolor="#3e1c1c"),
+    "warning": Style(bgcolor="#3b3112"),
 }
-SELECTED_STYLES = {
-    "problem": Style(bgcolor="#8a2424", bold=True),
-    "warning": Style(bgcolor="#7a5c00", bold=True),
-}
-CURSOR_LINE = Style(bgcolor="#1f3f5f")
+CURSOR_LINE = Style(bgcolor="#234a7d", bold=True)
 SHOWN_LINE = Style(bgcolor="#33373d")
 CURSOR_MARK = "▶ "
 RUNS_HINT = "Highlight a run: Enter opens it, c compares."
@@ -159,11 +155,10 @@ class SourceView(ScrollView):
         strip = Strip(list(text.render(self.app.console))).crop(scroll_x, scroll_x + width)
         strip = strip.extend_cell_length(width)
         severity = self.marks.findings.get(line.number)
-        if severity is not None:
-            styles = SELECTED_STYLES if line.number == self.marks.selected else LINE_STYLES
-            strip = strip.apply_style(styles.get(severity, LINE_STYLES["warning"]))
-        elif line.number == self.marks.cursor:
+        if line.number == self.marks.cursor:
             strip = strip.apply_style(CURSOR_LINE)
+        elif severity is not None:
+            strip = strip.apply_style(LINE_STYLES.get(severity, LINE_STYLES["warning"]))
         elif line.number == self.marks.shown:
             strip = strip.apply_style(SHOWN_LINE)
         return strip
@@ -772,7 +767,12 @@ class QisDebugApp(App[None]):
             self.call_from_thread(self._say, str(error))
             return
         self.shown.diff = diff
-        text = views.comparison(diff)
+        other_manifest = other_run.manifest
+        text = views.comparison(
+            diff,
+            self.shown.run.manifest.started,
+            (other_manifest.script, other_manifest.started),
+        )
         if any(p.first_divergent_op is not None for p in diff.programs):
             text.append("\nj moves the cursor to the first difference", style="dim")
         self.call_from_thread(self.query_one("#comparison", Static).update, text)

@@ -17,6 +17,8 @@ import importlib.util
 import os
 import subprocess
 import sys
+import time
+from datetime import datetime
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -146,6 +148,34 @@ def open_view(path: Path, kind: View) -> int:
     environment = {k: v for k, v in os.environ.items() if not k.startswith("QISDEBUG")}
     command = [sys.executable, "-m", f"qisdebug.{kind}", str(path)]
     return subprocess.run(command, env=environment, check=False).returncode
+
+
+def when_text(started: float, now: float | None = None) -> str:
+    """Return when a run started, as ``Today 13:10:13``, ``Yesterday 09:42`` or ``Mar 2, 09:05``.
+
+    ``now`` (seconds since the epoch) is for tests; it defaults to the clock.
+    """
+    moment = datetime.fromtimestamp(started)
+    today = datetime.fromtimestamp(now if now is not None else time.time()).date()
+    days = (today - moment.date()).days
+    if days == 0:
+        return f"Today {moment:%H:%M:%S}"
+    if days == 1:
+        return f"Yesterday {moment:%H:%M}"
+    year = "" if moment.year == today.year else f" {moment.year}"
+    return f"{moment:%b} {moment.day}{year}, {moment:%H:%M}"
+
+
+def ago_text(started: float, now: float | None = None) -> str:
+    """Return how long ago a run started: ``just now``, ``4 min ago``, ``3 h ago``."""
+    gone = max(0.0, (now if now is not None else time.time()) - started)
+    if gone < 45:
+        return "just now"
+    if gone < 3600:
+        return f"{round(gone / 60)} min ago"
+    if gone < 86400:
+        return f"{round(gone / 3600)} h ago"
+    return f"{round(gone / 86400)} days ago"
 
 
 def open_from_arguments(opener: Callable[[Path], None], argv: list[str]) -> int:

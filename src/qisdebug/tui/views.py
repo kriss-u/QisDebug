@@ -12,7 +12,7 @@ from rich.text import Text
 from ..core.model import GROUP_TITLES, Coverage, Finding, SourceLoc
 from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
 from ..core.catalogue import checked, info
-from ..core.viewer import CheckRow, Overview
+from ..core.viewer import CheckRow, Overview, ago_text, when_text
 
 BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
@@ -33,7 +33,7 @@ def header(overview: Overview) -> Text:
     """Return the top bar: run id, script, verdict and analysis state."""
     text = Text()
     text.append("qisdebug  ", style="bold")
-    text.append(overview.run_id, style="cyan")
+    text.append(when_text(overview.started), style="cyan")
     text.append(f"  {overview.script or '(no script)'}  ")
     if overview.analysing:
         text.append("analysing…", style="yellow")
@@ -159,25 +159,42 @@ def coverage_gaps(cover: Coverage) -> Text:
     return text
 
 
+def _plural(number: int, word: str) -> str:
+    """Return ``1 problem`` or ``2 problems``."""
+    return f"{number} {word}{'' if number == 1 else 's'}"
+
+
 def run_label(summary: RunSummary, current: bool) -> Text:
     """Return a run as its list entry."""
     text = Text()
-    text.append(summary.id, style="bold cyan" if current else "cyan")
+    text.append(summary.script or "(no script)", style="bold")
     if current:
-        text.append("  (open)", style="dim")
-    verdict = (
-        f"{summary.problems} problem(s), {summary.warnings} warning(s)"
-        if summary.analysis == "done"
-        else summary.analysis
-    )
-    text.append(f"\n{summary.script or '-'} · {verdict}", style="dim")
+        text.append("  open", style="bold cyan")
+    text.append(f"  {ago_text(summary.started)}", style="dim")
+    text.append(f"\n{when_text(summary.started)}  ", style="cyan")
+    if summary.analysis != "done":
+        text.append(summary.analysis, style="dim")
+    elif not summary.problems and not summary.warnings:
+        text.append("no findings", style="green")
+    else:
+        if summary.problems:
+            text.append(f"{_plural(summary.problems, 'problem')} ", style="red")
+        if summary.warnings:
+            text.append(_plural(summary.warnings, "warning"), style="yellow")
     return text
 
 
-def comparison(diff: RunDiff) -> Text:
-    """Return how two runs differ: per circuit, then findings gone and new."""
+def comparison(diff: RunDiff, started_a: float, other: tuple[str | None, float]) -> Text:
+    """Return how two runs differ: which runs (``other`` is its script and start time), then
+    per circuit, then the findings gone and new."""
+    script_b, started_b = other
     text = Text()
-    text.append(f"{diff.run_a} → {diff.run_b}\n", style="bold")
+    text.append("Comparing ", style="dim")
+    text.append("this run ", style="bold")
+    text.append(when_text(started_a), style="cyan")
+    text.append("  →  ", style="dim")
+    text.append(f"{script_b or 'other run'} ", style="bold")
+    text.append(f"{when_text(started_b)}\n\n", style="cyan")
     if not diff.programs:
         text.append("No differences in the executed circuits.\n", style="dim")
     for entry in diff.programs:

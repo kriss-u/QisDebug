@@ -57,8 +57,13 @@ RUNS_HINT = "Highlight a run: Enter opens it, c compares."
 
 
 def tab_title(key: str, name: str) -> str:
-    """Return a tab's title with its key drawn the way the footer draws keys."""
-    return f"[bold $footer-key-foreground]{key}[/] {name}"
+    """Return a tab's title with its key drawn as a keycap: the digit on a small key-coloured block.
+
+    Keycap emoji (``1️⃣``) are three code points that terminals disagree on the
+    width of, which misaligns the tab bar; a styled block renders the same
+    everywhere.
+    """
+    return f"[bold $foreground on $panel-lighten-3] {key} [/] {name}"
 KEY_OWNERS = {"finding-list": "Findings", "coverage-list": "Coverage", "run-list": "Runs"}
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
 

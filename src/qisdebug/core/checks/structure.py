@@ -29,16 +29,16 @@ from .base import CheckContext, CheckResult, Detail, RunIndex, make_finding
 NOT_GATES = frozenset({"measure", "barrier", "delay"})
 DERIVING = {
     "compose": (
-        "compose() returned a new circuit that is never used; "
+        "`compose()` returned a new circuit that is never used; "
         "the circuit it was called on is unchanged"
     ),
-    "copy": "copy() returned a circuit that is never used",
-    "assign_parameters": "assign_parameters() returned a bound circuit that is never used",
-    "inverse": "inverse() returned a circuit that is never used",
-    "power": "power() returned a circuit that is never used",
+    "copy": "`copy()` returned a circuit that is never used",
+    "assign_parameters": "`assign_parameters()` returned a bound circuit that is never used",
+    "inverse": "`inverse()` returned a circuit that is never used",
+    "power": "`power()` returned a circuit that is never used",
 }
 NEXT_STEPS = {
-    "compose": "Pass inplace=True, or assign the result and run that circuit.",
+    "compose": "Pass `inplace=True`, or assign the result and run that circuit.",
 }
 MEASURE_ALL_REGISTER = "meas"
 
@@ -106,11 +106,12 @@ def measure_all_over_existing(context: CheckContext) -> CheckResult:
         at = writes[0].at
         register_names = ", ".join(r.name for r in others)
         message = (
-            f"measure_all() added register 'meas' to a circuit that already has {register_names}; "
+            "`measure_all()` added register `meas` to a circuit that already has "
+            f"{register_names}; "
             "counts keys now hold both registers, separated by a space"
         )
         detail = Detail(
-            next_step="Use measure() into the existing register, or create the circuit without "
+            next_step="Use `measure()` into the existing register, or create the circuit without "
             "classical bits.",
             target=FindingTarget(
                 program=program_id, op_start=writes[0].index, op_end=writes[-1].index
@@ -137,7 +138,7 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
             late = [q for q in op.qubits if q in last_measure and position > last_measure[q]]
             if late:
                 message = (
-                    f"{op.name} on qubit {late[0]} comes after its final measurement, "
+                    f"`{op.name}` on qubit {late[0]} comes after its final measurement, "
                     "so it cannot change the results"
                 )
                 detail = Detail(
@@ -248,11 +249,11 @@ def positional_binding(context: CheckContext) -> CheckResult:
         if len(order) < 2 or created == order:
             continue
         message = (
-            f"assign_parameters got a list, which Qiskit binds in sorted order {order}; "
+            f"`assign_parameters` got a list, which Qiskit binds in sorted order {order}; "
             f"the parameters were created in the order {created}"
         )
         detail = Detail(
-            next_step="Pass a dict {parameter: value}, so each value lands on its parameter.",
+            next_step="Pass a dict `{parameter: value}`, so each value lands on its parameter.",
             target=FindingTarget(program=edge.parent, stage="built"),
             evidence={"binding_order": order, "creation_order": created},
         )

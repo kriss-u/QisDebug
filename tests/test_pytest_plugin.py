@@ -54,7 +54,7 @@ def test_failing_test_report_lists_run_and_findings(
             "test_circuits.py:17: AssertionError",
             "*- qisdebug -*",
             "run file: *test_bell_counts.qdrun",
-            "S1-1 S1 test_circuits.py:14: compose() returned a new circuit*",
+            "S1-1 S1 test_circuits.py:14: `compose()` returned a new circuit*",
             "*= qisdebug =*",
             "*test_circuits.py::test_bell_counts: 1 problem(s)*",
         ]

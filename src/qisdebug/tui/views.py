@@ -18,6 +18,20 @@ BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
 
 
+CODE_STYLE = "bold #e6edf3 on #30363d"
+
+
+def inline(text: str, style: str = "") -> Text:
+    """Return ``text`` with its backticked parts (`` `compose()` ``) drawn as code."""
+    out = Text(style=style)
+    for number, part in enumerate(text.split("`")):
+        if number % 2 and part:
+            out.append(part, style=CODE_STYLE)
+        else:
+            out.append(part)
+    return out
+
+
 def location(at: SourceLoc | None) -> str:
     """Return ``file:line``, or ``-`` when there is no location."""
     return f"{at.file}:{at.line}" if at is not None else "-"
@@ -84,8 +98,10 @@ def finding_label(finding: Finding) -> Text:
     text.append(finding.severity.upper(), style=SEVERITY_STYLE.get(finding.severity, "bold"))
     text.append(f"  {finding.rule}  ", style="bold")
     text.append(location(finding.at), style="cyan")
-    text.append(f"\n{finding.title or finding.rule}", style="bold")
-    text.append(f"\n{finding.message}")
+    text.append("\n")
+    text.append_text(inline(finding.title or finding.rule, "bold"))
+    text.append("\n")
+    text.append_text(inline(finding.message))
     return text
 
 
@@ -104,14 +120,17 @@ def finding_detail(detail: FindingDetail) -> Text:
     text = Text()
     text.append(f"{finding.id}  ", style="bold")
     text.append(f"{GROUP_TITLES[finding.group]}\n", style="dim")
-    text.append(f"{info(finding.rule).summary}\n\n", style="dim")
+    text.append_text(inline(info(finding.rule).summary, "dim"))
+    text.append("\n\n")
     for key, value in finding.evidence.items():
         if value is None or value == []:
             continue
         text.append(f"{key}: ", style="dim")
         text.append(f"{_short(value)}\n")
     if finding.next_step:
-        text.append(f"\n{finding.next_step}\n", style="italic")
+        text.append("\n")
+        text.append_text(inline(finding.next_step, "italic"))
+        text.append("\n")
     if finding.related:
         text.append("\nRelated: ", style="dim")
         text.append(", ".join(location(r) for r in finding.related), style="cyan")
@@ -135,10 +154,14 @@ STATUS_MEANINGS = {
 def check_explanation(row: CheckRow) -> Text:
     """Return what a check looks for, its status, and what that status means."""
     text = Text()
-    text.append(f"{row.rule}  {row.title}\n", style="bold")
-    text.append(f"{row.summary}\n\n")
+    text.append(f"{row.rule}  ", style="bold")
+    text.append_text(inline(row.title, "bold"))
+    text.append("\n")
+    text.append_text(inline(row.summary))
+    text.append("\n\n")
     text.append("Status: ", style="dim")
-    text.append(f"{row.status}\n")
+    text.append_text(inline(row.status))
+    text.append("\n")
     meaning = STATUS_MEANINGS.get(row.status.split(":")[0].split(" ")[0], "")
     if meaning:
         text.append(f"{meaning}\n", style="dim")

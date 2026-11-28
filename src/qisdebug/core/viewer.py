@@ -151,7 +151,9 @@ def open_view(path: Path, kind: View) -> int:
 
 
 def when_text(started: float, now: float | None = None) -> str:
-    """Return when a run started, as ``Today 13:10:13``, ``Yesterday 09:42`` or ``Mar 2, 09:05``.
+    """Return when a run started, in words: ``Today 1:10:13 PM``, ``Yesterday 9:42 AM``.
+
+    Older runs read ``Mar 2, 9:05 AM``, with the year when it is not this one.
 
     ``now`` (seconds since the epoch) is for tests; it defaults to the clock.
     """
@@ -159,11 +161,18 @@ def when_text(started: float, now: float | None = None) -> str:
     today = datetime.fromtimestamp(now if now is not None else time.time()).date()
     days = (today - moment.date()).days
     if days == 0:
-        return f"Today {moment:%H:%M:%S}"
+        return f"Today {_clock(moment, seconds=True)}"
     if days == 1:
-        return f"Yesterday {moment:%H:%M}"
+        return f"Yesterday {_clock(moment)}"
     year = "" if moment.year == today.year else f" {moment.year}"
-    return f"{moment:%b} {moment.day}{year}, {moment:%H:%M}"
+    return f"{moment:%b} {moment.day}{year}, {_clock(moment)}"
+
+
+def _clock(moment: datetime, seconds: bool = False) -> str:
+    """Return a 12-hour time, ``1:10 PM`` (``1:10:13 PM`` with seconds), without a leading 0."""
+    hour = moment.hour % 12 or 12
+    tail = f":{moment:%S}" if seconds else ""
+    return f"{hour}:{moment:%M}{tail} {'AM' if moment.hour < 12 else 'PM'}"
 
 
 def ago_text(started: float, now: float | None = None) -> str:

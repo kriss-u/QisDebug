@@ -89,6 +89,15 @@ body {
 ::selection { background: var(--accent-soft); }
 #app { display: flex; flex-direction: column; height: 100vh; }
 code, .num, .run-id { font-family: var(--mono); font-size: 12px; }
+/* Code inside prose (finding messages, check descriptions): a soft chip. */
+code.inline {
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel);
+  white-space: nowrap;
+}
+.finding.selected code.inline, .check.open code.inline { background: var(--surface); }
 .num { font-variant-numeric: tabular-nums; }
 a { color: var(--accent); cursor: pointer; text-decoration: none; }
 a:hover { text-decoration: underline; }

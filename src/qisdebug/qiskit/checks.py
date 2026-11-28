@@ -48,12 +48,12 @@ def unmapped_observable(context: CheckContext) -> CheckResult:
             layout = transpile.layout
             placed = layout.initial if layout else []
             message = (
-                "the observable was passed without apply_layout, but transpiling placed virtual "
+                "the observable was passed without `apply_layout`, but transpiling placed virtual "
                 f"qubits on physical qubits {placed}; the estimator measured the wrong qubits"
             )
             detail = Detail(
                 related=[loc for loc in (transpile.at,) if loc],
-                next_step="Pass observable.apply_layout(isa_circuit.layout).",
+                next_step="Pass `observable.apply_layout(isa_circuit.layout)`.",
                 target=FindingTarget(program=item.program or "", stage="transpiled"),
                 evidence={"initial_layout": [str(i) for i in layout.initial] if layout else []},
             )
@@ -107,7 +107,7 @@ def _mismatch(
 ) -> Finding | None:
     detail = Detail(
         related=[loc for loc in (transpile.at,) if loc],
-        next_step="Transpile for the backend you run on: transpile(circuit, backend).",
+        next_step="Transpile for the backend you run on: `transpile(circuit, backend)`.",
         target=FindingTarget(program=item.program or "", stage="executed"),
     )
     missing_pairs, missing_gates = _unsupported(item, backend)

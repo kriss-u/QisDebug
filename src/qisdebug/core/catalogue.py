@@ -5,6 +5,10 @@ one line, so ``E1`` never appears alone. The noun is what the check
 examines; a check that found nothing of the kind to examine reports
 ``n/a: no <things> in this run`` rather than ``ok``, so a check that did
 nothing is never mistaken for one that passed.
+
+Names, descriptions, finding messages and next steps mark code with
+backticks (`` `compose()` ``); the window and the terminal view draw it as
+code, and text output keeps the backticks.
 """
 
 from __future__ import annotations
@@ -24,13 +28,14 @@ class CheckInfo(NamedTuple):
 CATALOGUE: dict[str, CheckInfo] = {
     "S1": CheckInfo(
         "Unused derived circuit",
-        "A circuit returned by compose, copy, assign_parameters, inverse or power is never used.",
+        "A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power` "
+        "is never used.",
         "derived circuit",
         "derived circuits",
     ),
     "S2": CheckInfo(
-        "Second register from measure_all",
-        "measure_all() on a circuit that already has classical bits adds a second register.",
+        "Second register from `measure_all()`",
+        "`measure_all()` on a circuit that already has classical bits adds a second register.",
         "measured circuit",
         "measured circuits",
     ),
@@ -54,13 +59,15 @@ CATALOGUE: dict[str, CheckInfo] = {
     ),
     "S6": CheckInfo(
         "Parameters bound by position",
-        "A list given to assign_parameters binds in name order, not the order they were created.",
-        "positional assign_parameters call",
-        "positional assign_parameters calls",
+        "A list given to `assign_parameters` binds in name order, "
+        "not the order they were created.",
+        "positional `assign_parameters` call",
+        "positional `assign_parameters` calls",
     ),
     "S7": CheckInfo(
         "Observable not mapped to the layout",
-        "An Estimator observable was not mapped with apply_layout after transpiling moved qubits.",
+        "An Estimator observable was not mapped with `apply_layout` "
+        "after transpiling moved qubits.",
         "Estimator run of a transpiled circuit",
         "Estimator runs of transpiled circuits",
     ),
@@ -97,7 +104,7 @@ CATALOGUE: dict[str, CheckInfo] = {
     ),
     "E1": CheckInfo(
         "Your assertions",
-        "Each assert_state, assert_distribution or assert_equivalent call holds for the "
+        "Each `assert_state`, `assert_distribution` or `assert_equivalent` call holds for the "
         "circuit as it was at that line.",
         "assertion",
         "assertions",

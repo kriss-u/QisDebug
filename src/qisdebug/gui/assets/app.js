@@ -20,6 +20,15 @@ function whenReady() {
 }
 
 const loc = (at) => (at ? `${at.file}:${at.line}` : "-");
+
+// Text from qisdebug marks code with backticks (`compose()`); draw those
+// parts as inline code and the rest as plain text.
+function withCode(text) {
+  if (!text) return text;
+  return text.split(/(`[^`]+`)/).map((part) => (part.length > 2 && part.startsWith("`") && part.endsWith("`")
+    ? html`<code class="inline">${part.slice(1, -1)}</code>`
+    : part));
+}
 const short = (value) => {
   const text = typeof value === "string" ? value : JSON.stringify(value);
   return text.length > 160 ? text.slice(0, 157) + "…" : text;
@@ -97,15 +106,15 @@ function FindingCard({ finding, selected, detail, onSelect, onSource }) {
       <div class="finding-head">
         <span class=${`badge ${finding.severity}`}>${finding.severity}</span>
         <span class="rule">${finding.rule}</span>
-        <span class="check-title">${finding.title}</span>
+        <span class="check-title">${withCode(finding.title)}</span>
         <span class="where">${loc(finding.at)}</span>
       </div>
-      <p>${finding.message}</p>
+      <p>${withCode(finding.message)}</p>
       ${selected && detail && html`
         <div class="finding-detail" onClick=${(e) => e.stopPropagation()}>
           ${evidence.length > 0 && html`
             <dl>${evidence.map(([k, v]) => html`<dt>${k}</dt><dd>${short(v)}</dd>`)}</dl>`}
-          ${finding.next_step && html`<p class="next-step">${finding.next_step}</p>`}
+          ${finding.next_step && html`<p class="next-step">${withCode(finding.next_step)}</p>`}
           ${finding.related.length > 0 && html`
             <p class="related">Related:
               ${finding.related.map((r) => html` <a onClick=${() => onSource(r.file, r.line)}>${loc(r)}</a>`)}
@@ -146,14 +155,14 @@ function Coverage({ coverage, groups, onGo }) {
                 <span class="chevron">${opened.has(row.rule) ? "▾" : "▸"}</span>
                 <span class="rule">${row.rule}</span>
                 <span class="check-name">
-                  <span class="check-title">${row.title}</span>
-                  ${statusDetail(row.status) && html`<span class="status-detail">${statusDetail(row.status)}</span>`}
+                  <span class="check-title">${withCode(row.title)}</span>
+                  ${statusDetail(row.status) && html`<span class="status-detail">${withCode(statusDetail(row.status))}</span>`}
                 </span>
                 <span class="status">${statusKind(row.status)}</span>
               </div>
               ${opened.has(row.rule) && html`
                 <div class="check-body">
-                  <p>${row.summary}</p>
+                  <p>${withCode(row.summary)}</p>
                   <p class="muted">${STATUS_MEANINGS[statusKind(row.status)] || ""}</p>
                   ${row.places.length > 0
                     ? html`<div class="places">${row.places.map((at) => html`
@@ -169,22 +178,24 @@ function Coverage({ coverage, groups, onGo }) {
     </div>`;
 }
 
-// Times in words: "Today 13:10:13", "Yesterday 09:42", "Nov 27, 14:05",
+// Times in words: "Today 1:10:13 PM", "Yesterday 9:42 AM", "Nov 27, 2:05 PM",
 // and how long ago, so two runs are easy to tell apart.
 const pad = (n) => String(n).padStart(2, "0");
 function whenText(seconds) {
   if (!seconds) return "";
   const date = new Date(seconds * 1000);
   const now = new Date();
-  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const meridiem = date.getHours() < 12 ? "AM" : "PM";
+  const hour = date.getHours() % 12 || 12;
+  const clock = `${hour}:${pad(date.getMinutes())}`;
   const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const then = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.round((day - then) / 86400000);
-  if (days === 0) return `Today ${clock}:${pad(date.getSeconds())}`;
-  if (days === 1) return `Yesterday ${clock}`;
+  if (days === 0) return `Today ${clock}:${pad(date.getSeconds())} ${meridiem}`;
+  if (days === 1) return `Yesterday ${clock} ${meridiem}`;
   const month = date.toLocaleString(undefined, { month: "short" });
   const year = date.getFullYear() === now.getFullYear() ? "" : ` ${date.getFullYear()}`;
-  return `${month} ${date.getDate()}${year}, ${clock}`;
+  return `${month} ${date.getDate()}${year}, ${clock} ${meridiem}`;
 }
 function agoText(seconds) {
   const gone = Math.max(0, Date.now() / 1000 - seconds);

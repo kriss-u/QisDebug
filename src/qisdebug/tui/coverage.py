@@ -84,8 +84,9 @@ class CoveragePane(Vertical):
                 label = Text()
                 label.append("▾ " if opened else "▸ ", style="dim")
                 label.append(f"{row.rule:<3} ", style="bold")
-                label.append(row.title)
-                label.append(f"\n    {row.status}", style=_status_style(row.status))
+                label.append_text(views.inline(row.title))
+                label.append("\n    ")
+                label.append_text(views.inline(row.status, _status_style(row.status)))
                 options.append(Option(label, id=f"check:{row.rule}"))
                 if opened:
                     if not row.places:

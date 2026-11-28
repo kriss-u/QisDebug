@@ -155,7 +155,8 @@ def test_findings_read_the_same_everywhere(
         for f in summary["findings"]
     ]
     for rule, status in summary["coverage"]["checks"].items():
-        assert f"{rule:<3} {info(rule).title}" in coverage and status in coverage
+        title = info(rule).title.replace("`", "")
+        assert f"{rule:<3} {title}" in coverage and status.replace("`", "") in coverage
     golden = {
         (want["rule"], want["severity"], want["line"])
         for want in _expected(directory)["buggy"]["expect"]

@@ -72,10 +72,11 @@ def test_stepping_matches_the_window() -> None:
 def test_times_read_in_words() -> None:
     """Runs are named by when they started, relative to today, and by how long ago."""
     noon = datetime(2026, 11, 28, 12, 0, 0).timestamp()
-    assert viewer.when_text(noon - 3600, noon) == "Today 11:00:00"
-    assert viewer.when_text(noon - 86400, noon) == "Yesterday 12:00"
-    assert viewer.when_text(datetime(2026, 3, 2, 9, 5).timestamp(), noon) == "Mar 2, 09:05"
-    assert viewer.when_text(datetime(2025, 3, 2, 9, 5).timestamp(), noon) == "Mar 2 2025, 09:05"
+    assert viewer.when_text(noon - 3600, noon) == "Today 11:00:00 AM"
+    assert viewer.when_text(noon + 3600 * 1.5, noon) == "Today 1:30:00 PM"
+    assert viewer.when_text(noon - 86400, noon) == "Yesterday 12:00 PM"
+    assert viewer.when_text(datetime(2026, 3, 2, 9, 5).timestamp(), noon) == "Mar 2, 9:05 AM"
+    assert viewer.when_text(datetime(2025, 3, 2, 0, 5).timestamp(), noon) == "Mar 2 2025, 12:05 AM"
     assert [viewer.ago_text(noon - gone, noon) for gone in (10, 300, 7200, 172800)] == [
         "just now",
         "5 min ago",

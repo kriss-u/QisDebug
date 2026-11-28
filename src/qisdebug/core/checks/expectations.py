@@ -254,7 +254,7 @@ def _assertion_outcome(
 
 
 def _assertion_message(assertion: Assertion, measured: _Measured) -> str:
-    name = f"assert_{assertion.kind}" + (f" '{assertion.label}'" if assertion.label else "")
+    name = f"`assert_{assertion.kind}`" + (f" '{assertion.label}'" if assertion.label else "")
     if measured.reason:
         return f"{name} failed: {measured.reason}"
     if measured.fidelity is not None:
@@ -295,7 +295,7 @@ def recorded_assertions(context: CheckContext) -> CheckResult:
         detail = Detail(
             next_step=(
                 "Step back through the lines before this assertion "
-                "(qisdebug check with expectations at earlier lines) to find where it diverges."
+                "(`qisdebug check` with expectations at earlier lines) to find where it diverges."
             ),
             target=FindingTarget(
                 program=assertion.program, op_start=0, op_end=max(assertion.upto_op - 1, 0)

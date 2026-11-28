@@ -43,12 +43,12 @@ def bit_order_read(context: CheckContext) -> CheckResult:
         if reversed_key == read.key or p_key > ZERO or p_reversed < MASS:
             continue
         message = (
-            f"counts['{read.key}'] has ideal probability {p_key:.2f}, but the bit-reversed key "
-            f"'{reversed_key}' has {p_reversed:.2f}; Qiskit writes classical bit 0 on the right"
+            f"`counts['{read.key}']` has ideal probability {p_key:.2f}, but the bit-reversed key "
+            f"`'{reversed_key}'` has {p_reversed:.2f}; Qiskit writes classical bit 0 on the right"
         )
         detail = Detail(
             related=[loc for loc in (execution.at,) if loc],
-            next_step=f"If you meant bit 0 = {read.key[0]}, read counts['{reversed_key}'].",
+            next_step=f"If you meant bit 0 = {read.key[0]}, read `counts['{reversed_key}']`.",
             target=FindingTarget(program=item.program or "", stage="executed"),
             evidence={
                 "key": read.key,

@@ -65,11 +65,20 @@ def test_passing_assertions_produce_no_finding() -> None:
 
     run = record_and_analyze(body)
     assert [f.rule for f in run.findings if f.rule == "E1"] == []
-    assert run.coverage.checks["E1"] == "ok"
+    assert run.coverage.checks["E1"] == "ok: 3 assertions checked"
     assert len(run.assertions) == 3
+    lines = [at.line for at in run.coverage.examined["E1"]]
+    assert lines == [a.at.line for a in run.assertions if a.at is not None] and len(lines) == 3
 
 
-def test_failing_assertion_is_a_d1_problem_at_its_line() -> None:
+def test_no_assertions_is_not_a_pass() -> None:
+    """Without any assert_* call, E1 says there was nothing to check instead of ok."""
+    run = record_and_analyze(_bell)
+    assert run.coverage.checks["E1"] == "n/a: no assertions in this run"
+    assert "E1" not in run.coverage.examined
+
+
+def test_failing_assertion_is_an_e1_problem_at_its_line() -> None:
     """A wrong expectation becomes an E1 problem pointing at the assertion's line."""
 
     def body() -> None:

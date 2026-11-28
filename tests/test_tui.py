@@ -343,6 +343,34 @@ def test_arrows_scroll_the_source_past_the_circuits_lines(runs: dict[str, Path])
     assert seen["after_page"] > seen["after_up"]
 
 
+def test_coverage_lists_checks_and_goes_to_their_lines(runs: dict[str, Path]) -> None:
+    """The Coverage tab names every check; opening S1 and picking its line selects the finding."""
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("2")
+        listed = app.query_one("#coverage-list", OptionList)
+        listed.focus()
+        prompts = [str(listed.get_option_at_index(i).prompt) for i in range(listed.option_count)]
+        seen["rows"] = " | ".join(prompts)
+        listed.highlighted = listed.get_option_index("check:S1")
+        await pilot.press("enter")
+        await _settle(app, pilot)
+        seen["explained"] = _text(app, "#coverage-detail")
+        listed.highlighted = listed.get_option_index("at:buggy.py:16")
+        await pilot.press("enter")
+        await _settle(app, pilot)
+        seen["status"] = _text(app, "#status")
+        seen["selected"] = app.shown.selected.id if app.shown.selected else ""
+
+    _drive(app, steps)
+    assert "S1  Unused derived circuit" in seen["rows"] and "E1  Your assertions" in seen["rows"]
+    assert "n/a: no assertions in this run" in seen["rows"]
+    assert "never used" in seen["explained"] and "Status: problem" in seen["explained"]
+    assert seen["selected"] == "S1-1" and "at buggy.py:16" in seen["status"]
+
+
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
     """r with the real runner records the script again, finds the same findings, and repeats."""
     directory = tmp_path / "runs"

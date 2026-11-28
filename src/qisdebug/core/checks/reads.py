@@ -36,7 +36,7 @@ def bit_order_read(context: CheckContext) -> CheckResult:
         if isinstance(exact, str):
             result.skipped.append(exact)
             continue
-        result.examined += 1
+        result.saw(read.at)
         reversed_key = _reverse_groups(read.key)
         p_key = exact.get(read.key, 0.0)
         p_reversed = exact.get(reversed_key, 0.0)

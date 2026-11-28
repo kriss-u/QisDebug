@@ -17,9 +17,10 @@ from typing import Any
 
 import pytest
 from _helpers import CORPUS, run_cli
-from textual.widgets import OptionList, Static
+from textual.widgets import OptionList
 
 from qisdebug.cli import main as cli
+from qisdebug.core.catalogue import info
 from qisdebug.core.model import GROUP_TITLES
 from qisdebug.gui.bridge import Bridge
 from qisdebug.mcp import tools
@@ -118,7 +119,12 @@ def _terminal_view(path: Path) -> tuple[list[str], str]:
                 for i in range(listed.option_count)
                 if not listed.get_option_at_index(i).disabled
             ]
-            seen = (entries, str(app.query_one("#coverage-text", Static).render()))
+            await pilot.press("2")
+            coverage = app.query_one("#coverage-list", OptionList)
+            text = " ".join(
+                str(coverage.get_option_at_index(i).prompt) for i in range(coverage.option_count)
+            )
+            seen = (entries, text)
 
     asyncio.run(main())
     return seen
@@ -149,7 +155,7 @@ def test_findings_read_the_same_everywhere(
         for f in summary["findings"]
     ]
     for rule, status in summary["coverage"]["checks"].items():
-        assert f"{rule:<4} {status}" in coverage
+        assert f"{rule:<3} {info(rule).title}" in coverage and status in coverage
     golden = {
         (want["rule"], want["severity"], want["line"])
         for want in _expected(directory)["buggy"]["expect"]

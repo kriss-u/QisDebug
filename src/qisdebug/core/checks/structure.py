@@ -43,6 +43,11 @@ NEXT_STEPS = {
 MEASURE_ALL_REGISTER = "meas"
 
 
+def _measured_at(ops: list[Op]) -> SourceLoc | None:
+    """Return where a circuit was first measured, the line the Coverage tab points to."""
+    return next((op.at for op in ops if op.name == "measure" and op.at is not None), None)
+
+
 def _measured_programs(index: RunIndex) -> Iterable[tuple[str, list[Op]]]:
     seen: set[tuple[str, int]] = set()
     for _, _, item in index.measured_items():
@@ -68,7 +73,7 @@ def unused_result(context: CheckContext) -> CheckResult:
     for edge in run.lineage:
         if edge.via not in DERIVING:
             continue
-        result.examined += 1
+        result.saw(edge.at)
         if edge.child in used or edge.child == edge.parent:
             continue
         detail = Detail(
@@ -87,7 +92,7 @@ def measure_all_over_existing(context: CheckContext) -> CheckResult:
         program = context.index.programs.get(program_id)
         if program is None:
             continue
-        result.examined += 1
+        result.saw(_measured_at(ops))
         meas = next((r for r in program.cregs if r.name == MEASURE_ALL_REGISTER), None)
         others = [r for r in program.cregs if r.name != MEASURE_ALL_REGISTER and r.bits]
         if meas is None or not others:
@@ -120,7 +125,7 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
     """S3: a gate on a qubit after that qubit's last measurement cannot affect the counts."""
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
-        result.examined += 1
+        result.saw(_measured_at(ops))
         last_measure: dict[int, int] = {}
         for position, op in enumerate(ops):
             if op.name == "measure":
@@ -149,7 +154,7 @@ def clbit_overwritten(context: CheckContext) -> CheckResult:
     """S4: a classical bit written by a second measurement before anything read the first."""
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
-        result.examined += 1
+        result.saw(_measured_at(ops))
         pending: dict[int, Op] = {}
         for op in ops:
             if op.name == "measure":
@@ -199,7 +204,7 @@ def untouched_measured_qubit(context: CheckContext) -> CheckResult:
     """S5: a measured qubit left out of a gate layer every other measured qubit got."""
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
-        result.examined += 1
+        result.saw(_measured_at(ops))
         touched, groups = _gate_lines_and_measures(ops)
         for group in groups.values():
             qubits = [op.qubits[0] for op in group if op.qubits]
@@ -237,7 +242,7 @@ def positional_binding(context: CheckContext) -> CheckResult:
             or not edge.parameter_order
         ):
             continue
-        result.examined += 1
+        result.saw(edge.at)
         order = edge.parameter_order
         created = _creation_order(context.index.resolved_ops(edge.parent), order)
         if len(order) < 2 or created == order:

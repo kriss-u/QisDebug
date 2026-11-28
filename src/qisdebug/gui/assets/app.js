@@ -97,6 +97,7 @@ function FindingCard({ finding, selected, detail, onSelect, onSource }) {
       <div class="finding-head">
         <span class=${`badge ${finding.severity}`}>${finding.severity}</span>
         <span class="rule">${finding.rule}</span>
+        <span class="check-title">${finding.title}</span>
         <span class="where">${loc(finding.at)}</span>
       </div>
       <p>${finding.message}</p>
@@ -113,18 +114,54 @@ function FindingCard({ finding, selected, detail, onSelect, onSource }) {
     </li>`;
 }
 
-function Coverage({ coverage, groups }) {
+// What a coverage status means, by its first word, so "ok" or "n/a" is never
+// read as more (or less) than it is.
+const STATUS_MEANINGS = {
+  "ok": "It examined everything of its kind in the run and none had the problem.",
+  "problem": "It found a problem; the finding is listed under Findings.",
+  "warning": "It found something that is probably a mistake; see Findings.",
+  "n/a": "The run had nothing of this kind, so there was nothing to check. That is not a pass.",
+  "skipped": "The run had something of this kind, but it could not be checked (the reason is given). That is not a pass.",
+};
+const statusKind = (status) => status.split(":")[0].split(" ")[0];
+const statusDetail = (status) => (status.includes(":") ? status.slice(status.indexOf(":") + 1).trim() : "");
+
+function Coverage({ coverage, groups, onGo }) {
+  const [opened, setOpened] = useState(new Set());
+  const toggle = (rule) => setOpened((all) => {
+    const next = new Set(all);
+    if (next.has(rule)) next.delete(rule); else next.add(rule);
+    return next;
+  });
   const gaps = Object.entries(coverage.hooks).filter(([, attached]) => !attached);
   return html`
     <div class="coverage">
+      <p class="muted coverage-hint">Every check, by group. Open one to see what it looks for and the lines it examined.</p>
       ${groups.map((group) => html`
         <h4 class="group-heading">${group.title}</h4>
-        <table>
-          <tbody>
-            ${group.checks.map(([rule, status]) => html`
-              <tr class=${status.split(":")[0]}><td>${rule}</td><td>${status}</td></tr>`)}
-          </tbody>
-        </table>`)}
+        <ul class="checks">
+          ${group.checks.map((row) => html`
+            <li class=${`check ${statusKind(row.status)} ${opened.has(row.rule) ? "open" : ""}`}>
+              <div class="check-head" onClick=${() => toggle(row.rule)}>
+                <span class="chevron">${opened.has(row.rule) ? "▾" : "▸"}</span>
+                <span class="rule">${row.rule}</span>
+                <span class="check-name">
+                  <span class="check-title">${row.title}</span>
+                  ${statusDetail(row.status) && html`<span class="status-detail">${statusDetail(row.status)}</span>`}
+                </span>
+                <span class="status">${statusKind(row.status)}</span>
+              </div>
+              ${opened.has(row.rule) && html`
+                <div class="check-body">
+                  <p>${row.summary}</p>
+                  <p class="muted">${STATUS_MEANINGS[statusKind(row.status)] || ""}</p>
+                  ${row.places.length > 0
+                    ? html`<div class="places">${row.places.map((at) => html`
+                        <a class="place" onClick=${() => onGo(at)}>${at}</a>`)}</div>`
+                    : html`<p class="muted">No lines to show.</p>`}
+                </div>`}
+            </li>`)}
+        </ul>`)}
       ${gaps.length > 0 && html`<p class="warn">Hook layers not attached: ${gaps.map(([n]) => n).join(", ")}</p>`}
       ${coverage.hook_errors.length > 0 && html`
         <h4>Recording errors</h4>
@@ -173,7 +210,7 @@ function Comparison({ diff, onJump, onClose }) {
     </div>`;
 }
 
-function Source({ api, file, focus, findingLine, findingLines, cursorLine, onLine, onHover, onMarked }) {
+function Source({ api, file, focus, findingLine, findingLines, cursorLine, shownLine, onLine, onHover, onMarked }) {
   const [text, setText] = useState(null);
   const body = useRef(null);
   useEffect(() => {
@@ -208,7 +245,8 @@ function Source({ api, file, focus, findingLine, findingLines, cursorLine, onLin
           <div data-line=${line.number}
                class=${["line", line.marked ? "active" : "", line.number === cursorLine ? "cursor" : "",
                         findingLines[line.number] ? `finding-${findingLines[line.number]}` : "",
-                        line.number === findingLine ? "finding-line" : ""].join(" ")}
+                        line.number === findingLine ? "finding-line" : "",
+                        line.number === shownLine ? "shown-line" : ""].join(" ")}
                onClick=${line.marked || findingLines[line.number] ? () => onLine(line.number) : undefined}
                onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
                onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
@@ -231,6 +269,10 @@ function App({ api }) {
   const [file, setFile] = useState(null);
   const [focus, setFocus] = useState(null);
   const [hoverLine, setHoverLine] = useState(null);
+  // A line shown from the Coverage tab that the cursor cannot stand on (it
+  // added no gates and has no finding): scrolled to and shaded until the
+  // cursor moves.
+  const [shown, setShown] = useState(null);
   const [collapsed, setCollapsed] = useState({});
   const [diff, setDiff] = useState(null);
   const [newer, setNewer] = useState([]);
@@ -246,7 +288,7 @@ function App({ api }) {
   // the line ↑ ↓ last went to while its cursor move is still on its way.
   const [marked, setMarked] = useState([]);
   const pending = useRef(null);
-  useEffect(() => { pending.current = null; }, [cursor]);
+  useEffect(() => { pending.current = null; setShown(null); }, [cursor]);
 
   const view = cursor && views[cursor.program];
   const ops = view && !view.error ? view.ops : [];
@@ -329,6 +371,21 @@ function App({ api }) {
       });
     }
     if (finding.at) { setFile(finding.at.file); setFocus(finding.at.line); }
+  };
+
+  // Go to a line a check examined: as a click in the source when the cursor
+  // can stand there (a finding, or a line that built gates), else show it.
+  const goTo = (at) => {
+    const path = at.slice(0, at.lastIndexOf(":"));
+    const line = lineNumber(at);
+    setFile(path);
+    setFocus(line);
+    const here = ov.findings.find((f) => f.at && f.at.file === path && f.at.line === line);
+    if (here) { selectFinding(here); return; }
+    api.ops_at(at).then((reply) => {
+      if (reply.chosen) moveTo(reply.chosen.program, reply.chosen.op_end + 1);
+      else setShown({ file: path, line });
+    });
   };
 
   const onLine = (line) => {
@@ -451,7 +508,7 @@ function App({ api }) {
           ${tab === "findings" && (ov.findings.length === 0
             ? html`<p class="muted">${ov.analysis.state === "pending" || ov.analysis.state === "running"
                 ? "Running the checks…"
-                : Object.values(ov.coverage.checks).some((s) => !s.startsWith("skipped"))
+                : Object.values(ov.coverage.checks).some((s) => !s.startsWith("skipped") && !s.startsWith("n/a"))
                 ? "No problems found by the checks that ran. Skipped checks are listed under Coverage."
                 : "Nothing could be checked; see Coverage for why."}</p>`
             : html`<ul class="findings">${ov.findings.map((f, i) => html`
@@ -459,7 +516,7 @@ function App({ api }) {
                   <li class="group-heading">${ov.group_titles[f.group] || f.group}</li>`}
                 <${FindingCard} finding=${f} selected=${f.id === selected} detail=${f.id === selected ? detail : null}
                                 onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }} />`)}</ul>`)}
-          ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} />`}
+          ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} onGo=${goTo} />`}
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff} />`}
         </div>
       </aside>
@@ -467,6 +524,7 @@ function App({ api }) {
       <${Source} api=${api} file=${file} focus=${focus} cursorLine=${cursorLine}
                  findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}
                  findingLines=${severities(ov.findings, file)}
+                 shownLine=${shown && shown.file === file ? shown.line : null}
                  onLine=${onLine} onHover=${setHoverLine} onMarked=${setMarked} />
       <${Splitter} onDrag=${dragRight} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <section class="right">

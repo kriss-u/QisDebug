@@ -11,7 +11,8 @@ from rich.text import Text
 
 from ..core.model import GROUP_TITLES, Coverage, Finding, SourceLoc
 from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
-from ..core.viewer import CheckGroup, Overview
+from ..core.catalogue import checked, info
+from ..core.viewer import CheckRow, Overview
 
 BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
@@ -70,6 +71,7 @@ def finding_label(finding: Finding) -> Text:
     text.append(finding.severity.upper(), style=SEVERITY_STYLE.get(finding.severity, "bold"))
     text.append(f"  {finding.rule}  ", style="bold")
     text.append(location(finding.at), style="cyan")
+    text.append(f"\n{finding.title or finding.rule}", style="bold")
     text.append(f"\n{finding.message}")
     return text
 
@@ -78,8 +80,8 @@ def no_findings(overview: Overview) -> str:
     """Return what the findings pane says when it has nothing to list."""
     if overview.analysing:
         return "Running the checks…"
-    if any(not status.startswith("skipped") for status in overview.coverage.checks.values()):
-        return "No problems found by the checks that ran. Skipped checks are listed under Coverage."
+    if any(checked(status) for status in overview.coverage.checks.values()):
+        return "No problems found by the checks that ran. Coverage lists every check and why."
     return "Nothing could be checked; see Coverage for why."
 
 
@@ -89,6 +91,7 @@ def finding_detail(detail: FindingDetail) -> Text:
     text = Text()
     text.append(f"{finding.id}  ", style="bold")
     text.append(f"{GROUP_TITLES[finding.group]}\n", style="dim")
+    text.append(f"{info(finding.rule).summary}\n\n", style="dim")
     for key, value in finding.evidence.items():
         if value is None or value == []:
             continue
@@ -106,15 +109,41 @@ def finding_detail(detail: FindingDetail) -> Text:
     return text
 
 
-def coverage(cover: Coverage, groups: list[CheckGroup]) -> Text:
-    """Return every check's status under its group, then hook layers not attached and errors."""
+STATUS_MEANINGS = {
+    "ok": "It examined everything of its kind in the run and none had the problem.",
+    "problem": "It found a problem; the finding is listed under Findings.",
+    "warning": "It found something that is probably a mistake; see Findings.",
+    "n/a": "The run had nothing of this kind, so there was nothing to check. That is not a pass.",
+    "skipped": "The run had something of this kind, but it could not be checked (the reason is "
+    "given). That is not a pass.",
+}
+
+
+def check_explanation(row: CheckRow) -> Text:
+    """Return what a check looks for, its status, and what that status means."""
     text = Text()
-    styles = {"ok": "green", "problem": "red", "warning": "yellow", "skipped": "dim"}
-    for group in groups:
-        text.append(f"{group.title}\n", style="bold")
-        for rule, outcome in group.checks:
-            text.append(f"  {rule:<4} ", style="bold")
-            text.append(f"{outcome}\n", style=styles.get(outcome.split(":")[0], ""))
+    text.append(f"{row.rule}  {row.title}\n", style="bold")
+    text.append(f"{row.summary}\n\n")
+    text.append("Status: ", style="dim")
+    text.append(f"{row.status}\n")
+    meaning = STATUS_MEANINGS.get(row.status.split(":")[0].split(" ")[0], "")
+    if meaning:
+        text.append(f"{meaning}\n", style="dim")
+    if row.places:
+        text.append(
+            f"\nEnter lists the {len(row.places)} line(s) it examined; Enter on one shows it.",
+            style="dim",
+        )
+    return text
+
+
+def coverage_gaps(cover: Coverage) -> Text:
+    """Return how to use the Coverage tab, then hook layers not attached and recording errors."""
+    text = Text(
+        "Every check, by group. Highlight one to see what it looks for; Enter lists the "
+        "lines it examined.\n",
+        style="dim",
+    )
     if not cover.checks:
         text.append("No checks have run yet.\n", style="dim")
     gaps = [name for name, attached in cover.hooks.items() if not attached]

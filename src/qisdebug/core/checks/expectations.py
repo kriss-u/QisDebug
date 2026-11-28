@@ -278,7 +278,7 @@ def recorded_assertions(context: CheckContext) -> CheckResult:
         if isinstance(measured, Skip):
             result.skipped.append(measured.reason)
             continue
-        result.examined += 1
+        result.saw(assertion.at)
         if measured.passed:
             continue
         evidence: dict[str, float | int | str | bool | None | list[str]] = {

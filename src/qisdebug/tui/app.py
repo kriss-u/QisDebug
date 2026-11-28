@@ -41,6 +41,7 @@ from ..core.model import Finding, Run
 from ..core.query import ProgramView, RunDiff, SourceExcerpt, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
+from .coverage import CoveragePane
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
@@ -53,6 +54,7 @@ SELECTED_STYLES = {
     "warning": Style(bgcolor="#7a5c00", bold=True),
 }
 CURSOR_LINE = Style(bgcolor="#1f3f5f")
+SHOWN_LINE = Style(bgcolor="#33373d")
 CURSOR_MARK = "▶ "
 RUNS_HINT = "Highlight a run: Enter opens it, c compares."
 
@@ -63,6 +65,7 @@ class Marks(BaseModel):
     findings: dict[int, str] = Field(default_factory=dict)
     selected: int | None = None
     cursor: int | None = None
+    shown: int | None = None
 
 
 class Pane(VerticalScroll):
@@ -161,6 +164,8 @@ class SourceView(ScrollView):
             strip = strip.apply_style(styles.get(severity, LINE_STYLES["warning"]))
         elif line.number == self.marks.cursor:
             strip = strip.apply_style(CURSOR_LINE)
+        elif line.number == self.marks.shown:
+            strip = strip.apply_style(SHOWN_LINE)
         return strip
 
     def clickable(self) -> list[int]:
@@ -292,8 +297,7 @@ class QisDebugApp(App[None]):
                         with Pane(id="detail-box"):
                             yield Static("", id="detail")
                     with TabPane("Coverage", id="coverage"):
-                        with Pane():
-                            yield Static("", id="coverage-text")
+                        yield CoveragePane()
                     with TabPane("Runs", id="runs"):
                         yield RunsList(id="run-list")
                         with Pane(id="comparison-box"):
@@ -348,8 +352,7 @@ class QisDebugApp(App[None]):
             self.query_one("#detail", Static).update("")
         else:
             self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
-        coverage = views.coverage(overview.coverage, overview.checks_by_group)
-        self.query_one("#coverage-text", Static).update(coverage)
+        self.query_one(CoveragePane).show(overview.coverage, overview.checks_by_group)
         self.query_one("#comparison", Static).update(RUNS_HINT)
         self._list_runs()
         self._show_banner()
@@ -560,6 +563,17 @@ class QisDebugApp(App[None]):
             self._select_finding(here[0])
         else:
             self._resolve_line(f"{file}:{line}")
+
+    @on(CoveragePane.GoTo)
+    def _coverage_go_to(self, event: CoveragePane.GoTo) -> None:
+        """Show a line a check examined: move the cursor there if it built gates, else shade it."""
+        self._show_source(event.file, focus=event.line)
+        source = self.query_one("#source", SourceView)
+        if event.line in source.clickable():
+            self._go_to_line(event.file, event.line)
+            return
+        source.marks = source.marks.model_copy(update={"shown": event.line})
+        source.refresh()
 
     def action_line(self, direction: int) -> None:
         """Go to the next (or previous) clickable line in the source, as a click on it would.

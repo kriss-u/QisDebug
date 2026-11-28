@@ -109,8 +109,8 @@ def analyze(path: Path, *, force: bool = False, config: Config | None = None) ->
         context = CheckContext(
             run=run, index=RunIndex(run), adapter=adapter, budget=Budget(resolved)
         )
-        findings, checks = run_checks(context)
-        coverage = run.coverage.model_copy(update={"checks": checks})
+        findings, checks, places = run_checks(context)
+        coverage = run.coverage.model_copy(update={"checks": checks, "examined": places})
         state = AnalysisState(state="done", pid=os.getpid(), started=started, version=_version())
         run = run.model_copy(update={"findings": findings, "coverage": coverage})
     except Exception as error:  # a failed analysis is recorded, so readers can say why

@@ -31,7 +31,7 @@ def stale_transpile(context: CheckContext) -> CheckResult:
             transpile = index.transpile_by_output.get(item.program or "")
             if transpile is None or item.source_version is None:
                 continue
-            result.examined += 1
+            result.saw(execution.at)
             later = [
                 op
                 for op in index.resolved_ops(transpile.input)
@@ -114,7 +114,7 @@ def sampled_counts(context: CheckContext) -> CheckResult:
         if isinstance(exact, str):
             result.skipped.append(exact)
             continue
-        result.examined += 1
+        result.saw(execution.at)
         counts = {k: int(v) for k, v in _flat(item.counts or {}).items()}
         impossible = stats.impossible_outcomes(counts, _flat(exact))
         if impossible:

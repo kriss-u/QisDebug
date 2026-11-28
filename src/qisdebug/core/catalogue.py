@@ -1,0 +1,121 @@
+"""What each check is called, what it looks for, and what it counts.
+
+Every surface shows a check by its id *and* its name, and explains it in
+one line, so ``E1`` never appears alone. The noun is what the check
+examines; a check that found nothing of the kind to examine reports
+``n/a: no <things> in this run`` rather than ``ok``, so a check that did
+nothing is never mistaken for one that passed.
+"""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+
+class CheckInfo(NamedTuple):
+    """A check's name, a one-line description, and what it examines (singular, plural)."""
+
+    title: str
+    summary: str
+    one: str
+    many: str
+
+
+CATALOGUE: dict[str, CheckInfo] = {
+    "S1": CheckInfo(
+        "Unused derived circuit",
+        "A circuit returned by compose, copy, assign_parameters, inverse or power is never used.",
+        "derived circuit",
+        "derived circuits",
+    ),
+    "S2": CheckInfo(
+        "Second register from measure_all",
+        "measure_all() on a circuit that already has classical bits adds a second register.",
+        "measured circuit",
+        "measured circuits",
+    ),
+    "S3": CheckInfo(
+        "Gate after final measurement",
+        "A gate on a qubit after its last measurement cannot change any result.",
+        "measured circuit",
+        "measured circuits",
+    ),
+    "S4": CheckInfo(
+        "Overwritten classical bit",
+        "A classical bit is measured into twice before anything reads the first result.",
+        "measured circuit",
+        "measured circuits",
+    ),
+    "S5": CheckInfo(
+        "Measured qubit never touched",
+        "A measured qubit got no gate while the qubits measured with it all did.",
+        "measured circuit",
+        "measured circuits",
+    ),
+    "S6": CheckInfo(
+        "Parameters bound by position",
+        "A list given to assign_parameters binds in name order, not the order they were created.",
+        "positional assign_parameters call",
+        "positional assign_parameters calls",
+    ),
+    "S7": CheckInfo(
+        "Observable not mapped to the layout",
+        "An Estimator observable was not mapped with apply_layout after transpiling moved qubits.",
+        "Estimator run of a transpiled circuit",
+        "Estimator runs of transpiled circuits",
+    ),
+    "P1": CheckInfo(
+        "Gates added after transpile",
+        "The transpiled copy that ran lacks gates added to its source circuit afterwards.",
+        "run of a transpiled circuit",
+        "runs of transpiled circuits",
+    ),
+    "P2": CheckInfo(
+        "Transpiled for a different backend",
+        "A circuit transpiled for one backend ran on a backend with a different target.",
+        "run of a circuit transpiled for a backend",
+        "runs of circuits transpiled for a backend",
+    ),
+    "P3": CheckInfo(
+        "Impossible or unlikely counts",
+        "An ideal backend returned an outcome the built circuit cannot produce (P3), or counts "
+        "far less likely than shot noise allows (P4).",
+        "run with counts",
+        "runs with counts",
+    ),
+    "P4": CheckInfo(
+        "Counts that do not fit the circuit",
+        "The counts are far less likely than shot noise allows under the exact probabilities.",
+        "run with counts",
+        "runs with counts",
+    ),
+    "C1": CheckInfo(
+        "Bit order in a counts lookup",
+        "Your code read a counts key whose bits look reversed (Qiskit puts bit 0 on the right).",
+        "counts lookup",
+        "counts lookups",
+    ),
+    "E1": CheckInfo(
+        "Your assertions",
+        "Each assert_state, assert_distribution or assert_equivalent call holds for the "
+        "circuit as it was at that line.",
+        "assertion",
+        "assertions",
+    ),
+}
+
+
+def info(rule: str) -> CheckInfo:
+    """Return what is known about ``rule``, or a plain entry for a check not listed here."""
+    return CATALOGUE.get(rule, CheckInfo(rule, "", "item", "items"))
+
+
+def counted(rule: str, number: int) -> str:
+    """Return ``number`` of the things ``rule`` examines, as ``2 assertions``."""
+    entry = info(rule)
+    return f"{number} {entry.one if number == 1 else entry.many}"
+
+
+def checked(status: str) -> bool:
+    """Return whether a coverage status means the check examined something."""
+    return not status.startswith(("skipped", "n/a"))

@@ -16,7 +16,11 @@ def _run(qc: QuantumCircuit) -> None:
 
 
 def test_clean_bell_circuit_has_no_findings() -> None:
-    """A correct circuit produces no findings, and every check reports ok."""
+    """A correct circuit produces no findings; checks with something to examine report ok.
+
+    The others say n/a, never ok: this run derived no circuits, transpiled
+    nothing and read no counts, so S1, S6, S7, P1, P2 and C1 had nothing to do.
+    """
 
     def body() -> None:
         qc = QuantumCircuit(2, 2)
@@ -27,9 +31,11 @@ def test_clean_bell_circuit_has_no_findings() -> None:
 
     run = record_and_analyze(body)
     assert run.findings == []
-    assert all(status.startswith("ok") for status in run.coverage.checks.values()), (
-        run.coverage.checks
-    )
+    checks = run.coverage.checks
+    assert {rule for rule, s in checks.items() if s.startswith("ok")} >= {"S2", "S3", "S4", "S5"}
+    assert checks["P3"] == "ok: 1 run with counts checked"
+    assert checks["S1"] == "n/a: no derived circuits in this run"
+    assert all(s.startswith(("ok", "n/a")) for s in checks.values()), checks
 
 
 def test_retranspiling_after_extending_is_not_stale() -> None:

@@ -287,6 +287,7 @@ class Finding(_Model):
     rule: str
     severity: Severity
     group: Group
+    title: str = ""
     message: str
     evidence: dict[str, float | int | str | bool | None | list[str]] = Field(default_factory=dict)
     at: SourceLoc | None = None
@@ -310,6 +311,7 @@ class Coverage(_Model):
     hook_errors: list[HookError] = Field(default_factory=list)
     op_count_match: dict[str, bool] = Field(default_factory=dict)
     checks: dict[str, str] = Field(default_factory=dict)
+    examined: dict[str, list[SourceLoc]] = Field(default_factory=dict)
 
 
 class Run(_Model):

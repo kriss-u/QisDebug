@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import TextIO
 
+from ..core.catalogue import checked, info
 from ..core.checks.expectations import ExpectationReport
 from ..core.model import GROUP_TITLES, Finding, Run
 from ..core.query import (
@@ -82,28 +83,29 @@ def verdict(run: Run, path: Path, *, top: int = TOP) -> str:
         return f"qisdebug: not analysed yet ({analysis.state}); run: qisdebug show {path}"
     width = shutil.get_terminal_size((100, 20)).columns
     skipped = {rule: s for rule, s in run.coverage.checks.items() if s.startswith("skipped")}
-    lines = _headline(run, len(run.coverage.checks) - len(skipped))
+    lines = _headline(run, sum(checked(s) for s in run.coverage.checks.values()))
     lines.extend(_finding_lines(run, top, width))
     if len(run.findings) > top:
         lines.append(f"... and {len(run.findings) - top} more (qisdebug show {path})")
     for rule, status in sorted(skipped.items()):
-        lines.append(_wrap(f"skipped  {rule:<3} ", status.removeprefix("skipped: "), width))
+        reason = f"{info(rule).title}: {status.removeprefix('skipped: ')}"
+        lines.append(_wrap(f"skipped  {rule:<3} ", reason, width))
     lines.extend(_coverage_lines(run))
     lines.append(f"run file -> {path}")
     return "\n".join(lines)
 
 
-def _headline(run: Run, checked: int) -> list[str]:
+def _headline(run: Run, ran: int) -> list[str]:
     problems = sum(1 for f in run.findings if f.severity == "problem")
     warnings = len(run.findings) - problems
     lines = [
-        f"qisdebug: {len(run.programs)} circuits recorded, {checked} checks run, "
+        f"qisdebug: {len(run.programs)} circuits recorded, {ran} checks run, "
         f"{problems} problem(s), {warnings} warning(s)"
     ]
     if not run.findings:
         lines.append(
             "qisdebug: nothing could be checked (see skipped checks below)"
-            if checked == 0
+            if ran == 0
             else "qisdebug: no problems found by the checks that ran"
         )
     return lines
@@ -197,6 +199,7 @@ def finding_detail(detail: FindingDetail) -> str:
         f"{finding.id}  {finding.severity.upper()}  {finding.rule} "
         f"({GROUP_TITLES[finding.group]})  {_location(finding)}",
         f"  {finding.message}",
+        f"  check: {finding.rule} {info(finding.rule).title}: {info(finding.rule).summary}",
     ]
     if finding.evidence:
         lines.append("  evidence:")

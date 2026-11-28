@@ -22,7 +22,8 @@ from .base import (
     RunIndex,
     make_finding,
 )
-from ..model import GROUP_ORDER, Finding
+from .. import catalogue
+from ..model import GROUP_ORDER, Finding, SourceLoc
 
 __all__ = [
     "Check",
@@ -43,10 +44,13 @@ def core_checks() -> list[tuple[str, Check]]:
     return [*structure.CHECKS, *pipeline.CHECKS, *reads.CHECKS, *expectations.CHECKS]
 
 
-def run_checks(context: CheckContext) -> tuple[list[Finding], dict[str, str]]:
-    """Run every check; return numbered findings and a coverage entry per rule."""
+def run_checks(
+    context: CheckContext,
+) -> tuple[list[Finding], dict[str, str], dict[str, list[SourceLoc]]]:
+    """Run every check; return numbered findings, a status per check and what each examined."""
     findings: list[Finding] = []
     coverage: dict[str, str] = {}
+    places: dict[str, list[SourceLoc]] = {}
     for rule, check in [*core_checks(), *context.adapter.checks()]:
         if context.budget.expired():
             coverage[rule] = "skipped: analysis timeout"
@@ -56,24 +60,33 @@ def run_checks(context: CheckContext) -> tuple[list[Finding], dict[str, str]]:
         except Exception as error:  # a failing check is a gap to report, not a crash
             coverage[rule] = f"skipped: check failed ({type(error).__name__}: {error})"[:200]
             continue
-        coverage[rule] = _status(result)
+        coverage[rule] = _status(rule, result)
+        if result.places:
+            places[rule] = result.places
         findings.extend(result.findings)
     numbered = [
         finding.model_copy(update={"id": f"{finding.rule}-{n}"})
         for n, finding in enumerate(_ordered(findings), 1)
     ]
-    return numbered, coverage
+    return numbered, coverage, places
 
 
-def _status(result: CheckResult) -> str:
+def _status(rule: str, result: CheckResult) -> str:
+    """Return a check's coverage status, saying how much it checked.
+
+    ``ok: 2 assertions checked``, ``n/a: no assertions in this run`` when
+    there was nothing of its kind to look at, or ``skipped: reason`` when
+    there was but it could not be checked.
+    """
     if result.findings:
         return "problem" if any(f.severity == "problem" for f in result.findings) else "warning"
     reasons = sorted(set(result.skipped))
     if result.examined == 0 and reasons:
         return "skipped: " + "; ".join(reasons)
-    if reasons:
-        return "ok (some skipped: " + "; ".join(reasons) + ")"
-    return "ok"
+    if result.examined == 0:
+        return f"n/a: no {catalogue.info(rule).many} in this run"
+    done = f"ok: {catalogue.counted(rule, result.examined)} checked"
+    return f"{done} (some skipped: {'; '.join(reasons)})" if reasons else done
 
 
 def _ordered(findings: list[Finding]) -> list[Finding]:

@@ -92,7 +92,9 @@ The window has three panes that follow one **cursor**: a circuit and how
 many of its instructions have been applied.
 
 - **Findings** (left): click a finding to move the cursor to it. The
-  Coverage tab lists every check as `ok`, `problem` or `skipped: reason`.
+  Coverage tab lists every check by name and group with its status (`ok: N
+  checked`, `problem`, `n/a` when there was nothing to check, or `skipped:
+  reason`); open one to see what it looks for and click the lines it examined.
   The Runs tab opens or compares other runs in the same directory.
 - **Source** (middle): your file. A dot beside a line means the line added
   instructions (gates or measurements) to a circuit while the script ran;

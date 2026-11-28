@@ -11,9 +11,19 @@ reading the file cannot see loop-resolved indices, which circuit object
 actually ran, the parameter objects behind a binding, or the layout a
 transpile chose.
 
-Each check ends as `ok`, `problem`, `warning` or `skipped: reason` in the
-run's coverage (`qisdebug show --json`, the Coverage tab). A skipped check
-never counts as passed.
+Each check ends with one status in the run's coverage (`qisdebug show
+--json`, the Coverage tab), which says how much it checked:
+
+| Status | Meaning |
+| --- | --- |
+| `ok: 2 assertions checked` | It examined everything of its kind in the run, and none had the problem |
+| `problem`, `warning` | It found something; the findings say what and where |
+| `n/a: no assertions in this run` | The run had nothing of this kind, so there was nothing to check. Not a pass |
+| `skipped: reason` | The run had something of this kind, but it could not be checked (too large, noisy backend, dynamic circuit). Not a pass |
+
+The Coverage tab lists each check by name. Open one to see what it looks
+for and the source lines it examined (each assertion, each counts lookup,
+each line that ran a circuit); clicking a line shows it in the source.
 
 Checks come in four groups, and a check's id starts with its group's letter.
 Every view lists findings and coverage under these group names:
@@ -29,22 +39,22 @@ Every view lists findings and coverage under these group names:
 
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
-| S1 | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power` is never used afterwards: not run, transpiled, composed, drawn or derived from | Program lineage: which circuit came from which call | p01 |
-| S2 | warning | `measure_all()` on a circuit that already had classical bits; Qiskit adds a second register and count keys become `"00 00"` | Classical bit count at the call | p03 |
-| S3 | warning | A gate acts on a qubit after its last measurement, with no later measurement, so it cannot change any result | Loop-resolved qubit indices per op | p06 |
-| S4 | warning | A classical bit is written by two measurements with nothing reading it in between, so the first result is lost | Resolved clbit indices | p07 |
-| S5 | warning | A measured qubit no gate touched, while the qubits measured with it were all touched by one line, as a loop one turn short leaves it | Resolved indices and the line that added each op | p05 |
-| S6 | warning | Positional `assign_parameters([...])` where the parameters were created in a different order than the alphabetical order Qiskit binds in | Parameter objects and their creation order | p02 |
-| S7 | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
+| S1 Unused derived circuit | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power` is never used afterwards: not run, transpiled, composed, drawn or derived from | Program lineage: which circuit came from which call | p01 |
+| S2 Second register from measure_all | warning | `measure_all()` on a circuit that already had classical bits; Qiskit adds a second register and count keys become `"00 00"` | Classical bit count at the call | p03 |
+| S3 Gate after final measurement | warning | A gate acts on a qubit after its last measurement, with no later measurement, so it cannot change any result | Loop-resolved qubit indices per op | p06 |
+| S4 Overwritten classical bit | warning | A classical bit is written by two measurements with nothing reading it in between, so the first result is lost | Resolved clbit indices | p07 |
+| S5 Measured qubit never touched | warning | A measured qubit no gate touched, while the qubits measured with it were all touched by one line, as a loop one turn short leaves it | Resolved indices and the line that added each op | p05 |
+| S6 Parameters bound by position | warning | Positional `assign_parameters([...])` where the parameters were created in a different order than the alphabetical order Qiskit binds in | Parameter objects and their creation order | p02 |
+| S7 Observable not mapped to the layout | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
 
 ## P: What ran
 
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
-| P1 | problem | Gates were added to a circuit after it was transpiled, and the transpiled copy without them is what ran | Lineage plus the version of the source that each run used | p08 |
-| P2 | problem / warning | A circuit transpiled for one backend ran on another: it uses qubit pairs or gates the second one lacks (problem), or the targets merely differ (warning). Backends are compared by coupling map and basis gates, never by name | The transpile target and the executing backend's target | p09 |
-| P3 | problem | An ideal backend returned an outcome the circuit cannot produce (exact probability below 1e-12). For a transpiled circuit the reference is the circuit as it was when transpiled, so a transpiler or layout fault shows here | Shadow simulation of the recorded circuit | none (n01 for the skip) |
-| P4 | warning | The counts are far less likely than shot noise allows under the exact distribution (G-test, alpha 1e-3, Holm-corrected across executions) | Shadow simulation and the counts | none |
+| P1 Gates added after transpile | problem | Gates were added to a circuit after it was transpiled, and the transpiled copy without them is what ran | Lineage plus the version of the source that each run used | p08 |
+| P2 Transpiled for a different backend | problem / warning | A circuit transpiled for one backend ran on another: it uses qubit pairs or gates the second one lacks (problem), or the targets merely differ (warning). Backends are compared by coupling map and basis gates, never by name | The transpile target and the executing backend's target | p09 |
+| P3 Impossible or unlikely counts | problem | An ideal backend returned an outcome the circuit cannot produce (exact probability below 1e-12). For a transpiled circuit the reference is the circuit as it was when transpiled, so a transpiler or layout fault shows here | Shadow simulation of the recorded circuit | none (n01 for the skip) |
+| P4 Counts that do not fit the circuit | warning | The counts are far less likely than shot noise allows under the exact distribution (G-test, alpha 1e-3, Holm-corrected across executions) | Shadow simulation and the counts | none |
 
 P3 and P4 skip noisy and non-ideal backends (`skipped: noisy or non-ideal
 backend`, pattern n01): their output always differs from ideal, so any
@@ -54,13 +64,29 @@ threshold would be a hidden expectation.
 
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
-| C1 | problem | Your code reads a counts key whose exact probability is about zero while the same key with its bits reversed (within each register) holds the probability | The lookup itself (recorded from the counts object) and the exact distribution | p04 |
+| C1 Bit order in a counts lookup | problem | Your code reads a counts key whose exact probability is about zero while the same key with its bits reversed (within each register) holds the probability | The lookup itself (recorded from the counts object) and the exact distribution | p04 |
 
 ## E: Your expectations
 
 | Rule | Severity | Fires when | Pattern |
 | --- | --- | --- | --- |
-| E1 | problem | An `assert_state`, `assert_distribution` or `assert_equivalent` in your code does not hold for the circuit as it was at that line | p11, p12, p13 with assertions |
+| E1 Your assertions | problem | An `assert_state`, `assert_distribution` or `assert_equivalent` in your code does not hold for the circuit as it was at that line | p11, p12, p13 with assertions |
+
+How E1 decides. Each `assert_*` call records the circuit as it was at that
+line. Analysis simulates that circuit exactly (outside your program) and
+compares:
+
+- `assert_state(qc, expected, atol=1e-6)`: passes when the fidelity
+  between the expected state and the circuit's state is at least `1 - atol`.
+  Global phase is ignored.
+- `assert_distribution(qc, expected, atol=1e-3)`: passes when the total
+  variation distance between the expected and exact outcome probabilities
+  is at most `atol`.
+- `assert_equivalent(qc, reference)`: passes when the two unitaries agree up
+  to global phase.
+
+With no `assert_*` call in the run, E1 reports `n/a: no assertions in this
+run`: it has not checked anything.
 
 Expectations given to `qisdebug run --expect`, `qisdebug check` or the MCP
 `check_expectation` tool

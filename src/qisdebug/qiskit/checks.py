@@ -40,7 +40,7 @@ def unmapped_observable(context: CheckContext) -> CheckResult:
             transpile = context.index.transpile_by_output.get(item.program or "")
             if transpile is None or item.observables_layout_applied is None:
                 continue
-            result.examined += 1
+            result.saw(execution.at)
             program = context.index.programs.get(transpile.output or "")
             width = program.num_qubits if program else 0
             if item.observables_layout_applied or not _moved(transpile.layout, width):
@@ -81,7 +81,7 @@ def target_mismatch(context: CheckContext) -> CheckResult:
             transpile = context.index.transpile_by_output.get(item.program or "")
             if transpile is None or transpile.target is None or backend_target is None:
                 continue
-            result.examined += 1
+            result.saw(execution.at)
             finding = _mismatch(execution, item, transpile, backend_target)
             if finding is not None:
                 result.findings.append(finding)

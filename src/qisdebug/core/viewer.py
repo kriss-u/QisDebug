@@ -24,6 +24,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from . import analyzer, query, runfile
+from .catalogue import info
 from .errors import ExtraMissingError, QisDebugError
 from .model import (
     GROUP_ORDER,
@@ -50,21 +51,41 @@ class ProgramSummary(BaseModel):
     executed: bool
 
 
+class CheckRow(BaseModel):
+    """One check as the Coverage tab shows it: id, name, what it looks for, and its status."""
+
+    rule: str
+    title: str
+    summary: str
+    status: str
+    places: list[str] = Field(default_factory=list)
+
+
 class CheckGroup(BaseModel):
-    """One group of checks, titled, with each check's coverage status, for the Coverage tab."""
+    """One group of checks, titled, for the Coverage tab."""
 
     group: str
     title: str
-    checks: list[tuple[str, str]] = Field(default_factory=list)
+    checks: list[CheckRow] = Field(default_factory=list)
 
 
 def grouped_checks(coverage: Coverage) -> list[CheckGroup]:
-    """Return the coverage statuses grouped (structure, what ran, results, expectations)."""
+    """Return every check's row, grouped (structure, what ran, results, expectations)."""
     found = []
     for group in GROUP_ORDER:
-        checks = sorted((rule, s) for rule, s in coverage.checks.items() if group_of(rule) == group)
-        if checks:
-            found.append(CheckGroup(group=group, title=GROUP_TITLES[group], checks=checks))
+        rows = [
+            CheckRow(
+                rule=rule,
+                title=info(rule).title,
+                summary=info(rule).summary,
+                status=status,
+                places=[f"{at.file}:{at.line}" for at in coverage.examined.get(rule, [])],
+            )
+            for rule, status in sorted(coverage.checks.items())
+            if group_of(rule) == group
+        ]
+        if rows:
+            found.append(CheckGroup(group=group, title=GROUP_TITLES[group], checks=rows))
     return found
 
 

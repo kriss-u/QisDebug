@@ -13,6 +13,9 @@
 #detail-box { height: 1fr; padding: 0 1; }
 #run-list { height: 1fr; min-height: 4; }
 #comparison-box { height: 1fr; padding: 0 1; }
+#coverage-pane { height: 1fr; }
+#coverage-list { height: 2fr; min-height: 6; }
+#coverage-detail-box { height: 1fr; padding: 0 1; }
 #source-head, #circuit-head { height: 1; padding: 0 1; background: $panel; }
 #source { height: 1fr; }
 #circuit { height: auto; max-height: 60%; padding: 0 1; }

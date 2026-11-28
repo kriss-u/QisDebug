@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
+from .. import catalogue
 from ..budget import Budget
 from ..model import (
     ExecItem,
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
     from ..adapter import Adapter
 
 ALIGNED_DERIVATIONS = frozenset({"copy", "assign_parameters"})
+MAX_PLACES = 50
 
 Evidence = float | int | str | bool | None | list[str]
 
@@ -55,6 +57,7 @@ def make_finding(
         rule=rule,
         severity=severity,
         group=group_of(rule),
+        title=catalogue.info(rule).title,
         message=message,
         at=at,
         related=detail.related,
@@ -66,11 +69,19 @@ def make_finding(
 
 @dataclass
 class CheckResult:
-    """What one check found."""
+    """What one check found, how many things it examined, and where they are in the source."""
 
     findings: list[Finding] = field(default_factory=list)
     examined: int = 0
     skipped: list[str] = field(default_factory=list)
+    places: list[SourceLoc] = field(default_factory=list)
+
+    def saw(self, at: SourceLoc | None) -> None:
+        """Count one examined thing, keeping its source line for the Coverage tab."""
+        self.examined += 1
+        if at is not None and len(self.places) < MAX_PLACES:
+            if all((p.file, p.line) != (at.file, at.line) for p in self.places):
+                self.places.append(at)
 
 
 Check = Callable[["CheckContext"], CheckResult]

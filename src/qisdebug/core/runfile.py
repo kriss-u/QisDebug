@@ -20,6 +20,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from . import catalogue
 from .errors import RunNotFoundError, RunSchemaError
 from .model import SCHEMA_VERSION, Run
 from .redact import Redactor
@@ -88,6 +89,7 @@ def _upgrade_schema_1(document: dict[str, Any]) -> dict[str, Any]:
         number = str(upgraded.get("id", "")).rpartition("-")[2]
         upgraded["id"] = f"{upgraded['rule']}-{number}" if number else upgraded["rule"]
         upgraded["group"] = SCHEMA_1_TIERS.get(str(upgraded.pop("tier", "B")), "structure")
+        upgraded["title"] = catalogue.info(upgraded["rule"]).title
         findings.append(upgraded)
     coverage = dict(document.get("coverage", {}))
     coverage["checks"] = {renamed(k): v for k, v in coverage.get("checks", {}).items()}

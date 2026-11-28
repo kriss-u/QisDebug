@@ -87,8 +87,11 @@ export function StatePane({ api, program, upto, state }) {
   else if (state.skipped && tab !== "drawing") body = html`<p class="muted">State not computed: ${state.skipped}</p>`;
   else if (tab === "bars") body = html`<${Bars} state=${state} />`;
   else if (tab === "table") body = html`<${Table} state=${state} />`;
-  else if (tab === "bloch") body = html`<${Picture} load=${api.bloch} args=${[program, upto]} />`;
-  else body = html`<${Picture} load=${api.drawing} args=${[program, upto]} />`;
+  // Each picture tab gets its own instance (key): with one shared instance,
+  // switching between Bloch and the drawing kept the first picture, since the
+  // circuit and position it loads for had not changed.
+  else if (tab === "bloch") body = html`<${Picture} key="bloch" load=${api.bloch} args=${[program, upto]} />`;
+  else body = html`<${Picture} key="drawing" load=${api.drawing} args=${[program, upto]} />`;
   return html`
     <section class="state">
       <div class="tabs">

@@ -67,6 +67,11 @@ def drive(window):
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
     press(window, "Home")
     out["home"] = window.evaluate_js(footer)
+    out["pictures"] = []
+    for label in ("Bloch", "Qiskit drawing", "Bloch"):
+        click(window, ".state .tabs button", label)
+        time.sleep(2)
+        out["pictures"].append(window.evaluate_js("document.querySelector('.state-body img')?.src.slice(-80) || ''"))
     out["down"] = []
     for _ in range(4):
         press(window, "ArrowDown")
@@ -111,6 +116,7 @@ class Seen(BaseModel):
     resized: list[float]
     gates: int
     home: str
+    pictures: list[str]
     scrolled: float
     down: list[str | None]
     right: str
@@ -149,6 +155,8 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2
     assert "after 0 of 2 instructions" in seen.home
+    bloch, drawing, bloch_again = seen.pictures
+    assert bloch and drawing and bloch != drawing and bloch_again == bloch
     assert seen.down == ["10", "11", "16", "17"]
     assert "after 1 of 2 instructions" in seen.right
     assert seen.scrolled > 0

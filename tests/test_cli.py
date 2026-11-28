@@ -141,6 +141,38 @@ def test_run_opens_a_viewer_and_checks_expectations(
     assert code == 0 and report["first_failing"] == "buggy.py:27" and report["failed"] == 1
 
 
+def test_view_flags_after_the_script(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """run's options work after the script, other arguments stay the script's, -- ends them."""
+    script = tmp_path / "echo_args.py"
+    script.write_text(
+        "import sys, pathlib\npathlib.Path('argv.txt').write_text(' '.join(sys.argv[1:]))\n",
+        encoding="utf-8",
+    )
+    opened: list[str] = []
+    monkeypatch.setattr(cli, "_open_viewer", lambda path, kind: opened.append(kind) or 0)
+    monkeypatch.chdir(tmp_path)
+    runs = str(tmp_path / "runs")
+    assert _main(capsys, "run", "--dir", runs, "echo_args.py", "a", "--tui", "b")[0] == 0
+    assert opened == ["tui"] and (tmp_path / "argv.txt").read_text(encoding="utf-8") == "a b"
+    assert _main(capsys, "run", "--dir", runs, "echo_args.py", "--gui")[0] == 0
+    assert opened == ["tui", "gui"]
+    assert _main(capsys, "run", "--dir", runs, "echo_args.py", "a", "--", "--tui")[0] == 0
+    assert opened == ["tui", "gui"]
+    assert (tmp_path / "argv.txt").read_text(encoding="utf-8") == "a --tui"
+    code, _, err = _main(capsys, "run", "--gui", "--dir", runs, "echo_args.py", "--tui")
+    assert code == 2 and "not both" in err
+    expectations = str(CORPUS / "p13_iqft_missing_swaps" / "expectations.json")
+    code, out, _ = _main(
+        capsys, "run", "echo_args.py", "--shots", "5", "--json", "--dir", runs, "--d", "x"
+    )
+    assert code == 0 and json.loads(out[out.index('{\n  "run"') :])["run"].startswith(runs)
+    assert (tmp_path / "argv.txt").read_text(encoding="utf-8") == "--shots 5 --d x"
+    code, _, err = _main(capsys, "run", "--dir", runs, "echo_args.py", "--expect", expectations)
+    assert code == 0 and "skipped" in err
+
+
 def test_analyze_and_dump(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """analyze --force runs the checks again; dump prints the run file as JSON."""
     code, out, _ = _main(capsys, "analyze", str(p01_run), "--force")

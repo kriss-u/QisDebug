@@ -25,6 +25,16 @@ const short = (value) => {
   return text.length > 160 ? text.slice(0, 157) + "…" : text;
 };
 
+// Every finding's line in ``file``, with the worst severity on it, so the
+// source pane can shade them all, as the terminal view does.
+function severities(findings, file) {
+  const lines = {};
+  for (const f of findings) {
+    if (f.at && f.at.file === file && lines[f.at.line] !== "problem") lines[f.at.line] = f.severity;
+  }
+  return lines;
+}
+
 function stepLine(ops, upto, direction) {
   const i = upto - 1;
   if (direction > 0) {
@@ -149,7 +159,7 @@ function Comparison({ diff, onJump, onClose }) {
     </div>`;
 }
 
-function Source({ api, file, focus, findingLine, cursorLine, onLine, onHover }) {
+function Source({ api, file, focus, findingLine, findingLines, cursorLine, onLine, onHover }) {
   const [text, setText] = useState(null);
   const body = useRef(null);
   useEffect(() => {
@@ -173,7 +183,9 @@ function Source({ api, file, focus, findingLine, cursorLine, onLine, onHover }) 
       <div class="code" ref=${body}>
         ${text.lines.map((line, i) => html`
           <div data-line=${line.number}
-               class=${["line", line.marked ? "active" : "", line.number === cursorLine ? "cursor" : "", line.number === findingLine ? "finding-line" : ""].join(" ")}
+               class=${["line", line.marked ? "active" : "", line.number === cursorLine ? "cursor" : "",
+                        findingLines[line.number] ? `finding-${findingLines[line.number]}` : "",
+                        line.number === findingLine ? "finding-line" : ""].join(" ")}
                onClick=${line.marked ? () => onLine(line.number) : undefined}
                onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
                onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
@@ -202,6 +214,9 @@ function App({ api }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   const loaded = useRef(new Map());
+  // Bumped by every start(); a cursor move whose circuit arrives after a
+  // newer start (the analysis finishing, a rerun) is dropped, not applied.
+  const generation = useRef(0);
 
   const view = cursor && views[cursor.program];
   const ops = view && !view.error ? view.ops : [];
@@ -210,6 +225,7 @@ function App({ api }) {
   const start = (overview) => {
     if (overview.error) { setMessage(overview.error); return; }
     setOv(overview);
+    generation.current += 1;
     if (overview.analysis.state === "pending" || overview.analysis.state === "running") {
       api.analyse().then((done) => (done.error ? setMessage(done.error) : start(done)));
     }
@@ -247,7 +263,9 @@ function App({ api }) {
   };
 
   const moveTo = (program, upto) => {
+    const asked = generation.current;
     ensureView(program).then((v) => {
+      if (asked !== generation.current) return;
       if (v.error) { setMessage(v.error); return; }
       const bounded = Math.max(0, Math.min(upto, v.ops.length));
       setCursor({ program, upto: bounded });
@@ -357,6 +375,7 @@ function App({ api }) {
       </aside>
       <${Source} api=${api} file=${file} focus=${focus} cursorLine=${cursorLine}
                  findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}
+                 findingLines=${severities(ov.findings, file)}
                  onLine=${onLine} onHover=${setHoverLine} />
       <section class="right">
         <div class="circuit-head">

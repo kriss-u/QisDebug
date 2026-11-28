@@ -18,8 +18,16 @@ qisdebug run --gui script.py       # then opens the run in the window
 qisdebug run --tui script.py       # or in the terminal view
 ```
 
-qisdebug's own options go before the script; everything after the script
-is passed to it.
+qisdebug's own options (`--gui`, `--tui`, `--expect`, `--json`, `--dir`,
+`--fail-on-findings`) can go before or after the script; every other
+argument after the script is passed to it. If your script has an option
+with one of those names, put its arguments after `--`, which passes the
+rest to the script unchanged:
+
+```bash
+qisdebug run sweep.py --tui --shots 100      # --tui is qisdebug's, --shots 100 the script's
+qisdebug run sweep.py --tui -- --json        # --json goes to the script
+```
 
 ```python
 import qisdebug

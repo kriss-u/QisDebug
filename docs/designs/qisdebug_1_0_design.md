@@ -796,6 +796,8 @@ Added after stage 3b, when testing showed that a person without a display had on
 
 Fixed after first use: Rerun (in both views, from stage 3b) ran `python -m qisdebug run …`, but `python -m qisdebug` is the recorder's own entry and took `run` for the script, so the rerun recorded nothing and the next one was refused; it now runs `python -m qisdebug.cli run …`, and `tests/test_tui.py` reruns for real, twice. The terminal view shades every finding's source line by severity (the selected one brighter) and marks the cursor with `▶`, so the cursor no longer hides a finding's colour.
 
+`qisdebug run`'s own options may also follow the script (`qisdebug run script.py --tui`): a second argparse parser over the same option definitions, with abbreviations off, reads them from the script's arguments up to a `--`, and everything after `--` goes to the script unchanged. The window now shades every finding's source line by severity, like the terminal view, and drops a cursor move whose circuit arrives after a newer overview (it had moved the cursor back to the first circuit when the analysis of an unanalysed run finished).
+
 Known gaps: a circuit composed into another and never run on its own may have no recorded bytes at some prefixes, so its state shows "no recorded circuit bytes hold this point" in both views.
 
 ### Stage 4: baseline diff and transpile equivalence (release `1.0.0`)

@@ -3,14 +3,16 @@
 Commands in this release:
 
 * ``qisdebug run [options] (script.py | -m module) [args...]`` -- record a
-  script without changing it. qisdebug's own options come before the script;
-  everything after it is passed to the script. The script runs in a child
+  script without changing it. Arguments after the script that are not
+  qisdebug's options are passed to the script. The script runs in a child
   process with ``QISDEBUG=1``; if this interpreter's ``.pth`` startup hook does
   not fire, the child starts the session through ``qisdebug._startup``
   instead. The script's exit code becomes this command's exit code.
   ``--gui`` or ``--tui`` then opens the run in the window or the terminal
   view at once, while it is analysed; ``--expect FILE`` also evaluates
-  expectations, as ``qisdebug check`` does.
+  expectations, as ``qisdebug check`` does. These options may also follow
+  the script (``qisdebug run script.py --tui``); a ``--`` ends them, and
+  everything after it goes to the script unchanged.
 * ``qisdebug show [RUN] [--json]`` -- print the verdict: findings, skipped
   checks and coverage gaps. Analyses the run first if nothing else has.
   ``--finding ID`` prints one finding in full (evidence, source, circuit
@@ -59,6 +61,32 @@ EXIT_FINDINGS = 3
 EXIT_INTERRUPTED = 130
 
 
+def _run_options(parser: argparse.ArgumentParser) -> None:
+    """Add ``qisdebug run``'s own options, which may come before or after the script."""
+    parser.add_argument("--json", action="store_true", help="print a JSON summary on stdout")
+    parser.add_argument(
+        "--dir", type=Path, help="directory for the run file (default .qisdebug/runs)"
+    )
+    parser.add_argument(
+        "--fail-on-findings",
+        action="store_true",
+        help=f"exit {EXIT_FINDINGS} when a problem is found",
+    )
+    parser.add_argument("--gui", action="store_true", help="then open the run in the window")
+    parser.add_argument("--tui", action="store_true", help="then open the run in the terminal")
+    parser.add_argument("--expect", type=Path, help="also evaluate this expectations JSON file")
+
+
+def _after_script_parser() -> argparse.ArgumentParser:
+    """Return a parser for ``run``'s options among the script's arguments.
+
+    Abbreviations are off, so a script's own ``--d`` is never read as ``--dir``.
+    """
+    parser = argparse.ArgumentParser(prog="qisdebug run", add_help=False, allow_abbrev=False)
+    _run_options(parser)
+    return parser
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="qisdebug", description="Findings-first debugger for Qiskit."
@@ -66,18 +94,13 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("-V", "--version", action="store_true", help="print the version and exit")
     commands = parser.add_subparsers(dest="command")
 
-    run = commands.add_parser("run", help="record a script without changing it")
-    run.add_argument("--json", action="store_true", help="print a JSON summary on stdout")
-    run.add_argument("--dir", type=Path, help="directory for the run file (default .qisdebug/runs)")
-    run.add_argument(
-        "--fail-on-findings",
-        action="store_true",
-        help=f"exit {EXIT_FINDINGS} when a problem is found",
+    run = commands.add_parser(
+        "run",
+        help="record a script without changing it",
+        epilog="qisdebug's options may also follow the script; "
+        "everything after -- goes to the script unchanged.",
     )
-    viewer = run.add_mutually_exclusive_group()
-    viewer.add_argument("--gui", action="store_true", help="then open the run in the window")
-    viewer.add_argument("--tui", action="store_true", help="then open the run in the terminal")
-    run.add_argument("--expect", type=Path, help="also evaluate this expectations JSON file")
+    _run_options(run)
     run.add_argument("-m", dest="module", help="run a module, as python -m does")
     run.add_argument("target", nargs=argparse.REMAINDER, help="script.py [args...], or args for -m")
 
@@ -178,18 +201,40 @@ def startup_hook_fires() -> bool:
     return PROBE_MARKER in probe.stderr
 
 
-def _run(args: argparse.Namespace) -> int:
+def _split_options(args: argparse.Namespace, script_args: list[str]) -> list[str]:
+    """Move ``run``'s options found among ``script_args`` into ``args``; return the script's own.
+
+    Only arguments before a ``--`` are read; the ``--`` is dropped and
+    everything after it goes to the script unchanged, for a script whose own
+    options share a name with one of qisdebug's.
+    """
+    cut = script_args.index("--") if "--" in script_args else len(script_args)
+    found, rest = _after_script_parser().parse_known_args(script_args[:cut])
+    for name, value in vars(found).items():
+        if value not in (None, False):
+            setattr(args, name, value)
+    return rest + script_args[cut + 1 :]
+
+
+def _script_command(args: argparse.Namespace) -> list[str]:
+    """Return the command that runs the script, taking ``run``'s options out of its arguments."""
     target: list[str] = list(args.target)
     if target and target[0] == "--":
         target = target[1:]
     if args.module is None and not target:
-        print("qisdebug run: give a script, or -m module", file=sys.stderr)
-        return 2
+        raise QisDebugError("run needs a script, or -m module")
     entry = ["-m", args.module] if args.module else [target[0]]
-    script_args = target if args.module else target[1:]
-    command = [sys.executable, *entry, *script_args]
+    script_args = _split_options(args, target if args.module else target[1:])
+    if args.gui and args.tui:
+        raise QisDebugError("run takes --gui or --tui, not both")
+    return [*entry, *script_args]
+
+
+def _run(args: argparse.Namespace) -> int:
+    script = _script_command(args)
+    command = [sys.executable, *script]
     if not startup_hook_fires():
-        command = [sys.executable, "-m", "qisdebug._startup", *entry, *script_args]
+        command = [sys.executable, "-m", "qisdebug._startup", *script]
 
     with tempfile.TemporaryDirectory(prefix="qisdebug-run-") as scratch:
         report = Path(scratch) / "run-path"

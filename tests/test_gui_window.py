@@ -53,6 +53,7 @@ def drive(window):
     footer = "document.querySelector('footer').innerText"
     out["findings"] = window.evaluate_js("[...document.querySelectorAll('.finding .rule')].map(e => e.innerText)")
     out["finding_line"] = window.evaluate_js("document.querySelector('.line.finding-line')?.dataset.line")
+    out["shaded"] = window.evaluate_js("[...document.querySelectorAll('.line.finding-problem')].map(e => e.dataset.line)")
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
     press(window, "Home")
     out["home"] = window.evaluate_js(footer)
@@ -75,6 +76,7 @@ class Seen(BaseModel):
 
     findings: list[str]
     finding_line: str | None
+    shaded: list[str]
     gates: int
     home: str
     right: str
@@ -107,6 +109,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     seen = _drive(buggy)
     assert seen.findings == ["R1"]
     assert seen.finding_line == "16"
+    assert seen.shaded == ["16"]
     assert seen.gates == 2
     assert "after 0 of 2 instructions" in seen.home
     assert "after 1 of 2 instructions" in seen.right

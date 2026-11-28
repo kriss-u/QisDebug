@@ -6,8 +6,11 @@ where it went. A session that is never ended explicitly is ended by an exit
 handler, and by a ``SIGTERM`` handler when the program has none of its own,
 so a run killed by a timeout still leaves its file behind.
 
-The user's process never analyses the run. Analysis is a separate step
-(stage 2) started after the file is written.
+The user's process never analyses the run: a detached analyzer, the
+``qisdebug run`` parent or the first reader does. The one exception is
+``Config.raise_on_assert``: the user asked for failed assertions to raise, so
+:func:`end` analyses a run that holds assertions in this process and raises
+:class:`~.errors.AssertionFailedError`.
 """
 
 from __future__ import annotations
@@ -22,11 +25,12 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 from types import FrameType
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from . import patches, runfile
 from .adapter import DEFAULT_ADAPTER, Adapter, InstallReport, load_adapter
 from .config import Config
+from .errors import AssertionFailedError
 from .model import Manifest
 from .recorder import Recorder
 from .redact import Redactor
@@ -57,20 +61,25 @@ def _package_version() -> str:
         return "unknown"
 
 
+class Origin(NamedTuple):
+    """How a session was started, which adapter module recorded it, and the run's name."""
+
+    started_by: StartedBy
+    adapter_module: str
+    name: str | None = None
+
+
 class Session:
     """A recording in progress: its configuration, recorder and adapter."""
 
-    def __init__(
-        self, config: Config, started_by: StartedBy, adapter: Adapter, adapter_module: str
-    ) -> None:
+    def __init__(self, config: Config, origin: Origin, adapter: Adapter) -> None:
         cwd = Path.cwd()
         run_dir = config.run_dir if config.run_dir.is_absolute() else cwd / config.run_dir
         self.config = config.model_copy(update={"run_dir": run_dir})
-        self.started_by: StartedBy = started_by
+        self.origin = origin
         self.recorder = Recorder()
         self.locator = SourceLocator(self.config, cwd)
         self.adapter = adapter
-        self.adapter_module = adapter_module
         self.report = InstallReport()
 
     def install(self) -> None:
@@ -95,7 +104,7 @@ class Session:
             qisdebug=_package_version(),
             python=sys.version.split()[0],
             sdk=self.adapter.name,
-            adapter=self.adapter_module,
+            adapter=self.origin.adapter_module,
             sdk_version=self.adapter.sdk_version(),
             extras=self.adapter.extras(),
             script=self.locator.display_path(script) if script else None,
@@ -103,13 +112,15 @@ class Session:
             cwd=self.locator.cwd,
             started=self.recorder.started,
             ended=time.time(),
-            started_by=self.started_by,
+            started_by=self.origin.started_by,
         )
 
     def _run_path(self) -> Path:
         stamp = time.strftime("%Y-%m-%dT%H-%M-%S", time.localtime(self.recorder.started))
         millis = int((self.recorder.started % 1) * 1000)
-        stem = Path(sys.argv[0]).stem if sys.argv and sys.argv[0] not in ("", "-c") else "session"
+        stem = self.origin.name or (
+            Path(sys.argv[0]).stem if sys.argv and sys.argv[0] not in ("", "-c") else "session"
+        )
         base = f"{stamp}-{millis:03d}-{stem}"
         path = self.config.run_dir / f"{base}{runfile.SUFFIX}"
         counter = 1
@@ -125,15 +136,21 @@ def start(
     config: Config | None = None,
     started_by: StartedBy = "start",
     adapter: str = DEFAULT_ADAPTER,
+    name: str | None = None,
 ) -> Session:
-    """Start recording, or return the session that is already recording."""
+    """Start recording, or return the session that is already recording.
+
+    ``name`` replaces the script name in the run file's name (the pytest
+    plugin passes the test id).
+    """
     with _lock:
         if _STATE.active is not None:
             return _STATE.active
         resolved = Config.from_env(config)
         if run_dir is not None:
             resolved = resolved.model_copy(update={"run_dir": Path(run_dir)})
-        session = Session(resolved, started_by, load_adapter(adapter), adapter)
+        origin = Origin(started_by, adapter, name)
+        session = Session(resolved, origin, load_adapter(adapter))
         session.install()
         _STATE.active = session
         _install_exit_handlers()
@@ -142,13 +159,26 @@ def start(
 
 def end() -> Path | None:
     """Stop recording and write the run file; return its path, or None if not recording."""
+    return stop(os.environ.get(ANALYZE_VARIABLE, "background"))
+
+
+def stop(analysis: str) -> Path | None:
+    """End the session like :func:`end`, with ``analysis`` in place of ``QISDEBUG_ANALYZE``.
+
+    ``"background"`` starts the detached analyzer; any other value leaves
+    the run for whoever reads it first.
+    """
     with _lock:
         session, _STATE.active = _STATE.active, None
     if session is None:
         return None
     path = session.finish()
-    mode = os.environ.get(ANALYZE_VARIABLE, "background")
-    if mode == "background":
+    report = os.environ.get(REPORT_VARIABLE)
+    if report:
+        Path(report).write_text(str(path), encoding="utf-8")
+    if session.config.raise_on_assert and session.recorder.assertion_count():
+        _raise_failed_assertions(path, session.config)
+    elif analysis == "background":
         from .analyzer import spawn_detached
 
         spawn_detached(path)
@@ -158,10 +188,22 @@ def end() -> Path | None:
         )
     else:
         print(f"qisdebug: recorded -> {path}", file=sys.stderr)
-    report = os.environ.get(REPORT_VARIABLE)
-    if report:
-        Path(report).write_text(str(path), encoding="utf-8")
     return path
+
+
+def _raise_failed_assertions(path: Path, config: Config) -> None:
+    """Analyse ``path`` here and raise if any assertion failed (``raise_on_assert``)."""
+    from .analyzer import analyze
+
+    run = analyze(path, config=config)
+    print(f"qisdebug: recorded and analysed -> {path}", file=sys.stderr)
+    failed = [f for f in run.findings if f.rule == "D1"]
+    if failed:
+        raise AssertionFailedError(
+            "\n".join(
+                f"{f.at.file}:{f.at.line}: {f.message}" if f.at else f.message for f in failed
+            )
+        )
 
 
 def discard() -> None:

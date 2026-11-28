@@ -54,6 +54,11 @@ always_document_param_types = True
 # Methods overriding a third-party base would otherwise inherit that
 # library's docstring, which may be Markdown rather than valid reST.
 autodoc_inherit_docstrings = False
+# sphinx-autodoc-typehints imports modules with typing.TYPE_CHECKING set,
+# and the mcp SDK cannot be imported that way (its pydantic models fail to
+# build). Only qisdebug.mcp.server imports it, and nothing documented there
+# needs its types, so the docs build uses a stand-in.
+autodoc_mock_imports = ["mcp"]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),

@@ -1,16 +1,30 @@
-"""Text rendering for the CLI: the verdict printed after a run and by ``qisdebug show``.
+"""Text rendering for the CLI.
 
-Stage 3b adds the detailed views (``--finding``, ``--at``). Output is plain
-aligned text; colour arrives with the ``pretty`` extra.
+Each function renders one :mod:`qisdebug.core.query` result: the verdict
+printed after a run and by ``qisdebug show``, one finding in full
+(``--finding``), what a line added (``--at``), an expectation report
+(``check``), the run list (``runs``) and a run comparison (``diff``).
+Output is plain aligned text; colour arrives with the ``pretty`` extra.
 """
 
 from __future__ import annotations
 
 import shutil
 import textwrap
+import time
 from pathlib import Path
 
+from ..core.checks.expectations import ExpectationReport
 from ..core.model import Finding, Run
+from ..core.query import (
+    FindingDetail,
+    OpsAt,
+    OpView,
+    RunDiff,
+    RunSummary,
+    SourceExcerpt,
+    StateView,
+)
 
 TOP = 5
 
@@ -87,3 +101,159 @@ def _wrap(prefix: str, text: str, width: int) -> str:
         initial_indent=prefix,
         subsequent_indent=" " * len(prefix),
     )
+
+
+def _op_line(op: OpView, marked: bool = False) -> str:
+    wires = ", ".join(f"q{q}" for q in op.qubits)
+    if op.clbits:
+        wires += " -> " + ", ".join(f"c{c}" for c in op.clbits)
+    params = ""
+    if op.params:
+        params = "(" + ", ".join(p if isinstance(p, str) else f"{p:.4g}" for p in op.params) + ")"
+    mark = ">" if marked else " "
+    return f"  {mark}{op.index:>5}  {op.name}{params} {wires}".rstrip() + (
+        f"    {op.at}" if op.at else ""
+    )
+
+
+def _source_lines(excerpt: SourceExcerpt) -> list[str]:
+    if excerpt.missing:
+        return [f"  (source {excerpt.file} is not readable now)"]
+    lines = [f"  {excerpt.file}:"]
+    if excerpt.changed_since_run:
+        lines.append("  (the file has changed since the run was recorded)")
+    lines.extend(
+        f"  {'>' if line.marked else ' '}{line.number:>5}  {line.text}" for line in excerpt.lines
+    )
+    return lines
+
+
+def _state_lines(view: StateView) -> list[str]:
+    if view.skipped:
+        return [f"  state: skipped: {view.skipped}"]
+    lines = [f"  state after op {view.upto_op - 1} ({view.bit_order}):"]
+    for amplitude in view.top:
+        lines.append(
+            f"    |{amplitude.basis}>  p={amplitude.probability:.4f}  "
+            f"|a|={amplitude.magnitude:.4f}  phase={amplitude.phase:+.4f}"
+        )
+    if view.p1:
+        marginals = ", ".join(f"q{i}={p:.3f}" for i, p in enumerate(view.p1))
+        lines.append(f"  P(1) per qubit: {marginals}")
+    return lines
+
+
+def finding_detail(detail: FindingDetail) -> str:
+    """Return one finding with evidence, source, call path, circuit and state."""
+    finding = detail.finding
+    lines = [
+        f"{finding.id}  {finding.severity.upper()}  {finding.rule} (tier {finding.tier})  "
+        f"{_location(finding)}",
+        f"  {finding.message}",
+    ]
+    if finding.evidence:
+        lines.append("  evidence:")
+        lines.extend(f"    {key}: {value}" for key, value in finding.evidence.items())
+    if finding.next_step:
+        lines.append(f"  next step: {finding.next_step}")
+    if detail.source is not None:
+        lines.extend(_source_lines(detail.source))
+    if detail.call_path:
+        lines.append("  related: " + ", ".join(detail.call_path))
+    if detail.circuit:
+        target = finding.target
+        lines.append(f"  circuit {target.program if target else ''}:")
+        start = target.op_start if target and target.op_start is not None else -1
+        end = target.op_end if target and target.op_end is not None else -1
+        lines.extend(_op_line(op, start <= op.index <= end) for op in detail.circuit)
+    if detail.state is not None:
+        lines.extend(_state_lines(detail.state))
+    return "\n".join(lines)
+
+
+def ops_at(view: OpsAt) -> str:
+    """Return what a source line added, each time it ran, and the state after the chosen hit."""
+    lines = [f"{view.at}: added instructions {len(view.hits)} time(s)"]
+    for hit in view.hits:
+        mark = "*" if view.chosen is not None and hit == view.chosen else " "
+        circuit = hit.program_name or hit.program
+        lines.append(
+            f"  {mark} #{hit.iteration}  circuit {circuit} ops {hit.op_start}-{hit.op_end}"
+        )
+    if view.chosen is not None:
+        lines.append("  circuit around the chosen hit:")
+        lines.extend(
+            _op_line(op, view.chosen.op_start <= op.index <= view.chosen.op_end)
+            for op in view.circuit
+        )
+    if view.state is not None:
+        lines.extend(_state_lines(view.state))
+    return "\n".join(lines)
+
+
+def expectation_report(report: ExpectationReport) -> str:
+    """Return each expectation's result and the first failing point."""
+    lines = []
+    for result in report.results:
+        measure = ""
+        if result.fidelity is not None:
+            measure = f"fidelity {result.fidelity:.4f}"
+        elif result.total_variation is not None:
+            measure = f"total variation {result.total_variation:.4f}"
+        elif result.max_difference is not None:
+            measure = f"max difference {result.max_difference:.4f}"
+        label = f" ({result.label})" if result.label else ""
+        reason = f"  {result.reason}" if result.reason else ""
+        lines.append(f"{result.status.upper():<8} {result.at}{label}  {measure}{reason}".rstrip())
+        lines.extend(
+            f"           {key}: expected {e:.4f}, got {a:.4f}"
+            for key, e, a in result.largest_differences[:3]
+        )
+    lines.append(
+        f"{report.passed} passed, {report.failed} failed, {report.skipped} skipped; "
+        + (f"first failing: {report.first_failing}" if report.first_failing else "none failed")
+    )
+    return "\n".join(lines)
+
+
+def run_list(summaries: list[RunSummary]) -> str:
+    """Return one line per run, newest first."""
+    if not summaries:
+        return "no runs recorded"
+    lines = []
+    for summary in summaries:
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(summary.started))
+        verdict_text = (
+            f"{summary.problems} problem(s), {summary.warnings} warning(s)"
+            if summary.analysis == "done"
+            else summary.analysis
+        )
+        lines.append(f"{summary.id}  {when}  {summary.script or '-'}  {verdict_text}")
+    return "\n".join(lines)
+
+
+def run_diff(diff: RunDiff) -> str:
+    """Return how two runs differ, circuit by circuit."""
+    lines = [f"comparing {diff.run_a} -> {diff.run_b}"]
+    if not diff.programs and not diff.only_in_a and not diff.only_in_b:
+        lines.append("  no differences in the executed circuits")
+    for entry in diff.programs:
+        lines.append(
+            f"  circuit {entry.name or entry.program_a} (matched by {entry.matched_by}): "
+            f"size {entry.size_delta:+d}, depth {entry.depth_delta:+d}"
+        )
+        if entry.first_divergent_op is not None:
+            left = f"{entry.op_a.name} at {entry.at_a}" if entry.op_a else "(nothing)"
+            right = f"{entry.op_b.name} at {entry.at_b}" if entry.op_b else "(nothing)"
+            lines.append(f"    first different op {entry.first_divergent_op}: {left} -> {right}")
+        if entry.counts_total_variation is not None:
+            lines.append(f"    counts total variation: {entry.counts_total_variation:.4f}")
+    for name in diff.only_in_a:
+        lines.append(f"  only in {diff.run_a}: {name}")
+    for name in diff.only_in_b:
+        lines.append(f"  only in {diff.run_b}: {name}")
+    for key in diff.findings_only_in_a:
+        lines.append(f"  finding gone: {key}")
+    for key in diff.findings_only_in_b:
+        lines.append(f"  new finding: {key}")
+    return "\n".join(lines)

@@ -11,6 +11,7 @@ import difflib
 from collections.abc import Mapping, Sequence
 
 import numpy as np
+from numpy.typing import ArrayLike
 from pydantic import BaseModel, Field
 
 from .model import Op
@@ -43,7 +44,7 @@ class GateChange(BaseModel):
 
 
 def compare_states(
-    expected: Sequence[complex], actual: Sequence[complex], *, atol: float = 1e-6, top: int = 5
+    expected: ArrayLike, actual: ArrayLike, *, atol: float = 1e-6, top: int = 5
 ) -> StateComparison:
     """Compare two statevectors by fidelity, ignoring global phase."""
     e = np.asarray(expected, dtype=complex)

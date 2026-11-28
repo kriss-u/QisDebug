@@ -20,7 +20,8 @@ CHILD = textwrap.dedent(
 
     sys.meta_path.insert(0, BlockQiskit())
 
-    from qisdebug.core import runfile, session
+    from qisdebug.core import assertions, query, runfile, session
+    from qisdebug.mcp import tools
     session.start(adapter="fake_adapter", run_dir=sys.argv[1])
     path = session.end()
     run = runfile.read(path)

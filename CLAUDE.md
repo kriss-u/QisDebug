@@ -24,9 +24,13 @@ maintained library, not a demo.
 ## Status
 
 The `rewrite/1.0` branch has removed the 0.2 implementation and is building
-1.0 in stages. Stages 0 (pattern corpus), 1 (recording core) and 2 (shadow
-simulation, analyzer, rules R1-R9, A1, A2, C1) are done; every corpus pattern
-produces exactly its expected findings. Stage 3a (assertions, MCP) is next.
+1.0 in stages. Stages 0 (pattern corpus), 1 (recording core), 2 (shadow
+simulation, analyzer, rules R1-R9, A1, A2, C1) and 3a (assertions and D1,
+`core.query`, `qisdebug check`/`runs`/`diff`/`show --finding`/`--at`, the
+6-tool MCP server, the skill, `pytest --qisdebug`) are done. Every corpus
+pattern produces exactly its expected findings, and expectations localize
+the tier D patterns to their first failing line. Stage 3b (GUI, rich CLI
+rendering, docs) is next.
 The source of truth for the design is:
 
 - `docs/designs/qisdebug_1_0_design.md`: the design document, including the

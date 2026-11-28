@@ -13,7 +13,7 @@ The 1.0 rewrite is in progress. For a working release, install 0.2:
 pip install "qisdebug<1"
 ```
 
-See {doc}`install` for the extras planned for 1.0 and for installing from source.
+See {doc}`install` for the 1.0 extras and for installing from source.
 
 ```{toctree}
 :maxdepth: 2

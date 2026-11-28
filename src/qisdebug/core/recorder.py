@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from .model import (
+    Assertion,
     Coverage,
     Execution,
     HookError,
@@ -46,9 +47,9 @@ def new_id() -> str:
 class OpRecord(NamedTuple):
     """One appended instruction, before conversion to :class:`~.model.Op`.
 
-    ``position`` is assigned by :meth:`Recorder.add_ops`; hooks pass 0. (A
-    namedtuple field cannot be called ``index``: that would shadow
-    ``tuple.index``.)
+    ``position`` and ``call`` are assigned by :meth:`Recorder.add_ops`; hooks
+    pass 0 and leave ``call`` out. (A namedtuple field cannot be called
+    ``index``: that would shadow ``tuple.index``.)
     """
 
     program: str
@@ -60,6 +61,7 @@ class OpRecord(NamedTuple):
     at: SourceLoc | None
     callers: tuple[SourceLoc, ...]
     origin: OpOrigin
+    call: int = 0
 
 
 @dataclass(slots=True)
@@ -82,7 +84,7 @@ class _State:
     transpiles: list[Transpile] = field(default_factory=list)
     executions: list[Execution] = field(default_factory=list)
     reads: list[Read] = field(default_factory=list)
-    coverage: Coverage = field(default_factory=Coverage)
+    assertions: list[Assertion] = field(default_factory=list)
 
 
 class Recorder:
@@ -91,6 +93,7 @@ class Recorder:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._state = _State()
+        self._coverage = Coverage()
         self._local = threading.local()
         self._subscribers: list[Callable[[str, Any], None]] = []
         self.started = time.time()
@@ -174,7 +177,10 @@ class Recorder:
             if record is None:
                 return
             start = record.baseline + record.version
-            indexed = [op._replace(position=start + offset) for offset, op in enumerate(ops)]
+            call = len(self._state.ops) + 1
+            indexed = [
+                op._replace(position=start + offset, call=call) for offset, op in enumerate(ops)
+            ]
             record.version += len(indexed)
             self._state.ops.extend(indexed)
         for op in indexed:
@@ -214,25 +220,36 @@ class Recorder:
             self._state.reads.append(record)
         self._notify("read", record)
 
+    def add_assertion(self, record: Assertion) -> None:
+        """Record an expectation from an ``assert_*`` call."""
+        with self._lock:
+            self._state.assertions.append(record)
+        self._notify("assertion", record)
+
+    def assertion_count(self) -> int:
+        """Return how many assertions have been recorded."""
+        with self._lock:
+            return len(self._state.assertions)
+
     def hook_error(self, hook: str, error: BaseException) -> None:
         """Record an exception a hook swallowed, so the gap shows in coverage."""
         message = f"{type(error).__name__}: {error}"[:300]
         with self._lock:
-            errors = self._state.coverage.hook_errors
+            errors = self._coverage.hook_errors
             if len(errors) < MAX_HOOK_ERRORS:
                 errors.append(HookError(hook=hook, message=message))
 
     def set_hooks(self, hooks: dict[str, bool], missing: list[str]) -> None:
         """Record which hook layers attached and which patch targets were missing."""
         with self._lock:
-            self._state.coverage.hooks = dict(hooks)
-            self._state.coverage.missing_targets = list(missing)
+            self._coverage.hooks = dict(hooks)
+            self._coverage.missing_targets = list(missing)
 
     def build_run(self, manifest: Manifest) -> Run:
         """Convert everything recorded into a validated :class:`~.model.Run`."""
         with self._lock:
             state = self._state
-            coverage = state.coverage.model_copy(deep=True)
+            coverage = self._coverage.model_copy(deep=True)
             programs = []
             for program_id, record in state.programs.items():
                 record.model.ops_recorded = record.version
@@ -254,6 +271,7 @@ class Recorder:
                     at=op.at,
                     callers=list(op.callers),
                     origin=op.origin,
+                    call=op.call,
                 )
                 for op in state.ops
             ]
@@ -265,5 +283,6 @@ class Recorder:
                 transpiles=list(state.transpiles),
                 executions=list(state.executions),
                 reads=list(state.reads),
+                assertions=list(state.assertions),
                 coverage=coverage,
             )

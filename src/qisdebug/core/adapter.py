@@ -3,20 +3,28 @@
 The core never imports an SDK. It loads an adapter by module name
 (:func:`load_adapter`) and talks to it only through :class:`Adapter`. Qiskit
 is the first adapter (``qisdebug.qiskit``); a Cirq adapter would implement the
-same protocol. Analysis methods (shadow simulation, equivalence) join this
-protocol in stage 2.
+same protocol.
+
+Circuits cross the boundary only as base64 bytes in the SDK's own format
+(QPY for Qiskit) or as recorded :class:`~.model.Op` lists; states come back
+as numpy arrays, so the core never sees an SDK object it would have to
+understand.
 """
 
 from __future__ import annotations
 
 import importlib
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel, Field
 
 from .budget import Budget
 from .config import Config
+from .model import Op, SourceLoc
 from .recorder import Recorder
 from .source import SourceLocator
 
@@ -30,6 +38,17 @@ class Skip(BaseModel):
     """Why a computation was not done (too large, dynamic circuit, unsupported input)."""
 
     reason: str
+
+
+Amplitudes = NDArray[np.complex128]
+
+
+class Tracked(BaseModel):
+    """A live circuit as an assertion saw it: its program, length and bytes."""
+
+    program: str
+    length: int
+    circuit_b64: str | None = None
 
 
 class InstallReport(BaseModel):
@@ -68,6 +87,46 @@ class Adapter(Protocol):
 
     def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
         """Return the SDK-specific checks, as ``(rule id, check)`` pairs."""
+        raise NotImplementedError
+
+    def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
+        """Return the program behind a live circuit, its length and bytes; None if not a circuit."""
+        raise NotImplementedError
+
+    def serialize(self, circuit: object) -> str | None:
+        """Return a live circuit as base64 bytes, or None if it cannot be serialized."""
+        raise NotImplementedError
+
+    def load_circuit_file(self, path: Path) -> str:
+        """Read a circuit file (QPY or OpenQASM) and return it as base64 bytes."""
+        raise NotImplementedError
+
+    def circuit_length(self, circuit_b64: str) -> int | Skip:
+        """Return how many instructions a recorded circuit holds."""
+        raise NotImplementedError
+
+    def prefix_state(self, circuit_b64: str, upto: int | None, budget: Budget) -> Amplitudes | Skip:
+        """Return the state after the first ``upto`` instructions (all if None), qubit 0 lowest."""
+        raise NotImplementedError
+
+    def prefix_distribution(
+        self, circuit_b64: str, upto: int | None, budget: Budget
+    ) -> dict[str, float] | Skip:
+        """Return the outcome distribution after ``upto`` instructions.
+
+        Keyed like the SDK's counts when the prefix measures, otherwise by
+        basis state over all qubits.
+        """
+        raise NotImplementedError
+
+    def equivalent(
+        self, a_b64: str, b_b64: str, budget: Budget, upto: int | None = None
+    ) -> bool | Skip:
+        """Return whether ``a`` (its first ``upto`` instructions) and ``b`` agree up to phase."""
+        raise NotImplementedError
+
+    def rebuild(self, ops: list[Op], num_qubits: int, num_clbits: int) -> str | Skip:
+        """Rebuild a circuit from recorded ops (standard gates only) as base64 bytes."""
         raise NotImplementedError
 
 

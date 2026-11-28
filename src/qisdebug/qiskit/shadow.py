@@ -1,42 +1,79 @@
-"""The shadow simulator: exact outcome distributions, computed apart from the user's job.
+"""The shadow simulator: exact states and distributions, computed apart from the user's job.
 
 A recorded circuit is rebuilt from its QPY bytes and simulated with
-``qiskit.quantum_info.Statevector``, never by changing what the user ran. Only
-the qubits the circuit touches are simulated, and the final measurements are
-turned into a measurement map, so the result is keyed exactly as Qiskit's
-counts are (registers separated by spaces, classical bit 0 on the right).
+``qiskit.quantum_info.Statevector``, never by changing what the user ran.
+
+* :func:`exact_distribution` simulates only the qubits a circuit touches and
+  turns its final measurements into a measurement map, so the result is
+  keyed exactly as Qiskit's counts are (registers separated by spaces,
+  classical bit 0 on the right).
+* :func:`prefix_state` and :func:`prefix_distribution` evaluate the circuit
+  after its first ``upto`` instructions, over all of its qubits, for
+  assertions and expectations. Basis labels put qubit 0 on the right.
+* :func:`equivalent` compares two circuits' unitaries up to global phase.
+* :func:`rebuild` turns recorded ops back into a circuit when no bytes of
+  that program were stored.
 
 Circuits this cannot treat exactly are skipped with the reason: mid-circuit
 measurement, reset or control flow (``dynamic``), unbound parameters, and
-anything wider than the memory budget allows.
+anything larger than the memory budget allows.
 """
 
 from __future__ import annotations
 
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from ..core.adapter import Skip
+from ..core.adapter import Amplitudes, Skip
 from ..core.budget import Budget
+from ..core.model import Op
 from . import convert
 
 MAX_BINDINGS = 16
+CACHED_CIRCUITS = 32
 NON_GATES = frozenset({"measure", "barrier", "delay"})
+IGNORED = frozenset({"barrier", "delay"})
 DYNAMIC = frozenset(
     {"reset", "initialize", "if_else", "while_loop", "for_loop", "switch_case", "box"}
 )
 DYNAMIC_REASON = "dynamic circuit (mid-circuit measurement, reset or control flow)"
 
 
+@lru_cache(maxsize=CACHED_CIRCUITS)
+def _load_cached(circuit_b64: str) -> Any:
+    return convert.circuit_from_b64(circuit_b64)
+
+
+def _load(circuit_b64: str) -> Any:
+    """Return the circuit in ``circuit_b64``, or a Skip if these bytes do not load here."""
+    try:
+        return _load_cached(circuit_b64)
+    except Exception as error:  # bytes from another Qiskit version may not load
+        return Skip(reason=f"could not load the circuit ({type(error).__name__})")
+
+
+def circuit_length(circuit_b64: str) -> int | Skip:
+    """Return the number of instructions in a recorded circuit."""
+    circuit = _load(circuit_b64)
+    return circuit if isinstance(circuit, Skip) else len(circuit.data)
+
+
 def exact_distribution(
     circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
 ) -> dict[str, float] | Skip:
     """Return the exact outcome distribution of a recorded circuit, keyed like Qiskit counts."""
-    try:
-        circuit = convert.circuit_from_b64(circuit_b64)
-    except Exception as error:  # bytes from another Qiskit version may not load
-        return Skip(reason=f"could not load the circuit ({type(error).__name__})")
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    return _distribution_of(circuit, parameter_values, budget)
+
+
+def _distribution_of(
+    circuit: Any, parameter_values: list[list[float]] | None, budget: Budget
+) -> dict[str, float] | Skip:
     if circuit.num_parameters:
         if not parameter_values:
             return Skip(reason="unbound parameters")
@@ -132,3 +169,133 @@ def _count_key(circuit: Any, values: dict[int, int]) -> str:
     if not groups:
         return "".join(str(values.get(i, 0)) for i in reversed(range(circuit.num_clbits)))
     return " ".join(groups)
+
+
+def _prefix(circuit_b64: str, upto: int | None) -> Any:
+    """Return the circuit's first ``upto`` instructions as a new circuit, or a Skip."""
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip) or upto is None or upto == len(circuit.data):
+        return circuit
+    if upto > len(circuit.data):
+        return Skip(reason=f"the recorded circuit has only {len(circuit.data)} instructions")
+    prefix = circuit.copy_empty_like()
+    for instruction in circuit.data[:upto]:
+        prefix.append(instruction)
+    return prefix
+
+
+def prefix_state(circuit_b64: str, upto: int | None, budget: Budget) -> Amplitudes | Skip:
+    """Return the statevector after ``upto`` instructions, over all of the circuit's qubits."""
+    circuit = _prefix(circuit_b64, upto)
+    return circuit if isinstance(circuit, Skip) else _state_of(circuit, budget)
+
+
+def _state_of(circuit: Any, budget: Budget) -> Amplitudes | Skip:
+    from qiskit import QuantumCircuit
+    from qiskit.quantum_info import Statevector
+
+    if circuit.num_parameters:
+        return Skip(reason="unbound parameters")
+    reason = budget.too_large(budget.statevector_bytes(circuit.num_qubits))
+    if reason is not None:
+        return Skip(reason=reason)
+    gates = QuantumCircuit(max(circuit.num_qubits, 1))
+    for instruction in circuit.data:
+        name = instruction.operation.name
+        if name in IGNORED:
+            continue
+        if name == "measure" or name in DYNAMIC:
+            return Skip(reason="the circuit measures or resets before this point")
+        gates.append(instruction.operation, [circuit.find_bit(q).index for q in instruction.qubits])
+    try:
+        return np.asarray(Statevector(gates).data, dtype=np.complex128)
+    except Exception as error:  # a non-unitary or unsupported instruction
+        return Skip(reason=f"cannot simulate exactly ({type(error).__name__})")
+
+
+def prefix_distribution(
+    circuit_b64: str, upto: int | None, budget: Budget
+) -> dict[str, float] | Skip:
+    """Return the outcome distribution after ``upto`` instructions.
+
+    If the prefix measures, the result is keyed like Qiskit counts;
+    otherwise it is the probability of each basis state of all qubits.
+    """
+    circuit = _prefix(circuit_b64, upto)
+    if isinstance(circuit, Skip):
+        return circuit
+    if any(instruction.operation.name == "measure" for instruction in circuit.data):
+        return _distribution_of(circuit, None, budget)
+    state = _state_of(circuit, budget)
+    if isinstance(state, Skip):
+        return state
+    width = max(circuit.num_qubits, 1)
+    return {
+        format(i, f"0{width}b"): float(abs(amplitude) ** 2)
+        for i, amplitude in enumerate(state)
+        if abs(amplitude) ** 2 >= 1e-15
+    }
+
+
+def equivalent(a_b64: str, b_b64: str, budget: Budget, upto: int | None = None) -> bool | Skip:
+    """Return whether two unitaries agree up to global phase, ignoring final measurements.
+
+    ``upto`` limits the first circuit to its first ``upto`` instructions.
+    """
+    from qiskit.quantum_info import Operator
+
+    loaded = [_prefix(a_b64, upto), _load(b_b64)]
+    for circuit in loaded:
+        if isinstance(circuit, Skip):
+            return circuit
+    a, b = (circuit.remove_final_measurements(inplace=False) for circuit in loaded)
+    if a.num_qubits != b.num_qubits:
+        return False
+    if a.num_parameters or b.num_parameters:
+        return Skip(reason="unbound parameters")
+    reason = budget.too_large(budget.operator_bytes(a.num_qubits))
+    if reason is not None:
+        return Skip(reason=reason)
+    try:
+        return bool(Operator(a).equiv(Operator(b)))
+    except Exception as error:  # a non-unitary instruction has no operator
+        return Skip(reason=f"cannot compare as unitaries ({type(error).__name__})")
+
+
+def rebuild(ops: list[Op], num_qubits: int, num_clbits: int) -> str | Skip:
+    """Rebuild a circuit from recorded standard-gate ops and return it as base64 QPY."""
+    from qiskit import QuantumCircuit
+    from qiskit.circuit.library import get_standard_gate_name_mapping
+
+    standard = get_standard_gate_name_mapping()
+    circuit = QuantumCircuit(num_qubits, num_clbits)
+    for op in ops:
+        if op.name == "barrier":
+            circuit.barrier(op.qubits)
+            continue
+        template = standard.get(op.name)
+        if template is None or any(isinstance(p, str) for p in op.params):
+            return Skip(reason=f"cannot rebuild '{op.name}' from the record (no circuit bytes)")
+        try:
+            operation = type(template)(*op.params) if op.params else template
+            circuit.append(operation, op.qubits, op.clbits)
+        except Exception as error:  # a gate whose constructor differs from its parameters
+            return Skip(reason=f"cannot rebuild '{op.name}' ({type(error).__name__})")
+    data = convert.qpy_b64(circuit)
+    return data if data is not None else Skip(reason="could not serialize the rebuilt circuit")
+
+
+def load_circuit_file(path: Path) -> str:
+    """Read a QPY or OpenQASM 2/3 file and return its first circuit as base64 QPY."""
+    from qiskit import qasm2, qasm3, qpy
+
+    if path.suffix == ".qpy":
+        with path.open("rb") as handle:
+            circuit = qpy.load(handle)[0]
+    else:
+        text = path.read_text(encoding="utf-8")
+        circuit = qasm2.loads(text) if "OPENQASM 2" in text else qasm3.loads(text)
+    data = convert.qpy_b64(circuit)
+    if data is None:
+        raise ValueError(f"could not serialize the circuit in {path}")
+    return data

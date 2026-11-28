@@ -21,6 +21,7 @@ Stage = Literal["built", "transpiled", "executed"]
 LineageVia = Literal["copy", "assign_parameters", "compose", "inverse", "power", "transpile"]
 ParamValue = float | str
 OpOrigin = Literal["append", "compose", "derived"]
+AssertionKind = Literal["state", "distribution", "equivalent"]
 
 
 class _Model(BaseModel):
@@ -105,7 +106,12 @@ class Lineage(_Model):
 
 
 class Op(_Model):
-    """One instruction appended to a program."""
+    """One instruction appended to a program.
+
+    ``call`` numbers the hook calls of a session: instructions added by one
+    call (one ``append``, one ``measure([0, 1], [0, 1])``, one ``compose``)
+    share it, so a loop line's iterations can be told apart.
+    """
 
     program: str
     index: int
@@ -116,6 +122,7 @@ class Op(_Model):
     at: SourceLoc | None = None
     callers: list[SourceLoc] = Field(default_factory=list)
     origin: OpOrigin = "append"
+    call: int = 0
 
 
 class Target(_Model):
@@ -224,16 +231,26 @@ class Read(_Model):
 
 
 class Assertion(_Model):
-    """An expectation recorded by an ``assert_*`` call."""
+    """An expectation recorded by an ``assert_*`` call.
+
+    ``upto_op`` is how many instructions the circuit held when the assertion
+    ran, and ``circuit_b64`` the circuit itself at that moment, so the
+    analyzer evaluates exactly what the assertion saw. ``expected`` holds
+    amplitudes as ``[re, im]`` pairs (``state``) or probabilities
+    (``distribution``); for ``equivalent`` the reference circuit is in
+    ``reference_b64``.
+    """
 
     id: str
     program: str
     upto_op: int
-    kind: Literal["state", "distribution", "equivalent"]
-    expected: dict[str, list[float]] | dict[str, float] | str
+    kind: AssertionKind
+    expected: dict[str, list[float]] | dict[str, float] | None = None
     atol: float = 1e-6
     label: str | None = None
-    at: SourceLoc
+    at: SourceLoc | None = None
+    circuit_b64: str | None = None
+    reference_b64: str | None = None
 
 
 class FindingTarget(_Model):

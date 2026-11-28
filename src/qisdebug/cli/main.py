@@ -10,12 +10,22 @@ Commands in this release:
   instead. The script's exit code becomes this command's exit code.
 * ``qisdebug show [RUN] [--json]`` -- print the verdict: findings, skipped
   checks and coverage gaps. Analyses the run first if nothing else has.
+  ``--finding ID`` prints one finding in full (evidence, source, circuit
+  and state); ``--at FILE:LINE[#K]`` (or ``CIRCUIT:OP``) prints what that
+  line added and the state after it, with or without a finding.
+* ``qisdebug check [RUN] --expect FILE`` -- evaluate expected states,
+  distributions or marginals at source lines and report the first failing
+  one.
+* ``qisdebug runs`` -- list recorded runs, newest first.
+* ``qisdebug diff RUN_A RUN_B`` -- compare two runs circuit by circuit.
 * ``qisdebug analyze RUN [--force]`` -- run the checks on a run file again.
 * ``qisdebug dump [RUN]`` -- print a run file as indented JSON.
 * ``qisdebug doctor`` -- report versions, extras, the startup hook and which
   hook layers attach on the installed Qiskit.
 
-``RUN`` defaults to the newest run in the run directory.
+``RUN`` is a path, a run id (the file name without ``.qdrun``) or a unique
+prefix of one, and defaults to the newest run in the run directory. Every
+command takes ``--json`` and prints the query result as-is.
 """
 
 from __future__ import annotations
@@ -29,10 +39,14 @@ import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from ..core import analyzer, runfile, session
+from pydantic import ValidationError
+
+from ..core import analyzer, query, runfile, session
+from ..core.checks.expectations import ExpectationSet
 from ..core.config import Config
 from ..core.errors import QisDebugError
 from ..core.model import Run
+from . import render
 from .render import verdict
 
 EXIT_FINDINGS = 3
@@ -58,11 +72,30 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("target", nargs=argparse.REMAINDER, help="script.py [args...], or args for -m")
 
     show = commands.add_parser("show", help="print a run's findings")
-    show.add_argument("run", nargs="?", type=Path)
+    show.add_argument("run", nargs="?")
     show.add_argument("--json", action="store_true")
+    target = show.add_mutually_exclusive_group()
+    target.add_argument("--finding", metavar="ID", help="one finding in full (id or number)")
+    target.add_argument("--at", metavar="FILE:LINE[#K]", help="what a line added, and the state")
+    show.add_argument("--program", help="with --at: the circuit, when a line built several")
+    show.add_argument("--top-k", type=int, default=query.DEFAULT_TOP_K, help="amplitudes shown")
+
+    check = commands.add_parser("check", help="evaluate expectations at points of a run")
+    check.add_argument("run", nargs="?")
+    check.add_argument("--expect", type=Path, required=True, help="expectations JSON file")
+    check.add_argument("--json", action="store_true")
+
+    runs = commands.add_parser("runs", help="list recorded runs")
+    runs.add_argument("--limit", type=int, default=20)
+    runs.add_argument("--json", action="store_true")
+
+    diff = commands.add_parser("diff", help="compare two runs")
+    diff.add_argument("run_a")
+    diff.add_argument("run_b")
+    diff.add_argument("--json", action="store_true")
 
     analyze = commands.add_parser("analyze", help="run the checks on a run file")
-    analyze.add_argument("run", type=Path)
+    analyze.add_argument("run")
     analyze.add_argument(
         "--force", action="store_true", help="analyse again even if already analysed"
     )
@@ -95,26 +128,25 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _analyze(args: argparse.Namespace) -> int:
-    run = analyzer.analyze(args.run, force=args.force)
-    print(verdict(run, args.run))
+    path = query.resolve_run(args.run)
+    run = analyzer.analyze(path, force=args.force)
+    print(verdict(run, path))
     return 0 if run.manifest.analysis.state == "done" else 1
 
 
 def _dump(args: argparse.Namespace) -> int:
-    print(runfile.dump_json(_resolve_run(args.run)))
+    print(runfile.dump_json(query.resolve_run(args.run)))
     return 0
+
+
+def _print_json(payload: object) -> None:
+    print(json.dumps(payload, indent=2))
 
 
 def _version() -> str:
     from .. import __version__
 
     return __version__
-
-
-def _resolve_run(path: Path | None) -> Path:
-    if path is not None:
-        return path
-    return runfile.latest(Config.from_env().run_dir)
 
 
 def startup_hook_fires() -> bool:
@@ -179,18 +211,68 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _show(args: argparse.Namespace) -> int:
-    path = _resolve_run(args.run)
-    run = analyzer.ensure_analyzed(path)
+    path, run = query.load(args.run)
+    if args.finding is not None:
+        detail = query.finding_detail(run, args.finding, args.top_k)
+        if args.json:
+            _print_json(detail.model_dump(mode="json"))
+        else:
+            print(render.finding_detail(detail))
+        return 0
+    if args.at is not None:
+        view = query.ops_at(run, args.at, args.top_k, args.program)
+        if args.json:
+            _print_json(view.model_dump(mode="json"))
+        else:
+            print(render.ops_at(view))
+        return 0
     if args.json:
-        print(json.dumps(_summary(run, path, 0) | {"exit_code": None}, indent=2))
+        _print_json(_summary(run, path, 0) | {"exit_code": None})
     else:
         print(verdict(run, path))
+    return 0
+
+
+def _check(args: argparse.Namespace) -> int:
+    try:
+        expectations = ExpectationSet.model_validate_json(args.expect.read_bytes())
+    except OSError as error:
+        raise QisDebugError(f"cannot read {args.expect}: {error}") from error
+    except ValidationError as error:
+        raise QisDebugError(f"{args.expect} is not a valid expectations file: {error}") from error
+    _, run = query.load(args.run)
+    report = query.check_expectations(run, expectations.expectations, args.expect.parent.resolve())
+    if args.json:
+        _print_json(report.model_dump(mode="json"))
+    else:
+        print(render.expectation_report(report))
+    return 0
+
+
+def _runs(args: argparse.Namespace) -> int:
+    summaries = query.runs(limit=args.limit)
+    if args.json:
+        _print_json([summary.model_dump(mode="json") for summary in summaries])
+    else:
+        print(render.run_list(summaries))
+    return 0
+
+
+def _diff(args: argparse.Namespace) -> int:
+    path_a, run_a = query.load(args.run_a)
+    path_b, run_b = query.load(args.run_b)
+    result = query.compare(run_a, run_b, query.run_id(path_a), query.run_id(path_b))
+    if args.json:
+        _print_json(result.model_dump(mode="json"))
+    else:
+        print(render.run_diff(result))
     return 0
 
 
 def _summary(run: Run, path: Path, exit_code: int) -> dict[str, object]:
     return {
         "run": str(path),
+        "run_id": query.run_id(path),
         "exit_code": exit_code,
         "programs": len(run.programs),
         "ops": len(run.ops),
@@ -250,6 +332,9 @@ def _doctor(args: argparse.Namespace) -> int:
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "run": _run,
     "show": _show,
+    "check": _check,
+    "runs": _runs,
+    "diff": _diff,
     "analyze": _analyze,
     "dump": _dump,
     "doctor": _doctor,

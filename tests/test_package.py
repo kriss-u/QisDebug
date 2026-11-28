@@ -14,10 +14,14 @@ def test_version_is_exposed() -> None:
     assert qisdebug.__version__
 
 
-def test_import_has_no_qiskit_side_effects() -> None:
-    """Importing qisdebug imports no Qiskit module, so it patches nothing."""
-    code = "import sys, qisdebug; print(any(m.startswith('qiskit') for m in sys.modules))"
+def test_import_has_no_sdk_or_extra_side_effects() -> None:
+    """Importing qisdebug imports no Qiskit module (so patches nothing) and no optional extra."""
+    code = (
+        "import sys, qisdebug\n"
+        "heavy = ('qiskit', 'mcp', 'webview', 'rich', 'matplotlib')\n"
+        "print(sorted({m.split('.')[0] for m in sys.modules if m.split('.')[0] in heavy}))\n"
+    )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
-    assert result.stdout.strip() == "False"
+    assert result.stdout.strip() == "[]"

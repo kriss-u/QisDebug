@@ -1,0 +1,285 @@
+"""The six MCP tools, as plain functions over :mod:`qisdebug.core.query`.
+
+The server (:mod:`.server`) only registers these; they are testable without
+the ``mcp`` package. Every tool is stateless: runs live in files under the
+workspace, and each call reads what it needs.
+
+Rules every tool follows:
+
+* **Findings first.** ``run`` returns ranked findings, not raw events.
+* **Bounded replies.** Each reply is cut to about 8 KB by
+  :func:`~qisdebug.core.query.fit`; lists keep their top entries and the
+  reply says what was cut. Amplitudes are top-k only.
+* **Workspace boundary.** Scripts and expectation files outside the
+  workspace root are refused.
+* **Secrets.** Run files are already redacted; every reply is scrubbed
+  again, including the script's output.
+* **Process model.** ``run`` starts ``qisdebug run --json`` in a child
+  process with a timeout. On timeout the process group gets ``SIGTERM``,
+  then ``SIGKILL`` five seconds later.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ..core import query, runfile
+from ..core.checks.expectations import Expectation
+from ..core.config import Config
+from ..core.errors import QisDebugError
+from ..core.redact import Redactor
+
+TOP_FINDINGS = 10
+TAIL_LINES = 40
+KILL_GRACE_SECONDS = 5
+MAX_TIMEOUT_SECONDS = 3600
+
+
+@dataclass(frozen=True)
+class Workspace:
+    """The directory tree the tools may touch, and where its runs are kept."""
+
+    root: Path
+    run_dir: Path
+
+    @classmethod
+    def at(cls, root: Path) -> Workspace:
+        """Return the workspace rooted at ``root``; runs go where the environment says."""
+        resolved = root.resolve()
+        directory = Config.from_env().run_dir
+        return cls(resolved, directory if directory.is_absolute() else resolved / directory)
+
+    def inside(self, path: str | Path) -> Path:
+        """Return ``path`` resolved against the root; raise if it leaves the workspace."""
+        candidate = Path(path)
+        resolved = (candidate if candidate.is_absolute() else self.root / candidate).resolve()
+        if resolved != self.root and self.root not in resolved.parents:
+            raise QisDebugError(f"{path} is outside the workspace root {self.root}")
+        return resolved
+
+
+def _reply(payload: dict[str, Any]) -> dict[str, Any]:
+    """Scrub and size-cap a reply."""
+    scrubbed = Redactor(Config.from_env().redact_patterns).scrub(payload, runfile.GENERATED_FIELDS)
+    return query.fit(scrubbed)
+
+
+def _error(error: Exception) -> dict[str, Any]:
+    return _reply({"error": str(error)})
+
+
+def _compact(run_path: Path, summary: dict[str, Any]) -> dict[str, Any]:
+    findings = summary.get("findings", [])
+    coverage = summary.get("coverage", {})
+    checks = coverage.get("checks", {}) if isinstance(coverage, dict) else {}
+    problems = sum(1 for f in findings if f.get("severity") == "problem")
+    return {
+        "run_id": query.run_id(run_path),
+        "analysis": summary.get("analysis"),
+        "exit_code": summary.get("exit_code"),
+        "verdict": {"problems": problems, "warnings": len(findings) - problems},
+        "findings": [
+            {
+                "id": f.get("id"),
+                "rule": f.get("rule"),
+                "severity": f.get("severity"),
+                "message": f.get("message"),
+                "at": f"{f['at']['file']}:{f['at']['line']}" if f.get("at") else None,
+            }
+            for f in findings[:TOP_FINDINGS]
+        ],
+        "more_findings": max(0, len(findings) - TOP_FINDINGS),
+        "skipped_checks": {k: v for k, v in checks.items() if str(v).startswith("skipped")},
+        "hooks_not_attached": [
+            name for name, ok in (coverage.get("hooks") or {}).items() if not ok
+        ],
+    }
+
+
+def _tail(text: str) -> list[str]:
+    return text.splitlines()[-TAIL_LINES:]
+
+
+def _split_output(stdout: str) -> tuple[str, dict[str, Any] | None]:
+    """Separate the script's own output from the JSON summary ``qisdebug run`` prints last."""
+    marker = stdout.rfind('{\n  "run"')
+    if marker < 0:
+        return stdout, None
+    try:
+        return stdout[:marker], json.loads(stdout[marker:])
+    except json.JSONDecodeError:
+        return stdout, None
+
+
+def _terminate(process: subprocess.Popen[str]) -> None:
+    """Stop the child's whole process group: SIGTERM, then SIGKILL after a grace period."""
+    if sys.platform == "win32":
+        process.terminate()
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+    try:
+        process.wait(KILL_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        if sys.platform == "win32":
+            process.kill()
+        else:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        process.wait()
+
+
+def _run_command(workspace: Workspace, script: Path, args: list[str]) -> list[str]:
+    """Return the ``qisdebug run --json`` command line for ``script``."""
+    return [
+        sys.executable,
+        "-m",
+        "qisdebug.cli",
+        "run",
+        "--json",
+        "--dir",
+        str(workspace.run_dir),
+        str(script),
+        *args,
+    ]
+
+
+def _run_child(command: list[str], cwd: Path, timeout: float) -> tuple[str, str, bool]:
+    """Run ``command``; return its stdout, stderr and whether it was stopped by the timeout."""
+    environment = {k: v for k, v in os.environ.items() if k not in ("QISDEBUG", "QISDEBUG_PID")}
+    with subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=sys.platform != "win32",
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+            return stdout or "", stderr or "", False
+        except subprocess.TimeoutExpired:
+            _terminate(process)
+            stdout, stderr = process.communicate()
+            return stdout or "", stderr or "", True
+
+
+def run(
+    workspace: Workspace,
+    script: str,
+    args: list[str] | None = None,
+    timeout_s: float = 120,
+    baseline: str | None = None,
+) -> dict[str, Any]:
+    """Record and analyse ``script``; return its verdict, top findings and output tail."""
+    try:
+        target = workspace.inside(script)
+        if not target.is_file():
+            raise QisDebugError(f"no script at {script}")
+        timeout = max(1.0, min(float(timeout_s), MAX_TIMEOUT_SECONDS))
+        stdout, stderr, timed_out = _run_child(
+            _run_command(workspace, target, args or []), workspace.root, timeout
+        )
+        output, summary = _split_output(stdout)
+        reply: dict[str, Any] = {"timed_out": timed_out, "timeout_s": timeout}
+        if summary is not None:
+            run_path = Path(str(summary["run"]))
+            reply |= _compact(run_path, summary)
+            if baseline is not None:
+                reply["baseline_diff"] = _diff(workspace, baseline, query.run_id(run_path))
+        else:
+            reply["run_id"] = None
+            reply["note"] = "the script ended without a run summary; see stderr"
+        reply["stdout_tail"] = _tail(output)
+        reply["stderr_tail"] = _tail(stderr)
+        return _reply(reply)
+    except QisDebugError as error:
+        return _error(error)
+
+
+def list_runs(workspace: Workspace, limit: int = 10) -> dict[str, Any]:
+    """Return the newest runs with their verdicts."""
+    summaries = query.runs(workspace.run_dir, limit=max(1, min(limit, 100)))
+    return _reply(
+        {
+            "runs": [
+                {
+                    "run_id": s.id,
+                    "script": s.script,
+                    "started": s.started,
+                    "analysis": s.analysis,
+                    "problems": s.problems,
+                    "warnings": s.warnings,
+                }
+                for s in summaries
+            ]
+        }
+    )
+
+
+def get_finding(workspace: Workspace, run_id: str, finding_id: str) -> dict[str, Any]:
+    """Return one finding in full: evidence, source excerpt, call path, circuit and state."""
+    try:
+        _, loaded = query.load(run_id, workspace.run_dir)
+        return _reply(query.finding_detail(loaded, finding_id).model_dump(mode="json"))
+    except QisDebugError as error:
+        return _error(error)
+
+
+def inspect(
+    workspace: Workspace, run_id: str, at: str, stage: str = "built", top_k: int = 8
+) -> dict[str, Any]:
+    """Return what a source line (or ``circuit:op``) added and the top-k state after it."""
+    try:
+        if stage != "built":
+            raise QisDebugError("only stage='built' can be inspected in this release")
+        _, loaded = query.load(run_id, workspace.run_dir)
+        view = query.ops_at(loaded, at, max(1, min(top_k, query.MAX_TOP_K)))
+        return _reply(view.model_dump(mode="json"))
+    except QisDebugError as error:
+        return _error(error)
+
+
+def check_expectation(
+    workspace: Workspace, run_id: str, expectations: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Evaluate expected states, distributions or marginals at points of a run."""
+    try:
+        parsed = [Expectation.model_validate(item) for item in expectations]
+        for item in parsed:
+            if item.equivalent_to is not None:
+                workspace.inside(item.equivalent_to)
+        _, loaded = query.load(run_id, workspace.run_dir)
+        report = query.check_expectations(loaded, parsed, workspace.root)
+        return _reply(report.model_dump(mode="json"))
+    except (QisDebugError, ValueError) as error:
+        return _error(error)
+
+
+def _diff(workspace: Workspace, run_a: str, run_b: str) -> dict[str, Any]:
+    path_a, loaded_a = query.load(run_a, workspace.run_dir)
+    path_b, loaded_b = query.load(run_b, workspace.run_dir)
+    return query.compare(
+        loaded_a, loaded_b, query.run_id(path_a), query.run_id(path_b)
+    ).model_dump(mode="json")
+
+
+def diff_runs(workspace: Workspace, run_a: str, run_b: str) -> dict[str, Any]:
+    """Compare two runs: first divergent op per circuit, size, depth and counts deltas."""
+    try:
+        return _reply(_diff(workspace, run_a, run_b))
+    except QisDebugError as error:
+        return _error(error)

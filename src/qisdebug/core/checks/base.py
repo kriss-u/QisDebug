@@ -46,6 +46,7 @@ RULE_TIERS: dict[str, Tier] = {
     "A1": "A",
     "A2": "A",
     "C1": "C",
+    "D1": "D",
 }
 Evidence = float | int | str | bool | None | list[str]
 

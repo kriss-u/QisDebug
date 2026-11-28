@@ -9,14 +9,16 @@ as not attached, with the missing targets listed in the run's coverage.
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 
-from ..core.adapter import InstallReport, Skip
+from ..core.adapter import Amplitudes, InstallReport, Skip, Tracked
 from ..core.budget import Budget
 from ..core.checks import CheckContext, CheckResult
 from ..core.config import Config
+from ..core.model import Op, SourceLoc
 from ..core.recorder import Recorder
 from ..core.source import SourceLocator
-from . import checks, hooks, shadow
+from . import checks, convert, hooks, shadow
 from .compat import distribution_version, resolve
 from .hooks import construction, execution, results, transpile
 
@@ -84,6 +86,52 @@ class QiskitAdapter:
     def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
         """Return the Qiskit-specific checks (R7, R9)."""
         return list(checks.CHECKS)
+
+    def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
+        """Return the program behind ``circuit``, its length and QPY bytes, while recording."""
+        context = hooks.CONTEXT
+        data = getattr(circuit, "data", None)
+        if context is None or data is None or not hasattr(circuit, "num_qubits"):
+            return None
+        with hooks.Reentry(), context.recorder.suspended():
+            program = context.ensure_program(circuit, at)
+            return Tracked(program=program, length=len(data), circuit_b64=convert.qpy_b64(circuit))
+
+    def serialize(self, circuit: object) -> str | None:
+        """Return ``circuit`` as base64 QPY, without recording anything it does."""
+        context = hooks.CONTEXT
+        if context is None:
+            return convert.qpy_b64(circuit)
+        with hooks.Reentry(), context.recorder.suspended():
+            return convert.qpy_b64(circuit)
+
+    def load_circuit_file(self, path: Path) -> str:
+        """Read a QPY or OpenQASM file and return its circuit as base64 QPY."""
+        return shadow.load_circuit_file(path)
+
+    def circuit_length(self, circuit_b64: str) -> int | Skip:
+        """Return how many instructions a recorded circuit holds."""
+        return shadow.circuit_length(circuit_b64)
+
+    def prefix_state(self, circuit_b64: str, upto: int | None, budget: Budget) -> Amplitudes | Skip:
+        """Return the state after ``upto`` instructions, qubit 0 the lowest bit."""
+        return shadow.prefix_state(circuit_b64, upto, budget)
+
+    def prefix_distribution(
+        self, circuit_b64: str, upto: int | None, budget: Budget
+    ) -> dict[str, float] | Skip:
+        """Return the outcome distribution after ``upto`` instructions."""
+        return shadow.prefix_distribution(circuit_b64, upto, budget)
+
+    def equivalent(
+        self, a_b64: str, b_b64: str, budget: Budget, upto: int | None = None
+    ) -> bool | Skip:
+        """Return whether ``a`` (its first ``upto`` instructions) and ``b`` agree up to phase."""
+        return shadow.equivalent(a_b64, b_b64, budget, upto)
+
+    def rebuild(self, ops: list[Op], num_qubits: int, num_clbits: int) -> str | Skip:
+        """Rebuild a circuit from recorded standard-gate ops."""
+        return shadow.rebuild(ops, num_qubits, num_clbits)
 
     def extras(self) -> dict[str, str]:
         """Return versions of optional Qiskit packages that are installed."""

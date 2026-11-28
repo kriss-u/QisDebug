@@ -11,6 +11,7 @@ or, in code, with flat calls that need no re-indenting::
 
     qisdebug.start()
     # ... your existing Qiskit code ...
+    qisdebug.assert_state(qc, expected)   # optional; free when not recording
     qisdebug.end()
 
 When recording ends, the run is written to one ``.qdrun`` file under
@@ -23,8 +24,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from .core import runfile
+from .core.assertions import assert_distribution, assert_equivalent, assert_state
 from .core.config import Config
-from .core.errors import ExtraMissingError, QisDebugError, RunNotFoundError, RunSchemaError
+from .core.errors import (
+    AssertionFailedError,
+    ExtraMissingError,
+    QisDebugError,
+    RunNotFoundError,
+    RunSchemaError,
+)
 from .core.model import Finding, Run, Severity
 from .core.session import Session, end, recording, start
 
@@ -37,6 +45,7 @@ def load_run(path: str | Path) -> Run:
 
 
 __all__ = [
+    "AssertionFailedError",
     "Config",
     "ExtraMissingError",
     "Finding",
@@ -47,6 +56,9 @@ __all__ = [
     "Session",
     "Severity",
     "__version__",
+    "assert_distribution",
+    "assert_equivalent",
+    "assert_state",
     "end",
     "load_run",
     "recording",

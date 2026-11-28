@@ -64,3 +64,42 @@ def _check_skips(summary: dict[str, object], required: list[dict[str, str]]) -> 
     for skip in required:
         status = coverage["checks"][skip["check"]]
         assert status.startswith("skipped") and skip["reason_contains"] in status, status
+
+
+TIER_D = [
+    (directory, role)
+    for directory, role in CASES
+    if "with_expectations" in json.loads((directory / "expected.json").read_text("utf-8"))[role]
+]
+
+
+def _expectations_for(directory: Path, role: str, script: str) -> dict[str, object]:
+    """Point each expectation at the line of ``script`` that holds its marker text."""
+    data = json.loads((directory / "expectations.json").read_text(encoding="utf-8"))
+    lines = (directory / script).read_text(encoding="utf-8").splitlines()
+    for expectation in data["expectations"]:
+        marker = expectation["at_contains" if role == "buggy" else "fixed_at_contains"]
+        number = next(n for n, text in enumerate(lines, 1) if marker in text)
+        expectation["at"] = f"{script}:{number}"
+    return data
+
+
+@pytest.mark.parametrize(("directory", "role"), TIER_D, ids=lambda v: getattr(v, "name", v))
+def test_expectations_localize_tier_d(directory: Path, role: str, tmp_path: Path) -> None:
+    """``qisdebug check`` names the expected first failing line; the fixed script passes."""
+    spec = json.loads((directory / "expected.json").read_text(encoding="utf-8"))[role]
+    runs = tmp_path / "runs"
+    recorded = run_cli(["run", "--json", "--dir", str(runs), spec["script"]], cwd=directory)
+    assert recorded.returncode == 0, recorded.stderr
+    run_path = _summary(recorded.stdout)["run"]
+    expect_file = tmp_path / "expectations.json"
+    expect_file.write_text(
+        json.dumps(_expectations_for(directory, role, spec["script"])), encoding="utf-8"
+    )
+    checked = run_cli(
+        ["check", str(run_path), "--expect", str(expect_file), "--json"], cwd=directory
+    )
+    assert checked.returncode == 0, checked.stderr
+    report = json.loads(checked.stdout)
+    assert report["first_failing"] == spec["with_expectations"]["first_failing"], report
+    assert report["skipped"] == 0, report

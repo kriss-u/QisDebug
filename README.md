@@ -11,11 +11,12 @@
 
 A findings-first debugger for [Qiskit](https://www.ibm.com/quantum/qiskit).
 
-> **Status: 1.0 rewrite in progress.** Recording and findings work on this
-> branch: `QISDEBUG=1`, `qisdebug run` and `qisdebug.start()`/`end()` record a
-> run, and `qisdebug run`/`qisdebug show` report what looks wrong, with the
-> line that caused it. Assertions, the MCP server and the GUI come in the
-> next stages. For a released version, install `pip install "qisdebug<1"`
+> **Status: 1.0 rewrite in progress.** Recording, findings, assertions and
+> the agent interface work on this branch: `QISDEBUG=1`, `qisdebug run` and
+> `qisdebug.start()`/`end()` record a run, `qisdebug run`/`qisdebug show`
+> report what looks wrong with the line that caused it, and `qisdebug check`,
+> `pytest --qisdebug` and the `qisdebug-mcp` server are available. The GUI
+> comes in the next stage. For a released version, install `pip install "qisdebug<1"`
 > (0.2), documented in the
 > [0.2.0 README](https://github.com/kriss-u/QisDebug/blob/v0.2.0/README.md).
 
@@ -33,8 +34,9 @@ it.
 
 ## What 1.0 will do
 
-Recording and the checks are implemented. Assertions, the GUI and the MCP
-server (marked *planned* below) are not yet. The full design is in
+Recording, the checks, assertions, expectations and the MCP server are
+implemented. The GUI and baseline runs (marked *planned* below) are not yet.
+The full design is in
 [`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0_design.md),
 and the brainstorm that led to it is in
 [`docs/designs/qisdebug_1_0.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0.md).
@@ -82,8 +84,12 @@ After the run, checks look for problems:
 - **Your own result lookups**: reading a counts key whose ideal probability
   is about zero while the bit-reversed key holds the probability, which points
   to a bit-order mistake.
-- **Expectations** from one-line assertions (`qisdebug.assert_state(...)`),
-  a saved baseline run, or a coding agent (*planned*).
+- **Expectations**: one-line assertions in your code
+  (`qisdebug.assert_state(qc, expected)`, `assert_distribution`,
+  `assert_equivalent`), which cost one check when nothing is recording and
+  report a failure as a finding; expected states written by you or a coding
+  agent and checked with `qisdebug check`; and (*planned*) a saved baseline
+  run.
 
 Real output from `qisdebug run buggy.py` on one of the bundled bug patterns
 (`bench/patterns/p04_bit_order_read`):
@@ -102,35 +108,64 @@ and C1, is in the design document.
 **What it will not catch on its own:** a circuit that is wrong but valid,
 such as `crz` where `cp` was meant. The program does exactly what the code
 says, so qisdebug needs an assertion, a known-good baseline, or an agent that
-knows the intended algorithm.
+knows the intended algorithm. Given the intended state after a few lines,
+`qisdebug check` names the first line where the circuit departs from it:
+
+```bash
+qisdebug check --expect expectations.json
+```
+
+```json
+{"expectations": [
+  {"at": "buggy.py:7", "state": {"00": [0.7071, 0], "01": [0.7071, 0]}},
+  {"at": "buggy.py:8", "state": {"00": [0.7071, 0], "11": [0.7071, 0]}}
+]}
+```
+
+```text
+PASS     buggy.py:7  fidelity 1.0000
+FAIL     buggy.py:8  fidelity 0.2500
+1 passed, 1 failed, 0 skipped; first failing: buggy.py:8
+```
 
 ### Looking at findings
 
 - `qisdebug show [RUN]` prints the verdict for the newest (or given) run,
   analysing it first if nothing has; `qisdebug analyze RUN --force` re-runs
-  the checks. `--json` gives machine-readable output. *Planned:* `--finding N`
-  and `--at FILE:LINE`, printing the source, the circuit around it, and the
-  state at that point.
+  the checks. Every command takes `--json`.
+- `qisdebug show --finding R1-1` prints one finding with its evidence, the
+  source around the line, the circuit around the op and the state there.
+  `qisdebug show --at buggy.py:16` (or `buggy.py:16#2` for a loop's second
+  turn) does the same for any line, finding or not.
+- `qisdebug runs` lists recorded runs; `qisdebug diff RUN_A RUN_B` names the
+  first op that differs between two runs, with the line on each side.
+- `pytest --qisdebug` records each test into its own run file; a failing
+  test's report lists the run file and its problem findings.
 - *Planned:* `qisdebug show --gui` opens a native window (pywebview) with three panes
   (findings, your source, and the circuit and state) that all follow one
   cursor. No HTML files or browser tabs are involved.
-- *Planned:* an MCP server with six findings-first tools, and a skill document, let
-  coding agents run scripts, read findings and check expectations.
+- **Coding agents**: `qisdebug-mcp --root PROJECT` (the `mcp` extra) serves six
+  findings-first tools (`run`, `list_runs`, `get_finding`, `inspect`,
+  `check_expectation`, `diff_runs`), with replies capped at about 8 KB and
+  scripts outside the root refused. Agents with a shell can use
+  [`skills/qisdebug/SKILL.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/skills/qisdebug/SKILL.md), which teaches the
+  same workflow through the CLI.
 
 Run files never contain credentials. Tokens in arguments, environment
 variables or service objects are redacted when the file is written.
 
-### Planned install
+### Install
 
 ```bash
 pip install qisdebug               # recording, checks, CLI, assertions, pytest plugin
-pip install "qisdebug[gui]"        # native window (pywebview, matplotlib, pygments)
 pip install "qisdebug[mcp]"        # qisdebug-mcp server for coding agents
-pip install "qisdebug[pretty]"     # colour in CLI output (rich)
-pip install "qisdebug[aer]"        # Aer as the shadow simulator for wider circuits
-pip install "qisdebug[qcec]"       # equivalence checks for large circuits (MQT QCEC)
-pip install "qisdebug[all]"
+pip install "qisdebug[all]"        # every extra available so far
 ```
+
+*Planned:* `[gui]` (native window: pywebview, matplotlib, pygments), `[pretty]`
+(colour in CLI output), `[qcec]` (equivalence checks for large circuits). The
+`[aer]` extra installs Qiskit Aer; using it as the shadow simulator for wider
+circuits is planned.
 
 <!-- docs-guide-end -->
 

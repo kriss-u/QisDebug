@@ -22,23 +22,25 @@ source .venv/bin/activate      # .venv\Scripts\activate on Windows
 pip install qisdebug
 ```
 
-### Optional extras (planned for 1.0)
+### Optional extras
 
-The base install will hold everything needed to record a run and get
-findings: `qiskit`, `numpy` and `pydantic`. Each extra adds one surface or
-capability, and none of them is defined yet on this branch:
+The base install holds everything needed to record a run and get findings:
+`qiskit`, `numpy` and `pydantic`. That includes the CLI, assertions and the
+`pytest --qisdebug` plugin. Each extra adds one surface or capability:
 
-| Extra | Adds | Enables |
-| --- | --- | --- |
-| `gui` | `pywebview`, `matplotlib`, `pygments` | The native findings window |
-| `mcp` | `mcp>=2,<3` | The `qisdebug-mcp` server for coding agents |
-| `pretty` | `rich` | Colour and tables in CLI output |
-| `aer` | `qiskit-aer` | Aer as the shadow simulator for wider circuits |
-| `qcec` | `mqt.qcec` | Equivalence checks for large circuits |
-| `all` | all of the above | |
+| Extra | Adds | Enables | Status |
+| --- | --- | --- | --- |
+| `mcp` | `mcp>=2,<3` | The `qisdebug-mcp` server for coding agents | available |
+| `pretty` | `rich` | Colour and tables in CLI output | defined; output still plain |
+| `aer` | `qiskit-aer` | Aer as the shadow simulator for wider circuits | defined; Aer not used yet |
+| `gui` | `pywebview`, `matplotlib`, `pygments` | The native findings window | planned |
+| `qcec` | `mqt.qcec` | Equivalence checks for large circuits | planned |
+| `all` | every defined extra | | available |
 
-A command that needs a missing extra will print the `pip install` line to run
-and exit with code 2, instead of failing with a traceback.
+A command that needs a missing extra prints the `pip install` line to run and
+exits with code 2, instead of failing with a traceback. For example,
+`qisdebug-mcp` without the `mcp` extra prints
+`pip install "qisdebug[mcp]"`.
 
 ## From source
 

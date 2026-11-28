@@ -26,3 +26,7 @@ class ExtraMissingError(QisDebugError):
         self.extra = extra
         self.install_line = f'pip install "qisdebug[{extra}]"'
         super().__init__(f"{feature} needs the {extra} extra: {self.install_line}")
+
+
+class AssertionFailedError(QisDebugError, AssertionError):
+    """An ``assert_*`` expectation failed and ``Config.raise_on_assert`` is set."""

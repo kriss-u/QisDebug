@@ -40,9 +40,9 @@ __all__ = [
 
 def core_checks() -> list[tuple[str, Check]]:
     """Return the SDK-neutral checks, as ``(rule id, check)`` pairs."""
-    from . import pipeline, reads, structure
+    from . import expectations, pipeline, reads, structure
 
-    return [*structure.CHECKS, *pipeline.CHECKS, *reads.CHECKS]
+    return [*structure.CHECKS, *pipeline.CHECKS, *reads.CHECKS, *expectations.CHECKS]
 
 
 def run_checks(context: CheckContext) -> tuple[list[Finding], dict[str, str]]:

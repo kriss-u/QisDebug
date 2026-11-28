@@ -226,7 +226,7 @@ always resolves to the latest release.
 ```bibtex
 @software{upadhyay_qisdebug,
   author  = {Upadhyay, Krishna},
-  title   = {{QisDebug: Zero-Touch Instrumentation and Timeline Debugging for Qiskit}},
+  title   = {{QisDebug: Findings-First Debugging for Qiskit}},
   doi     = {10.5281/zenodo.23373538},
   url     = {https://github.com/kriss-u/QisDebug},
   license = {MIT}

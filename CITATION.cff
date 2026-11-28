@@ -4,13 +4,14 @@ message: >-
   below. The DOI always resolves to the latest release; cite the
   version-specific DOI shown on Zenodo if you need to pin an exact release.
 type: software
-title: "QisDebug: Zero-Touch Instrumentation and Timeline Debugging for Qiskit"
+title: "QisDebug: Findings-First Debugging for Qiskit"
 abstract: >-
-  QisDebug attaches construction, transpilation and execution tracing to
-  existing Qiskit code with a single start() call, records everything that
-  happens to each circuit on one timeline (including mid-execution
-  statevectors on Aer), and explores that timeline in a native GUI, a
-  terminal viewer, or through an MCP server for coding agents.
+  QisDebug records what happens to Qiskit circuits at run time
+  (construction, transpilation and execution) without changes to the
+  user's code, then reports findings: short statements of what looks
+  wrong, with the numbers behind them and the line of the user's Python
+  code that caused it. Findings are read through a CLI, a desktop window,
+  or an MCP server for coding agents.
 authors:
   - given-names: Krishna
     family-names: Upadhyay
@@ -27,6 +28,6 @@ keywords:
   - quantum computing
   - debugging
   - instrumentation
-  - telemetry
+  - dynamic analysis
 version: 0.2.0
 date-released: "2026-10-14"

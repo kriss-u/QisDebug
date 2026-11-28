@@ -34,11 +34,11 @@ def keys_line(owner: str | None) -> Text:
     if owner is None:
         text = Text("keys: ", style="dim")
         text.append(" cursor ", style="bold black on cyan")
-        text.append("  ↑ ↓ line · ← → instruction · Tab: list", style="dim")
+        text.append("  ↑ ↓ line · ← → instruction · Tab: lists", style="dim")
         return text
     text = Text("keys: ", style="dim")
     text.append(f" {owner} list ", style="bold black on yellow")
-    text.append("  ↑ ↓ pick · Enter goes there · Tab/Esc: cursor", style="dim")
+    text.append("  ↑ ↓ pick · Enter goes there · Tab next tab · Esc cursor", style="dim")
     return text
 
 

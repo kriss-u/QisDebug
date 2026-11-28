@@ -277,7 +277,8 @@ class QisDebugApp(App[None]):
         Binding("minus", "resize('right', -4)", "narrower right pane", show=False),
         Binding("plus,equals_sign", "resize('right', 4)", "wider right pane", show=False),
         Binding("0", "reset_panes", "reset pane sizes", show=False),
-        Binding("tab,shift+tab", "toggle_list", "list ⇄ cursor", key_display="Tab", priority=True),
+        Binding("tab", "tab_key(1)", "lists / next tab", key_display="Tab", priority=True),
+        Binding("shift+tab", "tab_key(-1)", "previous tab", show=False, priority=True),
         Binding("escape", "release", "cursor keys", show=False),
         Binding("q", "quit", "quit"),
     ]
@@ -705,18 +706,26 @@ class QisDebugApp(App[None]):
         """Take focus off the lists so the arrow keys move the cursor again."""
         self.set_focus(None)
 
-    def action_toggle_list(self) -> None:
-        """Give the arrow keys to the open tab's list, or back to the cursor if a list has them.
+    def action_tab_key(self, direction: int) -> None:
+        """Tab: from the cursor, enter the open tab's list; in a list, go to the next tab's.
 
-        Each tab has one list, so Tab switches between it and the cursor
-        rather than cycling; the list gets its first entry highlighted so the
+        Shift+Tab goes to the previous tab. The keys stay in the left pane,
+        in the new tab's list, until Escape (or picking an entry) gives them
+        back to the cursor. A list gets its first entry highlighted so the
         change is visible straight away.
         """
-        if self.focused is not None:
-            self.set_focus(None)
+        tabs = self.query_one("#tabs", TabbedContent)
+        if self.focused is None:
+            self._enter_list(tabs.active)
             return
-        active = self.query_one("#tabs", TabbedContent).active
-        listed = self.query_one(f"#{TAB_LISTS.get(active, 'finding-list')}", OptionList)
+        order = list(TAB_LISTS)
+        tabs.active = order[(order.index(tabs.active) + direction) % len(order)]
+        # The new tab's list is shown on the next refresh; it can take focus after that.
+        self.call_after_refresh(self._enter_list, tabs.active)
+
+    def _enter_list(self, tab: str) -> None:
+        """Give the arrow keys to ``tab``'s list, with an entry highlighted."""
+        listed = self.query_one(f"#{TAB_LISTS.get(tab, 'finding-list')}", OptionList)
         if listed.highlighted is None:
             enabled = (
                 i for i in range(listed.option_count) if not listed.get_option_at_index(i).disabled

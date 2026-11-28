@@ -153,9 +153,10 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   (the left pane) and `-` `+` (the right pane); `0` resets them.
 - The arrow keys move the cursor. Tab hands them to the open tab's list
   (findings, coverage or runs), which turns amber, and the status bar's key
-  line says so; Tab again (or Escape) hands them back. In a list ↑ ↓ pick an
-  entry and Enter goes there, which also gives the arrows back to the
-  cursor. In the runs list `c` compares the highlighted run with the open
+  line says so. While a list has them, Tab goes to the next tab's list and
+  Shift+Tab to the previous one; ↑ ↓ pick an entry and Enter goes there,
+  which gives the arrows back to the cursor (Escape does too, without going
+  anywhere). In the runs list `c` compares the highlighted run with the open
   one (then `j` moves the cursor to the first difference). Clicking a
   finding, a run or a tab never takes the arrows away from the cursor; the
   tabs switch with `1` `2` `3`.

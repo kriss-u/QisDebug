@@ -99,6 +99,9 @@ drawn in the terminal (the `tui` extra, which needs Textual):
 
 ![The terminal view on examples/bug_1.py: the failed assertion, the source with the cursor's line highlighted, the circuit drawn in text and the state as bars](images/qisdebug-terminal.png)
 
+- In the source, every line with a finding is shaded by severity (red for a
+  problem, amber for a warning), the selected finding's line brighter. The
+  cursor's line has `▶` in the gutter.
 - The circuit is drawn in text: `■` for a control, `⊕` for an X target,
   `M0` for a measurement into classical bit 0, angles as multiples of π.
   The instruction under the cursor is reversed, later ones dimmed, the

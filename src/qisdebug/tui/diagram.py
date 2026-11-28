@@ -178,9 +178,10 @@ def _pack(view: ProgramView, indices: list[int], segment: int) -> list[Column]:
 
 def _style(indices: list[int], upto: int, target: tuple[int, int] | None) -> str:
     """Return the style for instructions ``indices`` given the cursor and a finding's range."""
+    in_target = target is not None and any(target[0] <= i <= target[1] for i in indices)
     if upto - 1 in indices:
-        return STYLE_CURSOR
-    if target is not None and any(target[0] <= i <= target[1] for i in indices):
+        return f"{STYLE_CURSOR} red" if in_target else STYLE_CURSOR
+    if in_target:
         return STYLE_FINDING
     return STYLE_DONE if max(indices) < upto else STYLE_LATER
 

@@ -44,9 +44,25 @@ from . import diagram, views
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
-FINDING_LINE = Style(bgcolor="#5f1f1f")
+LINE_STYLES = {
+    "problem": Style(bgcolor="#4a1a1a"),
+    "warning": Style(bgcolor="#4a3a0a"),
+}
+SELECTED_STYLES = {
+    "problem": Style(bgcolor="#8a2424", bold=True),
+    "warning": Style(bgcolor="#7a5c00", bold=True),
+}
 CURSOR_LINE = Style(bgcolor="#1f3f5f")
+CURSOR_MARK = "▶ "
 RUNS_HINT = "Highlight a run: Enter opens it, c compares."
+
+
+class Marks(BaseModel):
+    """What the source pane highlights: findings by line, the selected one, and the cursor."""
+
+    findings: dict[int, str] = Field(default_factory=dict)
+    selected: int | None = None
+    cursor: int | None = None
 
 
 class SourceView(ScrollView):
@@ -65,8 +81,7 @@ class SourceView(ScrollView):
         self.file: str | None = None
         self.excerpt: SourceExcerpt | None = None
         self.highlighted: list[Text] = []
-        self.finding_line: int | None = None
-        self.cursor_line: int | None = None
+        self.marks = Marks()
         self.notice = "No source recorded."
 
     def show(self, file: str | None, excerpt: SourceExcerpt | None, notice: str = "") -> None:
@@ -83,9 +98,21 @@ class SourceView(ScrollView):
         self.virtual_size = Size(width + 8, len(excerpt.lines) if excerpt else 1)
         self.refresh()
 
-    def mark(self, finding_line: int | None, cursor_line: int | None, focus: int | None) -> None:
-        """Mark the finding's and the cursor's lines and scroll ``focus`` into the middle."""
-        self.finding_line, self.cursor_line = finding_line, cursor_line
+    def mark(
+        self,
+        findings: dict[int, str],
+        selected: int | None,
+        cursor_line: int | None,
+        focus: int | None,
+    ) -> None:
+        """Colour every finding's line by severity, the selected one brighter, and mark the cursor.
+
+        ``findings`` maps a line in this file to the worst severity reported
+        on it. The cursor's line gets ``▶`` in the gutter; it is shaded blue
+        only when no finding is on it, so a finding's colour always shows.
+        Then ``focus`` is scrolled into the middle.
+        """
+        self.marks = Marks(findings=findings, selected=selected, cursor=cursor_line)
         if focus is not None:
             self.scroll_to(y=max(focus - 1 - self.size.height // 2, 0), animate=False)
         self.refresh()
@@ -101,7 +128,10 @@ class SourceView(ScrollView):
         if index >= len(self.excerpt.lines):
             return Strip.blank(width)
         line = self.excerpt.lines[index]
-        text = Text("● " if line.marked else "  ", style="cyan")
+        if line.number == self.marks.cursor:
+            text = Text(CURSOR_MARK, style="bold cyan")
+        else:
+            text = Text("● " if line.marked else "  ", style="cyan")
         text.append(f"{line.number:>4} ", style="dim")
         if index < len(self.highlighted):
             text.append_text(self.highlighted[index])
@@ -109,10 +139,12 @@ class SourceView(ScrollView):
             text.append(line.text)
         strip = Strip(list(text.render(self.app.console))).crop(scroll_x, scroll_x + width)
         strip = strip.extend_cell_length(width)
-        if line.number == self.cursor_line:
+        severity = self.marks.findings.get(line.number)
+        if severity is not None:
+            styles = SELECTED_STYLES if line.number == self.marks.selected else LINE_STYLES
+            strip = strip.apply_style(styles.get(severity, LINE_STYLES["warning"]))
+        elif line.number == self.marks.cursor:
             strip = strip.apply_style(CURSOR_LINE)
-        elif line.number == self.finding_line:
-            strip = strip.apply_style(FINDING_LINE)
         return strip
 
     def on_click(self, event: Click) -> None:
@@ -406,10 +438,14 @@ class QisDebugApp(App[None]):
     def _mark_source(self, focus: int | None = None) -> None:
         """Mark the finding's line and the cursor's line in the source pane."""
         source = self.query_one("#source", SourceView)
-        finding_line = None
-        if self.shown.selected is not None and self.shown.selected.at is not None:
-            if self.shown.selected.at.file == source.file:
-                finding_line = self.shown.selected.at.line
+        findings: dict[int, str] = {}
+        for finding in self.shown.overview.findings if self.shown.overview else []:
+            if finding.at is not None and finding.at.file == source.file:
+                if findings.get(finding.at.line) != "problem":
+                    findings[finding.at.line] = finding.severity
+        selected = self.shown.selected.at if self.shown.selected else None
+        in_file = selected is not None and selected.file == source.file
+        finding_line = selected.line if selected is not None and in_file else None
         cursor_line = None
         if self.shown.cursor is not None:
             view = self.shown.views.get(self.shown.cursor.program)
@@ -417,7 +453,7 @@ class QisDebugApp(App[None]):
                 where = stepping.split_at(view.ops[self.shown.cursor.upto - 1].at)
                 if where is not None and where[0] == source.file:
                     cursor_line = where[1]
-        source.mark(finding_line, cursor_line, focus)
+        source.mark(findings, finding_line, cursor_line, focus)
 
     def _select_finding(self, finding: Finding) -> None:
         """Select ``finding``: show its detail and move the cursor to what it points at."""

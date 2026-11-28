@@ -125,7 +125,7 @@ def test_rerun_runs_the_script_again_and_switches(runs: dict[str, Path], tmp_pat
     reply = api.rerun()
     assert len(calls) == 1
     command, cwd = calls[0]
-    assert command[1:] == ["-m", "qisdebug", "run", "--dir", str(directory), "buggy.py"]
+    assert command[1:] == ["-m", "qisdebug.cli", "run", "--dir", str(directory), "buggy.py"]
     assert cwd == CORPUS / "p01_compose_not_inplace"
     assert reply["run_id"] == "2099-01-01T00-00-00-000-buggy" and reply["exit_code"] == 0
     assert "without writing a run file" in Bridge(original, lambda c, d: 1).rerun()["error"]

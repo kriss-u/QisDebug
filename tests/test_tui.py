@@ -145,7 +145,9 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     async def steps(pilot: Pilot[None]) -> None:
         seen["top"] = _text(app, "#top")
         seen["findings"] = " ".join(_options(app.query_one("#finding-list", OptionList)))
-        seen["finding_line"] = str(app.query_one("#source", SourceView).finding_line)
+        source = app.query_one("#source", SourceView)
+        seen["finding_line"] = str(source.marks.selected)
+        seen["severities"] = repr(source.marks.findings)
         for key, name in (("home", "home"), ("right", "right"), ("end", "end")):
             await pilot.press(key)
             await _settle(app, pilot)
@@ -157,6 +159,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     assert "1 problem, 0 warnings" in seen["top"]
     assert "PROBLEM  R1  buggy.py:16" in seen["findings"]
     assert seen["finding_line"] == "16"
+    assert seen["severities"] == "{16: 'problem'}"
     assert "after 0 of 2 instructions" in seen["home"]
     assert "after 1 of 2 instructions" in seen["right"]
     assert "after 2 of 2 instructions" in seen["end"]
@@ -214,7 +217,7 @@ def test_rerun_switches_to_the_new_run(runs: dict[str, Path], tmp_path: Path) ->
     newer = directory / "2099-01-01T00-00-00-000-buggy.qdrun"
 
     def runner(command: list[str], cwd: Path) -> int:
-        assert command[1:4] == ["-m", "qisdebug", "run"] and cwd == P01
+        assert command[1:4] == ["-m", "qisdebug.cli", "run"] and cwd == P01
         shutil.copy(runs["fixed"], newer)
         return 0
 
@@ -226,6 +229,31 @@ def test_rerun_switches_to_the_new_run(runs: dict[str, Path], tmp_path: Path) ->
 
     _drive(app, steps)
     assert app.path == newer
+
+
+def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
+    """r with the real runner records the script again, finds the same findings, and repeats."""
+    directory = tmp_path / "runs"
+    directory.mkdir()
+    original = directory / runs["buggy"].name
+    shutil.copy(runs["buggy"], original)
+    app = QisDebugApp(original)
+    seen: list[tuple[str, list[str]]] = []
+
+    async def steps(pilot: Pilot[None]) -> None:
+        for _ in range(2):
+            await pilot.press("r")
+            for _ in range(60):
+                await _settle(app, pilot)
+                if not app.busy and app.shown.overview and not app.shown.overview.analysing:
+                    break
+            overview = app.shown.overview
+            assert overview is not None and app.message is None, app.message
+            seen.append((app.path.name, [f.id for f in overview.findings]))
+
+    _drive(app, steps)
+    assert [ids for _, ids in seen] == [["R1-1"], ["R1-1"]]
+    assert len({name for name, _ in seen} | {original.name}) == 3
 
 
 def test_terminal_view_reads_runs_only_through_core() -> None:

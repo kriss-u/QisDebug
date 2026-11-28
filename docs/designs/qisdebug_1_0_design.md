@@ -794,6 +794,8 @@ Added after stage 3b, when testing showed that a person without a display had on
 | `tests/test_parity.py` | Modify | The terminal view is a fifth surface: its finding entries and Coverage tab match the CLI for every corpus pattern. |
 | `tests/test_cli.py`, `tests/test_gui_window.py` | Modify | The new flags and the display check; the window test also opens an unanalysed run. |
 
+Fixed after first use: Rerun (in both views, from stage 3b) ran `python -m qisdebug run …`, but `python -m qisdebug` is the recorder's own entry and took `run` for the script, so the rerun recorded nothing and the next one was refused; it now runs `python -m qisdebug.cli run …`, and `tests/test_tui.py` reruns for real, twice. The terminal view shades every finding's source line by severity (the selected one brighter) and marks the cursor with `▶`, so the cursor no longer hides a finding's colour.
+
 Known gaps: a circuit composed into another and never run on its own may have no recorded bytes at some prefixes, so its state shows "no recorded circuit bytes hold this point" in both views.
 
 ### Stage 4: baseline diff and transpile equivalence (release `1.0.0`)

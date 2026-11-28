@@ -154,6 +154,9 @@ def rerun_refusal(run: Run) -> str | None:
 def rerun(path: Path, run: Run, runner: Runner = run_child) -> tuple[Path, int]:
     """Run ``run``'s script again with ``qisdebug run``; return the new run file and exit code.
 
+    The command is ``python -m qisdebug.cli run``: ``python -m qisdebug`` is
+    the recorder's own entry, which would take ``run`` for the script.
+
     The script runs in the directory it first ran in, with the arguments the
     run file kept, and its run file goes next to ``path``.
     """
@@ -165,7 +168,7 @@ def rerun(path: Path, run: Run, runner: Runner = run_child) -> tuple[Path, int]:
     command = [
         sys.executable,
         "-m",
-        "qisdebug",
+        "qisdebug.cli",
         "run",
         "--dir",
         str(directory),

@@ -262,7 +262,7 @@ class QisDebugApp(App[None]):
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),
         Binding("j", "jump", "jump to difference", show=False),
-        Binding("1", "tab('findings')", "findings · coverage · runs", key_display="1 2 3"),
+        Binding("1", "tab('findings')", "findings", show=False),
         Binding("2", "tab('coverage')", "coverage", show=False),
         Binding("3", "tab('runs')", "runs", show=False),
         Binding("less_than_sign", "resize('left', -4)", "resize", key_display="< > - +"),
@@ -290,13 +290,13 @@ class QisDebugApp(App[None]):
         with Horizontal(id="main"):
             with Vertical(id="left"):
                 with TabbedContent(id="tabs"):
-                    with TabPane("Findings", id="findings"):
+                    with TabPane("[b]1[/b] Findings", id="findings"):
                         yield OptionList(id="finding-list")
                         with Pane(id="detail-box"):
                             yield Static("", id="detail")
-                    with TabPane("Coverage", id="coverage"):
+                    with TabPane("[b]2[/b] Coverage", id="coverage"):
                         yield CoveragePane()
-                    with TabPane("Runs", id="runs"):
+                    with TabPane("[b]3[/b] Runs", id="runs"):
                         yield RunsList(id="run-list")
                         with Pane(id="comparison-box"):
                             yield Static(RUNS_HINT, id="comparison")

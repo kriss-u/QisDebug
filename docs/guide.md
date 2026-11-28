@@ -146,7 +146,7 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   spheres or Qiskit drawing.
 - `n` and `N` go to the next and previous finding, `p` and `P` to the next
   and previous circuit, `r` reruns, `o` opens a newer run, `1` `2` `3` switch
-  the left tabs, `q` quits. The mouse works too: click a finding, a tab or a
+  the left tabs (their keys are in the tab names), `q` quits. The mouse works too: click a finding, a tab or a
   marked source line.
 - Resize the panes by dragging the bars between them with the mouse
   (including the one between the circuit and the state), or with `<` `>`

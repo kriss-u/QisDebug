@@ -78,14 +78,14 @@ class SourceView(ScrollView):
     """A source file with a gutter, drawn a line at a time so long files stay fast.
 
     It never takes the keyboard (the arrow keys move the cursor, not the
-    view); the mouse wheel scrolls it and a click on a marked line moves the
-    cursor there.
+    view); the mouse wheel scrolls it, and a click on a line that added
+    instructions or has a finding moves the cursor there.
     """
 
     can_focus = False
 
     class Picked(Message):
-        """A line that added instructions was clicked."""
+        """A line that added instructions, or has a finding, was clicked."""
 
         def __init__(self, file: str, line: int) -> None:
             super().__init__()
@@ -164,13 +164,15 @@ class SourceView(ScrollView):
         return strip
 
     def on_click(self, event: Click) -> None:
-        """Ask the app to move the cursor to the clicked line, if it added instructions."""
+        """Ask the app to move the cursor to a clicked line that built gates or has a finding."""
         offset = event.get_content_offset(self)
         if self.excerpt is None or self.file is None or offset is None:
             return
         index = self.scroll_offset.y + offset.y
-        if 0 <= index < len(self.excerpt.lines) and self.excerpt.lines[index].marked:
-            self.post_message(self.Picked(self.file, self.excerpt.lines[index].number))
+        if 0 <= index < len(self.excerpt.lines):
+            line = self.excerpt.lines[index]
+            if line.marked or line.number in self.marks.findings:
+                self.post_message(self.Picked(self.file, line.number))
 
 
 class RunsList(OptionList):
@@ -372,22 +374,26 @@ class QisDebugApp(App[None]):
                 return None
         return self.shown.views.get(program)
 
-    def _move_to(self, program: str, upto: int) -> None:
-        """Put the cursor after ``upto`` instructions of ``program`` and follow it everywhere."""
+    def _move_to(self, program: str, upto: int, line: str | None = None) -> None:
+        """Put the cursor after ``upto`` instructions of ``program`` and follow it everywhere.
+
+        ``line`` puts it on a finding's line at that point rather than on the
+        last instruction's line.
+        """
         view = self._view(program)
         if view is None:
             return
         upto = max(0, min(upto, len(view.ops)))
-        self.shown.cursor = stepping.Cursor(program=program, upto=upto)
+        self.shown.cursor = stepping.Cursor(program=program, upto=upto, line=line)
         op = view.ops[upto - 1] if upto > 0 else (view.ops[0] if view.ops else None)
-        where = stepping.split_at(op.at) if op is not None else None
+        where = stepping.split_at(line or (op.at if op is not None else None))
         if where is not None:
             self._show_source(where[0], focus=where[1])
         else:
             self._mark_source()
         self._draw_circuit()
         self.query_one("#status", Static).update(
-            views.status(view.program.name or view.program.id, upto, view.ops)
+            views.status(view.program.name or view.program.id, upto, view.ops, line)
         )
         self.shown.state = None
         self.query_one("#state", Static).update(views.state(None))
@@ -473,12 +479,13 @@ class QisDebugApp(App[None]):
         in_file = selected is not None and selected.file == source.file
         finding_line = selected.line if selected is not None and in_file else None
         cursor_line = None
-        if self.shown.cursor is not None:
-            view = self.shown.views.get(self.shown.cursor.program)
-            if view is not None and self.shown.cursor.upto > 0:
-                where = stepping.split_at(view.ops[self.shown.cursor.upto - 1].at)
-                if where is not None and where[0] == source.file:
-                    cursor_line = where[1]
+        at = self.shown.cursor
+        view = self.shown.views.get(at.program) if at is not None else None
+        if at is not None and view is not None:
+            last = view.ops[at.upto - 1].at if at.upto > 0 else None
+            where = stepping.split_at(at.line or last)
+            if where is not None and where[0] == source.file:
+                cursor_line = where[1]
         source.mark(findings, finding_line, cursor_line, focus)
 
     def _select_finding(self, finding: Finding) -> None:
@@ -486,9 +493,10 @@ class QisDebugApp(App[None]):
         self.shown.selected = finding
         self.query_one("#detail", Static).update(Text("Reading the finding…", style="dim"))
         self._read_detail(finding.id)
-        if finding.target is not None:
-            end = finding.target.op_end
-            self._move_to(finding.target.program, end + 1 if end is not None else 0)
+        view = self._view(finding.target.program) if finding.target is not None else None
+        stop = next((s for s in view.stops if s.finding == finding.id), None) if view else None
+        if view is not None and stop is not None:
+            self._move_to(view.program.id, stop.upto, stop.at)
         if finding.at is not None:
             self._show_source(finding.at.file, focus=finding.at.line)
         findings = self.query_one("#finding-list", OptionList)
@@ -520,8 +528,13 @@ class QisDebugApp(App[None]):
 
     @on(SourceView.Picked)
     def _line_picked(self, event: SourceView.Picked) -> None:
-        """Move the cursor to what the clicked line added."""
-        self._resolve_line(f"{event.file}:{event.line}")
+        """Select the finding on the clicked line, or move the cursor to what the line added."""
+        findings = self.shown.overview.findings if self.shown.overview else []
+        here = [f for f in findings if f.at and (f.at.file, f.at.line) == (event.file, event.line)]
+        if here:
+            self._select_finding(here[0])
+        else:
+            self._resolve_line(f"{event.file}:{event.line}")
 
     @work(thread=True, exclusive=True, group="line")
     def _resolve_line(self, at: str) -> None:
@@ -543,8 +556,8 @@ class QisDebugApp(App[None]):
         view = self.shown.views.get(self.shown.cursor.program)
         if view is None:
             return
-        upto = stepping.moved(view.ops, view.groups, self.shown.cursor.upto, move)
-        self._move_to(self.shown.cursor.program, upto)
+        landed = stepping.moved(view.ops, view.groups, view.stops, self.shown.cursor, move)
+        self._move_to(landed.program, landed.upto, landed.line)
 
     def action_finding(self, direction: int) -> None:
         """Select the next (or previous) finding."""

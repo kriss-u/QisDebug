@@ -33,7 +33,7 @@ from .checks.base import RunIndex
 from .checks.expectations import Expectation, ExpectationReport, evaluate
 from .config import Config
 from .errors import QisDebugError, RunNotFoundError
-from .model import Coverage, Finding, Op, Program, Run, SourceLoc, Transpile
+from .model import Coverage, Finding, Op, Program, Run, Severity, SourceLoc, Transpile
 from .redact import Redactor
 
 DEFAULT_TOP_K = 8
@@ -95,8 +95,22 @@ class OpGroup(BaseModel):
     op_end: int
 
 
+class FindingStop(BaseModel):
+    """Where a finding sits in a circuit: after ``upto`` instructions, at the finding's line.
+
+    A finding's line may add nothing to the circuit (a ``compose`` whose
+    result is lost, a ``counts`` lookup after the run), so stepping by line
+    stops here as well as at the lines that added instructions.
+    """
+
+    finding: str
+    severity: Severity
+    at: str
+    upto: int
+
+
 class ProgramView(BaseModel):
-    """A program's ops, drawn in layers, and grouped by the function that added them."""
+    """A program's ops, drawn in layers, grouped by function, and where its findings sit."""
 
     program: Program
     ops: list[OpView]
@@ -104,6 +118,7 @@ class ProgramView(BaseModel):
     groups: list[OpGroup]
     depth: int
     executed: bool
+    stops: list[FindingStop] = Field(default_factory=list)
 
 
 class Amplitude(BaseModel):
@@ -391,13 +406,46 @@ def _groups(ops: list[Op]) -> list[OpGroup]:
     return groups
 
 
+def finding_position(run: Run, finding: Finding) -> tuple[str, int] | None:
+    """Return the circuit a finding is about and how many of its instructions precede it.
+
+    A finding that names instructions sits after the last of them. One made
+    at a call that derived a new circuit (``compose``, ``assign_parameters``
+    and the like) sits where that call read its circuit. Any other finding
+    on a circuit (one about its execution or results) sits after all of it.
+    """
+    target = finding.target
+    if target is None:
+        return None
+    if target.op_end is not None:
+        return target.program, target.op_end + 1
+    if finding.at is not None:
+        for edge in run.lineage:
+            if edge.parent == target.program and edge.at is not None:
+                if (edge.at.file, edge.at.line) == (finding.at.file, finding.at.line):
+                    return edge.parent, edge.parent_version
+    return target.program, len(RunIndex(run).resolved_ops(target.program))
+
+
 def program(run: Run, program_id: str) -> ProgramView:
-    """Return a program's ops with their layers and function groups."""
+    """Return a program's ops with their layers, function groups and finding stops."""
     index = RunIndex(run)
     resolved = locate.program_by_ref(index, program_id)
     ops = index.resolved_ops(resolved)
     layers = _layers(ops)
     executed = any(item.program == resolved for e in run.executions for item in e.items)
+    stops = []
+    for finding in run.findings:
+        position = finding_position(run, finding)
+        if position is not None and position[0] == resolved and finding.at is not None:
+            stops.append(
+                FindingStop(
+                    finding=finding.id,
+                    severity=finding.severity,
+                    at=f"{finding.at.file}:{finding.at.line}",
+                    upto=min(position[1], len(ops)),
+                )
+            )
     return ProgramView(
         program=index.programs[resolved],
         ops=[op_view(op) for op in ops],
@@ -405,6 +453,7 @@ def program(run: Run, program_id: str) -> ProgramView:
         groups=_groups(ops),
         depth=len(layers),
         executed=executed,
+        stops=stops,
     )
 
 

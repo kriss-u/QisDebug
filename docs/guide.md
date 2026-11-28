@@ -37,6 +37,19 @@ qisdebug.start()                   # record only what follows
 qisdebug.end()                     # returns the run file's path
 ```
 
+To see the run without any qisdebug command, name a view in `start()`; the
+run opens in it when the script ends (at `end()`, or when the script exits
+if there is no `end()`), and `python script.py` is all you type:
+
+```python
+qisdebug.start(view="tui")         # or "gui" for the window
+```
+
+`QISDEBUG=1 QISDEBUG_VIEW=tui python script.py` does the same without
+editing the script. Under `qisdebug run`, its own `--gui`/`--tui` decide
+and a `view` in the script is ignored. `examples/plain_python.py` is a
+complete script that works this way.
+
 Only one session runs per process: `start()` while recording does nothing.
 Nothing is patched by `import qisdebug` alone, and child processes started
 by your script are not recorded. When the session ends, your program exits

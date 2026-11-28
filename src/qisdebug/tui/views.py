@@ -199,8 +199,10 @@ def state(view: StateView | None) -> Table | Text:
     return table
 
 
-def status(name: str, upto: int, ops: list[OpView]) -> str:
-    """Return the status line: where the cursor is and the instruction under it."""
+def status(name: str, upto: int, ops: list[OpView], line: str | None = None) -> str:
+    """Return the status line: where the cursor is, and the instruction or finding line there."""
     current = ops[upto - 1] if upto > 0 else None
     tail = f" · last: {current.name} at {current.at or '?'}" if current is not None else ""
+    if line is not None:
+        tail = f" · at {line}, which added nothing to this circuit"
     return f"{name}: after {upto} of {len(ops)} instructions{tail}"

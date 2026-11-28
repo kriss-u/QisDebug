@@ -30,7 +30,7 @@ from typing import Literal, NamedTuple
 from . import patches, runfile
 from .adapter import DEFAULT_ADAPTER, Adapter, InstallReport, load_adapter
 from .config import Config
-from .errors import AssertionFailedError
+from .errors import AssertionFailedError, QisDebugError
 from .model import Manifest
 from .recorder import Recorder
 from .redact import Redactor
@@ -62,10 +62,14 @@ def _package_version() -> str:
 
 
 class Origin(NamedTuple):
-    """How a session was started, which adapter module recorded it, and the run's name."""
+    """How a session was started, which adapter module recorded it, and the run's name.
 
-    started_by: StartedBy
-    adapter_module: str
+    Only qisdebug's own starters set it: the startup hook (``started_by``),
+    the pytest plugin (``name``, the test id) and tests (a fake adapter).
+    """
+
+    started_by: StartedBy = "start"
+    adapter_module: str = DEFAULT_ADAPTER
     name: str | None = None
 
 
@@ -134,14 +138,17 @@ def start(
     *,
     run_dir: str | os.PathLike[str] | None = None,
     config: Config | None = None,
-    started_by: StartedBy = "start",
-    adapter: str = DEFAULT_ADAPTER,
-    name: str | None = None,
+    view: Literal["gui", "tui"] | None = None,
+    origin: Origin | None = None,
 ) -> Session:
     """Start recording, or return the session that is already recording.
 
-    ``name`` replaces the script name in the run file's name (the pytest
-    plugin passes the test id).
+    ``origin`` is for qisdebug's own starters (see :class:`Origin`). ``view``
+    opens the run in the window
+    (``"gui"``) or the terminal view (``"tui"``) when recording ends, at
+    :func:`end` or when the script exits, so ``python script.py`` is enough.
+    A session that is already recording keeps its own settings, so under
+    ``qisdebug run`` the command line decides.
     """
     with _lock:
         if _STATE.active is not None:
@@ -149,8 +156,10 @@ def start(
         resolved = Config.from_env(config)
         if run_dir is not None:
             resolved = resolved.model_copy(update={"run_dir": Path(run_dir)})
-        origin = Origin(started_by, adapter, name)
-        session = Session(resolved, origin, load_adapter(adapter))
+        if view is not None:
+            resolved = resolved.model_copy(update={"view": view})
+        origin = origin or Origin()
+        session = Session(resolved, origin, load_adapter(origin.adapter_module))
         session.install()
         _STATE.active = session
         _install_exit_handlers()
@@ -162,11 +171,14 @@ def end() -> Path | None:
     return stop(os.environ.get(ANALYZE_VARIABLE, "background"))
 
 
-def stop(analysis: str) -> Path | None:
+def stop(analysis: str, show: bool = True) -> Path | None:
     """End the session like :func:`end`, with ``analysis`` in place of ``QISDEBUG_ANALYZE``.
 
     ``"background"`` starts the detached analyzer; any other value leaves
-    the run for whoever reads it first.
+    the run for whoever reads it first. With ``show`` and a ``view`` in the
+    session's config, the run then opens in that view, and this returns when
+    it is closed; not under ``qisdebug run`` (``"parent"``), whose command
+    line opens any view itself.
     """
     with _lock:
         session, _STATE.active = _STATE.active, None
@@ -177,8 +189,12 @@ def stop(analysis: str) -> Path | None:
     if report:
         Path(report).write_text(str(path), encoding="utf-8")
     if session.config.raise_on_assert and session.recorder.assertion_count():
-        _raise_failed_assertions(path, session.config)
-    elif analysis == "background":
+        failure = _failed_assertions(path, session.config)
+        _show(path, session.config, show and analysis != "parent")
+        if failure is not None:
+            raise failure
+        return path
+    if analysis == "background":
         from .analyzer import spawn_detached
 
         spawn_detached(path)
@@ -188,22 +204,34 @@ def stop(analysis: str) -> Path | None:
         )
     else:
         print(f"qisdebug: recorded -> {path}", file=sys.stderr)
+    _show(path, session.config, show and analysis != "parent")
     return path
 
 
-def _raise_failed_assertions(path: Path, config: Config) -> None:
-    """Analyse ``path`` here and raise if any assertion failed (``raise_on_assert``)."""
+def _show(path: Path, config: Config, allowed: bool) -> None:
+    """Open the run in the view ``config`` asks for; report a view that cannot open."""
+    if not allowed or config.view is None:
+        return
+    from .viewer import open_view
+
+    try:
+        open_view(path, config.view)
+    except QisDebugError as error:
+        print(f"qisdebug: {error}", file=sys.stderr)
+
+
+def _failed_assertions(path: Path, config: Config) -> AssertionFailedError | None:
+    """Analyse ``path`` here and return the error for failed assertions (``raise_on_assert``)."""
     from .analyzer import analyze
 
     run = analyze(path, config=config)
     print(f"qisdebug: recorded and analysed -> {path}", file=sys.stderr)
     failed = [f for f in run.findings if f.rule == "D1"]
-    if failed:
-        raise AssertionFailedError(
-            "\n".join(
-                f"{f.at.file}:{f.at.line}: {f.message}" if f.at else f.message for f in failed
-            )
-        )
+    if not failed:
+        return None
+    return AssertionFailedError(
+        "\n".join(f"{f.at.file}:{f.at.line}: {f.message}" if f.at else f.message for f in failed)
+    )
 
 
 def discard() -> None:
@@ -234,7 +262,7 @@ def _at_exit() -> None:
 
 def _on_sigterm(signum: int, _frame: FrameType | None) -> None:
     if _STATE.active is not None:
-        end()
+        stop(os.environ.get(ANALYZE_VARIABLE, "background"), show=False)
     signal.signal(signum, signal.SIG_DFL)
     os.kill(os.getpid(), signum)
 

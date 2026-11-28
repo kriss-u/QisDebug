@@ -79,7 +79,8 @@ class TestRecorder:
         """Record the test's call phase into a run file of its own."""
         if session.recording():
             return (yield)
-        session.start(run_dir=self.run_dir, name=_run_name(item.nodeid))
+        origin = session.Origin(name=_run_name(item.nodeid))
+        session.start(run_dir=self.run_dir, origin=origin)
         try:
             return (yield)
         finally:

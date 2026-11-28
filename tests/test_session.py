@@ -137,3 +137,32 @@ def test_report_variable_receives_the_run_path(run_dir: Path, tmp_path: Path) ->
     )
     assert result.returncode == 0, result.stderr
     assert Path(report.read_text(encoding="utf-8")).parent == run_dir
+
+
+@pytest.mark.usefixtures("run_dir")
+def test_view_opens_the_run_when_recording_ends(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """start(view=...) or QISDEBUG_VIEW opens the run at end(); qisdebug run's child never does."""
+    from qisdebug.core import viewer
+
+    opened: list[tuple[Path, str]] = []
+    monkeypatch.setattr(viewer, "open_view", lambda path, kind: opened.append((path, kind)) or 0)
+    qisdebug.start(view="tui")
+    first = qisdebug.end()
+    monkeypatch.setenv("QISDEBUG_VIEW", "gui")
+    qisdebug.start()
+    second = qisdebug.end()
+    monkeypatch.setenv(session.ANALYZE_VARIABLE, "parent")
+    qisdebug.start(view="tui")
+    qisdebug.end()
+    assert opened == [(first, "tui"), (second, "gui")]
+
+    def refuse(path: Path, kind: str) -> int:
+        raise qisdebug.ExtraMissingError("tui", f"the view for {path.name} ({kind})")
+
+    monkeypatch.setattr(viewer, "open_view", refuse)
+    monkeypatch.delenv(session.ANALYZE_VARIABLE)
+    qisdebug.start(view="tui")
+    assert qisdebug.end() is not None
+    assert 'pip install "qisdebug[tui]"' in capsys.readouterr().err

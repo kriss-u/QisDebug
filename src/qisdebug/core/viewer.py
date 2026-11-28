@@ -13,18 +13,22 @@ does) the analysis first.
 
 from __future__ import annotations
 
+import importlib.util
+import os
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from . import analyzer, query, runfile
-from .errors import QisDebugError
+from .errors import ExtraMissingError, QisDebugError
 from .model import AnalysisState, Coverage, Finding, Run
 
 Runner = Callable[[list[str], Path], int]
+View = Literal["gui", "tui"]
 
 
 class ProgramSummary(BaseModel):
@@ -60,6 +64,39 @@ class Overview(BaseModel):
     def analysing(self) -> bool:
         """Whether analysis has not finished yet (it may still fail)."""
         return self.analysis.state in ("pending", "running")
+
+
+def has_display() -> bool:
+    """Return whether a window can open here: not over SSH without a forwarded display."""
+    forwarded = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    if sys.platform.startswith("linux"):
+        return forwarded
+    if sys.platform == "darwin" and (os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY")):
+        return forwarded
+    return True
+
+
+def open_view(path: Path, kind: View) -> int:
+    """Show the run at ``path`` in the window or the terminal view; return when it is closed.
+
+    The view runs as ``python -m qisdebug.gui`` (or ``.tui``) in a child
+    process, so neither the CLI nor a recording script imports it, and the
+    child does not record. Raises when the extra it needs is missing, or,
+    for the window, when there is no display to open it on.
+    """
+    if kind == "gui":
+        if importlib.util.find_spec("webview") is None:
+            raise ExtraMissingError("gui", "the qisdebug window")
+        if not has_display():
+            raise QisDebugError(
+                "no display to open a window on (an SSH session without a forwarded display?); "
+                "use the terminal view (tui) instead"
+            )
+    elif importlib.util.find_spec("textual") is None:
+        raise ExtraMissingError("tui", "the qisdebug terminal view")
+    environment = {k: v for k, v in os.environ.items() if not k.startswith("QISDEBUG")}
+    command = [sys.executable, "-m", f"qisdebug.{kind}", str(path)]
+    return subprocess.run(command, env=environment, check=False).returncode
 
 
 def open_from_arguments(opener: Callable[[Path], None], argv: list[str]) -> int:

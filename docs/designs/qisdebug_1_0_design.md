@@ -800,6 +800,8 @@ Fixed after first use: Rerun (in both views, from stage 3b) ran `python -m qisde
 
 Both views let the user resize the panes: drag bars between the three panes and between the circuit and the state (`tui/panes.py`; in the window a `Splitter` with pointer capture, double-click to reset), and in the terminal view `<` `>` and `-` `+` for the side panes, `0` to reset. A side pane grows until the middle and the other side are at their minimum widths, taking room from the other side first.
 
+Stepping by line also stops at each finding's own line, even when that line added nothing to the circuit (a lost `compose`, a positional `assign_parameters`, a `counts` lookup): `core.query.finding_position` places a finding after the instructions it names, at the version a derived circuit was read from (the lineage record at the finding's line), or after the whole circuit, and `ProgramView.stops` lists them. The cursor gains an optional `line` for standing on such a stop, and selecting a finding moves to its stop (R1 used to open an empty derived circuit). `qisdebug.start(view="tui"|"gui")`, `Config.view` and `QISDEBUG_VIEW` open the run in that view when recording ends, so plain `python script.py` shows it; `core.viewer.open_view` (moved from the CLI with `has_display`) starts the view without `QISDEBUG_*` in its environment, and `qisdebug run`'s child (`QISDEBUG_ANALYZE=parent`) and the SIGTERM path never open one. `examples/plain_python.py` shows it.
+
 Known gaps: a circuit composed into another and never run on its own may have no recorded bytes at some prefixes, so its state shows "no recorded circuit bytes hold this point" in both views.
 
 ### Stage 4: baseline diff and transpile equivalence (release `1.0.0`)

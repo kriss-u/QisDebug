@@ -7,12 +7,12 @@ of a script, leaving assertions in code, and reading run files from Python.
 
 | Name | Use |
 | --- | --- |
-| `start(run_dir=None, config=None)` | Start recording in this process; does nothing if already recording |
+| `start(run_dir=None, config=None, view=None)` | Start recording in this process; does nothing if already recording. `view="tui"` or `"gui"` opens the run in that view when recording ends |
 | `end()` | Stop, write the run file and return its path (None if not recording) |
 | `recording()` | Whether a session is recording |
 | `assert_state`, `assert_distribution`, `assert_equivalent` | Expectations in code: one check when not recording, a D1 finding when they fail |
 | `load_run(path)` | Read a run file into a validated `Run` |
-| `Config` | Session settings: run directory, memory cap for exact simulation, redaction patterns, `raise_on_assert`, include and exclude globs |
+| `Config` | Session settings: run directory, memory cap for exact simulation, redaction patterns, `raise_on_assert`, include and exclude globs, `view` |
 | `Run`, `Finding`, `Severity` | The run file's model and its findings |
 | `QisDebugError`, `RunNotFoundError`, `RunSchemaError`, `ExtraMissingError`, `AssertionFailedError` | Errors; all are `QisDebugError` |
 

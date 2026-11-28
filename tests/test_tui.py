@@ -21,7 +21,7 @@ from textual.widgets import OptionList, Static
 from qisdebug import tui
 from qisdebug.core import query, viewer
 from qisdebug.core.model import Program
-from qisdebug.core.query import OpGroup, OpView, ProgramView
+from qisdebug.core.query import FindingStop, OpGroup, OpView, ProgramView
 from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
 from qisdebug.tui.app import QisDebugApp, SourceView
@@ -56,17 +56,25 @@ GROUPS = [
 
 
 def test_stepping_matches_the_window() -> None:
-    """Lines step over every op one line added; functions over whole groups; bounds hold."""
-    assert cursor.step_line(OPS, 0, 1) == 2
-    assert cursor.step_line(OPS, 2, 1) == 3
-    assert cursor.step_line(OPS, 2, -1) == 0
+    """Lines step over every op one line added, and stop at a finding's line that added none."""
+    lost = FindingStop(finding="R1-1", severity="problem", at="a.py:4", upto=2)
+    found = cursor.stops(OPS, [lost])
+    at = cursor.Cursor(program="p", upto=0)
+    visited = []
+    for _ in range(6):
+        at = cursor.step_line(found, at, 1)
+        visited.append((at.upto, at.line))
+    assert visited == [(2, None), (2, "a.py:4"), (3, None), (4, None), (5, None), (5, None)]
+    back = cursor.step_line(found, cursor.Cursor(program="p", upto=3), -1)
+    assert (back.upto, back.line) == (2, "a.py:4")
     assert cursor.step_function(GROUPS, 0, 1) == 2
     assert cursor.step_function(GROUPS, 2, 1) == 4
     assert cursor.step_function(GROUPS, 4, -1) == 2
     assert cursor.step_function(GROUPS, 5, 1) == 5
-    assert cursor.moved(OPS, GROUPS, 5, "next") == 5
-    assert cursor.moved(OPS, GROUPS, 0, "previous") == 0
-    assert cursor.moved(OPS, GROUPS, 3, "last") == 5
+    last = cursor.Cursor(program="p", upto=5)
+    assert cursor.moved(OPS, GROUPS, [], last, "next").upto == 5
+    assert cursor.moved(OPS, GROUPS, [], cursor.Cursor(program="p", upto=0), "previous").upto == 0
+    assert cursor.moved(OPS, GROUPS, [], cursor.Cursor(program="p", upto=3), "last").upto == 5
     assert cursor.split_at("dir/a.py:12") == ("dir/a.py", 12)
     assert cursor.split_at(None) is None
 
@@ -112,6 +120,12 @@ def _runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     }
 
 
+def app_program(run_path: Path) -> str:
+    """Return the id of the executed circuit in ``run_path``."""
+    run = query.load(run_path)[1]
+    return next(p.id for p in run.programs if query.program(run, p.id).executed)
+
+
 def _drive(app: QisDebugApp, steps: Steps) -> None:
     """Run ``app`` headlessly, wait for it to settle, then run ``steps`` with its pilot."""
 
@@ -149,7 +163,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
         source = app.query_one("#source", SourceView)
         seen["finding_line"] = str(source.marks.selected)
         seen["severities"] = repr(source.marks.findings)
-        for key, name in (("home", "home"), ("right", "right"), ("end", "end")):
+        for key, name in (("home", "home"), ("down", "down"), ("right", "right"), ("end", "end")):
             await pilot.press(key)
             await _settle(app, pilot)
             seen[name] = _text(app, "#status")
@@ -162,7 +176,10 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     assert seen["finding_line"] == "16"
     assert seen["severities"] == "{16: 'problem'}"
     assert "after 0 of 2 instructions" in seen["home"]
+    assert "at buggy.py:16, which added nothing" in seen["down"]
     assert "after 1 of 2 instructions" in seen["right"]
+    stops = query.program(query.load(runs["buggy"])[1], app_program(runs["buggy"])).stops
+    assert [(s.finding, s.at, s.upto) for s in stops] == [("R1-1", "buggy.py:16", 0)]
     assert "after 2 of 2 instructions" in seen["end"]
     assert "measures or resets" in seen["state"]
     assert "M0" in seen["circuit"] and "M1" in seen["circuit"]

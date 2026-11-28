@@ -67,6 +67,9 @@ def drive(window):
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
     press(window, "Home")
     out["home"] = window.evaluate_js(footer)
+    press(window, "ArrowDown")
+    out["down"] = window.evaluate_js(footer)
+    press(window, "Home")
     press(window, "ArrowRight")
     out["right"] = window.evaluate_js(footer)
     out["state"] = window.evaluate_js("document.querySelector('.state-body').innerText")
@@ -99,6 +102,7 @@ class Seen(BaseModel):
     resized: list[float]
     gates: int
     home: str
+    down: str
     right: str
     state: str
     compare: str | None
@@ -135,6 +139,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2
     assert "after 0 of 2 instructions" in seen.home
+    assert "at buggy.py:16, which added nothing" in seen.down
     assert "after 1 of 2 instructions" in seen.right
     assert "measures or resets" in seen.state
     assert "Finding gone: R1 buggy.py:16" in (seen.compare or "")

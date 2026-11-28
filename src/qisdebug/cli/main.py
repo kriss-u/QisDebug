@@ -38,7 +38,6 @@ command takes ``--json`` and prints the query result as-is.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import subprocess
@@ -49,10 +48,10 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..core import analyzer, query, runfile, session
+from ..core import analyzer, query, runfile, session, viewer
 from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
-from ..core.errors import ExtraMissingError, QisDebugError
+from ..core.errors import QisDebugError
 from ..core.model import Run
 from . import render
 from .render import verdict
@@ -259,7 +258,7 @@ def _run(args: argparse.Namespace) -> int:
         return code
     expectations = _expectations(args.expect) if args.expect is not None else None
     if args.gui or args.tui:
-        _open_viewer(run_path, "gui" if args.gui else "tui")
+        viewer.open_view(run_path, "gui" if args.gui else "tui")
     run = analyzer.ensure_analyzed(run_path)
     report = (
         query.check_expectations(run, expectations, args.expect.parent.resolve())
@@ -283,7 +282,7 @@ def _run(args: argparse.Namespace) -> int:
 
 def _show(args: argparse.Namespace) -> int:
     if args.gui or args.tui:
-        return _open_viewer(query.resolve_run(args.run), "gui" if args.gui else "tui")
+        return viewer.open_view(query.resolve_run(args.run), "gui" if args.gui else "tui")
     path, run = query.load(args.run)
     if args.finding is not None:
         detail = query.finding_detail(run, args.finding, args.top_k)
@@ -304,32 +303,6 @@ def _show(args: argparse.Namespace) -> int:
     else:
         render.emit(verdict(run, path))
     return 0
-
-
-def has_display() -> bool:
-    """Return whether a window can open here: not over SSH without a forwarded display."""
-    forwarded = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-    if sys.platform.startswith("linux"):
-        return forwarded
-    if sys.platform == "darwin" and (os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY")):
-        return forwarded
-    return True
-
-
-def _open_viewer(path: Path, kind: str) -> int:
-    """Open the window or the terminal view in a child process, so the CLI imports neither."""
-    if kind == "gui":
-        if importlib.util.find_spec("webview") is None:
-            raise ExtraMissingError("gui", "the qisdebug window")
-        if not has_display():
-            raise QisDebugError(
-                "no display to open a window on (an SSH session without a forwarded display?); "
-                "use --tui for the same view in this terminal"
-            )
-    elif importlib.util.find_spec("textual") is None:
-        raise ExtraMissingError("tui", "the qisdebug terminal view")
-    command = [sys.executable, "-m", f"qisdebug.{kind}", str(path)]
-    return subprocess.run(command, check=False).returncode
 
 
 def _expectations(path: Path) -> list[Expectation]:

@@ -61,19 +61,33 @@ function Splitter({ rows, onDrag, onReset }) {
                    title="Drag to resize; double-click to reset" />`;
 }
 
-function stepLine(ops, upto, direction) {
-  const i = upto - 1;
-  if (direction > 0) {
-    let j = i + 1;
-    while (j < ops.length && i >= 0 && ops[j].at === ops[i].at) j++;
-    if (j >= ops.length) return ops.length;
-    while (j + 1 < ops.length && ops[j + 1].at === ops[j].at) j++;
-    return j + 1;
+// Stepping by line visits stops in circuit order: the end of each run of
+// instructions one line added, and each finding's own position, since a
+// finding's line may add nothing to the circuit (a lost compose). A finding
+// stop comes after the instructions before it. Same rules as tui/cursor.py.
+const lineNumber = (at) => (at ? Number(at.slice(at.lastIndexOf(":") + 1)) || 0 : 0);
+const stopKey = (upto, line) => (line ? [upto, 1, lineNumber(line)] : [upto, 0, 0]);
+const before = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+function stopsOf(view) {
+  const found = [{ upto: 0, line: null }];
+  view.ops.forEach((op, i) => {
+    if (i + 1 === view.ops.length || view.ops[i + 1].at !== op.at) found.push({ upto: i + 1, line: null });
+  });
+  for (const stop of view.stops) {
+    const last = stop.upto > 0 ? view.ops[stop.upto - 1].at : null;
+    if (last !== stop.at) found.push({ upto: stop.upto, line: stop.at });
   }
-  if (i < 0) return 0;
-  let s = i;
-  while (s > 0 && ops[s - 1].at === ops[i].at) s--;
-  return s;
+  return found.sort((a, b) => before(stopKey(a.upto, a.line), stopKey(b.upto, b.line)));
+}
+
+function stepLine(view, cursor, direction) {
+  const here = stopKey(cursor.upto, cursor.line);
+  const found = stopsOf(view);
+  const chosen = direction > 0
+    ? found.find((s) => before(stopKey(s.upto, s.line), here) > 0)
+    : found.filter((s) => before(stopKey(s.upto, s.line), here) < 0).pop();
+  return chosen || { upto: cursor.upto, line: cursor.line };
 }
 
 function stepFunction(groups, upto, direction) {
@@ -218,7 +232,7 @@ function Source({ api, file, focus, findingLine, findingLines, cursorLine, onLin
                class=${["line", line.marked ? "active" : "", line.number === cursorLine ? "cursor" : "",
                         findingLines[line.number] ? `finding-${findingLines[line.number]}` : "",
                         line.number === findingLine ? "finding-line" : ""].join(" ")}
-               onClick=${line.marked ? () => onLine(line.number) : undefined}
+               onClick=${line.marked || findingLines[line.number] ? () => onLine(line.number) : undefined}
                onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
                onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
             <span class="gutter">${line.marked ? "●" : ""}</span>
@@ -296,18 +310,20 @@ function App({ api }) {
     return cache.get(program);
   };
 
-  const moveTo = (program, upto) => {
+  // ``line`` puts the cursor on a finding's line at that point, rather
+  // than on the line of the last instruction applied.
+  const moveTo = (program, upto, line = null) => {
     const asked = generation.current;
     ensureView(program).then((v) => {
       if (asked !== generation.current) return;
       if (v.error) { setMessage(v.error); return; }
       const bounded = Math.max(0, Math.min(upto, v.ops.length));
-      setCursor({ program, upto: bounded });
+      setCursor({ program, upto: bounded, line });
       const op = bounded > 0 ? v.ops[bounded - 1] : v.ops[0];
-      if (op && op.at) {
-        const [path, line] = [op.at.slice(0, op.at.lastIndexOf(":")), Number(op.at.slice(op.at.lastIndexOf(":") + 1))];
-        setFile(path);
-        setFocus(line);
+      const at = line || (op && op.at);
+      if (at) {
+        setFile(at.slice(0, at.lastIndexOf(":")));
+        setFocus(lineNumber(at));
       }
     });
   };
@@ -324,12 +340,18 @@ function App({ api }) {
     setSelected(finding.id);
     setDetail(null);
     api.finding(finding.id).then(setDetail);
-    if (finding.target && finding.target.op_end !== null) moveTo(finding.target.program, finding.target.op_end + 1);
-    else if (finding.target) moveTo(finding.target.program, 0);
+    if (finding.target) {
+      ensureView(finding.target.program).then((v) => {
+        const stop = !v.error && v.stops.find((s) => s.finding === finding.id);
+        if (stop) moveTo(v.program.id, stop.upto, stop.at);
+      });
+    }
     if (finding.at) { setFile(finding.at.file); setFocus(finding.at.line); }
   };
 
   const onLine = (line) => {
+    const here = ov.findings.find((f) => f.at && f.at.file === file && f.at.line === line);
+    if (here) { selectFinding(here); return; }
     api.ops_at(`${file}:${line}`).then((reply) => {
       if (reply.error) { setMessage(reply.error); return; }
       if (reply.chosen) moveTo(reply.chosen.program, reply.chosen.op_end + 1);
@@ -349,19 +371,20 @@ function App({ api }) {
       if (!cursor || !view || view.error || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
       const n = ops.length;
       const moves = {
-        ArrowRight: () => cursor.upto + 1,
-        ArrowLeft: () => cursor.upto - 1,
-        ArrowDown: () => stepLine(ops, cursor.upto, 1),
-        ArrowUp: () => stepLine(ops, cursor.upto, -1),
-        "]": () => stepFunction(view.groups, cursor.upto, 1),
-        "[": () => stepFunction(view.groups, cursor.upto, -1),
-        Home: () => 0,
-        End: () => n,
+        ArrowRight: () => ({ upto: cursor.upto + 1 }),
+        ArrowLeft: () => ({ upto: cursor.upto - 1 }),
+        ArrowDown: () => stepLine(view, cursor, 1),
+        ArrowUp: () => stepLine(view, cursor, -1),
+        "]": () => ({ upto: stepFunction(view.groups, cursor.upto, 1) }),
+        "[": () => ({ upto: stepFunction(view.groups, cursor.upto, -1) }),
+        Home: () => ({ upto: 0 }),
+        End: () => ({ upto: n }),
       };
       const move = moves[event.key];
       if (!move) return;
       event.preventDefault();
-      moveTo(cursor.program, move());
+      const to = move();
+      moveTo(cursor.program, to.upto, to.line || null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -402,8 +425,8 @@ function App({ api }) {
     && finding.target.op_start !== null ? { start: finding.target.op_start, end: finding.target.op_end } : null;
   const programs = ov.programs.filter((p) => p.ops > 0);
   const toggles = cursor ? (collapsed[cursor.program] || new Set()) : new Set();
-  const cursorLine = currentOp && currentOp.at && currentOp.at.startsWith(file + ":")
-    ? Number(currentOp.at.slice(file.length + 1)) : null;
+  const cursorAt = (cursor && cursor.line) || (currentOp && currentOp.at);
+  const cursorLine = cursorAt && cursorAt.startsWith(file + ":") ? lineNumber(cursorAt) : null;
 
   return html`
     <${Header} ov=${ov} busy=${busy} onRerun=${rerun} />
@@ -469,7 +492,7 @@ function App({ api }) {
     </main>
     <footer>
       ${cursor && view && !view.error
-        ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${currentOp ? ` · last: ${currentOp.name} at ${currentOp.at || "?"}` : ""}</span>`
+        ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${cursor.line ? ` · at ${cursor.line}, which added nothing to this circuit` : currentOp ? ` · last: ${currentOp.name} at ${currentOp.at || "?"}` : ""}</span>`
         : html`<span>No circuit selected</span>`}
       <span class="spacer" />
       <span class="keys">← → instruction · ↑ ↓ line · [ ] function · Home End · drag the bars between panes to resize</span>

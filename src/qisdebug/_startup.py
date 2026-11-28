@@ -35,7 +35,7 @@ def _start_from_environment() -> None:
     from .core import session
 
     started_by = "run" if os.environ.get("QISDEBUG_ANALYZE") == "parent" else "env"
-    session.start(started_by=started_by)
+    session.start(origin=session.Origin(started_by=started_by))
     current = session.active()
     if current is not None:
         print(

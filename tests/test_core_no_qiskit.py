@@ -22,7 +22,7 @@ CHILD = textwrap.dedent(
 
     from qisdebug.core import assertions, query, runfile, session, viewer
     from qisdebug.mcp import tools
-    session.start(adapter="fake_adapter", run_dir=sys.argv[1])
+    session.start(origin=session.Origin(adapter_module="fake_adapter"), run_dir=sys.argv[1])
     path = session.end()
     run = runfile.read(path)
     assert [op.name for op in run.ops] == ["h"], run.ops

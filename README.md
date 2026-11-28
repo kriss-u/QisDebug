@@ -63,6 +63,10 @@ qisdebug.start()                   # optional, for part of a script or a noteboo
 qisdebug.end()
 ```
 
+`qisdebug.start(view="tui")` (or `"gui"`) also opens the run when the script
+ends, so plain `python script.py` is all it takes; `end()` is then optional.
+See [`examples/plain_python.py`](https://github.com/kriss-u/QisDebug/blob/main/examples/plain_python.py).
+
 Recording never changes the circuit, options or job your backend receives,
 and never sends extra jobs to hardware. When the script ends, qisdebug writes
 one run file under `.qisdebug/runs/` and your program exits; the checks run

@@ -14,8 +14,10 @@ or, in code, with flat calls that need no re-indenting::
     qisdebug.assert_state(qc, expected)   # optional; free when not recording
     qisdebug.end()
 
-When recording ends, the run is written to one ``.qdrun`` file under
-``.qisdebug/runs/``. Importing this module patches nothing; only
+``qisdebug.start(view="tui")`` (or ``"gui"``) also opens the run in the
+terminal view (or the window) when the script ends, so plain
+``python script.py`` is enough. When recording ends, the run is written to
+one ``.qdrun`` file under ``.qisdebug/runs/``. Importing this module patches nothing; only
 :func:`start` (or the ``QISDEBUG`` variable) does.
 """
 

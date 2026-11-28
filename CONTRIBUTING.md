@@ -7,10 +7,10 @@ way are especially welcome.
 
 ## Status
 
-QisDebug is being rebuilt for 1.0 on the `rewrite/1.0` branch. The 0.2 code
-has been removed there, and the design that replaces it is
-[`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0_design.md).
-Its Detailed Implementation Plan lists every file each stage creates or
+QisDebug 1.0 is in beta. It is built on the `rewrite/1.0` branch, in the
+stages of
+[`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0_design.md),
+whose Detailed Implementation Plan lists every file each stage creates or
 changes. A contribution should name the stage and the files it implements.
 
 ## Ground rules
@@ -24,14 +24,34 @@ changes. A contribution should name the stage and the files it implements.
 - Don't require users to change their existing circuit-building or execution
   code. `QISDEBUG=1` and `qisdebug run` must keep working on unmodified
   scripts.
-- Qiskit types stay in `qisdebug.qiskit`. `qisdebug.core` imports nothing
-  from qiskit or from the CLI, GUI or MCP packages, and those surfaces never
-  import each other. `import-linter` enforces this.
-- The CLI, GUI and MCP server only read run files through `core.query`.
-  Findings are produced by checks, never computed in a surface.
-- A new check starts with a pattern: add a buggy/fixed pair under
-  `bench/patterns/` with its expected finding, then write the check that makes
-  it pass.
+- Qiskit types stay in `qisdebug.qiskit`, the adapter. `qisdebug.core`
+  imports only the standard library, numpy and pydantic. The CLI
+  (`qisdebug.cli`), the window (`qisdebug.gui`) and the MCP server
+  (`qisdebug.mcp`) never import the adapter, Qiskit or each other; the CLI
+  opens the window by starting `python -m qisdebug.gui`, not by importing it.
+  Only `qisdebug.mcp.server` imports the MCP SDK. `lint-imports` enforces all
+  of this, and CI imports `core` with no Qiskit installed.
+- The surfaces only read run files through `qisdebug.core.query`. Findings,
+  states and comparisons are computed there or in the checks, never in a
+  surface. `tests/test_parity.py` checks that every corpus finding reads the
+  same in the CLI text, the CLI JSON, the window's bridge and the MCP
+  `get_finding` reply. A new field a surface shows goes into `core.query`
+  first, and into all three surfaces.
+
+## Adding a check: corpus first
+
+1. Add a pattern directory `bench/patterns/pNN_short_name/` with `buggy.py`
+   (runs to completion and shows the symptom), `fixed.py` and
+   `expected.json` naming the rule, severity and line that must fire, with
+   `line_contains` so a moved line fails loudly. The format is in
+   `bench/patterns/README.md`.
+2. Run `pytest tests/test_corpus.py -k pNN`: it fails, because no check
+   catches the bug yet.
+3. Write the check in `qisdebug/core/checks/` (or `qisdebug/qiskit/checks.py`
+   if it needs Qiskit semantics), add its id to `RULE_TIERS`, and make the
+   pattern pass without new problems on any other pattern.
+4. Describe it in `docs/rules.md`: what it detects, the run-time fact it
+   needs, its pattern and its known false positives.
 
 See [CLAUDE.md](https://github.com/kriss-u/QisDebug/blob/main/CLAUDE.md) for the full design rules.
 
@@ -65,6 +85,7 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
    pytest
    pylint src tests
    pyright src tests
+   lint-imports
    ```
 
 5. If you touched the public API, a hook's behavior or a check, update
@@ -92,12 +113,12 @@ version number by hand.
 Pull requests are squash-merged, so the PR title becomes the commit on
 `main` and is what decides the release; CI rejects titles that don't follow
 the convention. Pushing to the `beta` branch publishes prereleases such as
-`0.2.0b1`.
+`1.0.0b1`.
 
 Releases run only on pushes to `main` and `beta`. Work on `rewrite/1.0` and
-other branches never publishes anything. Before the first 1.0 stage is merged
-to `beta` or `main`, `major_on_zero` in `pyproject.toml` has to be set to
-`true`, otherwise semantic-release turns the breaking change into 0.3.0.
+other branches never publishes anything. `major_on_zero = true` in
+`pyproject.toml` makes semantic-release turn the rewrite's breaking change
+into 1.0.0 rather than 0.3.0.
 
 The release job pushes its version-bump and changelog commit directly to the
 protected `main` branch, so instead of the default `GITHUB_TOKEN` it mints a

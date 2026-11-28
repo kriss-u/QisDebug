@@ -12,7 +12,8 @@ Commands in this release:
   checks and coverage gaps. Analyses the run first if nothing else has.
   ``--finding ID`` prints one finding in full (evidence, source, circuit
   and state); ``--at FILE:LINE[#K]`` (or ``CIRCUIT:OP``) prints what that
-  line added and the state after it, with or without a finding.
+  line added and the state after it, with or without a finding. ``--gui``
+  opens the run in the qisdebug window (the ``gui`` extra) instead.
 * ``qisdebug check [RUN] --expect FILE`` -- evaluate expected states,
   distributions or marginals at source lines and report the first failing
   one.
@@ -31,6 +32,7 @@ command takes ``--json`` and prints the query result as-is.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import subprocess
@@ -44,7 +46,7 @@ from pydantic import ValidationError
 from ..core import analyzer, query, runfile, session
 from ..core.checks.expectations import ExpectationSet
 from ..core.config import Config
-from ..core.errors import QisDebugError
+from ..core.errors import ExtraMissingError, QisDebugError
 from ..core.model import Run
 from . import render
 from .render import verdict
@@ -77,6 +79,7 @@ def _parser() -> argparse.ArgumentParser:
     target = show.add_mutually_exclusive_group()
     target.add_argument("--finding", metavar="ID", help="one finding in full (id or number)")
     target.add_argument("--at", metavar="FILE:LINE[#K]", help="what a line added, and the state")
+    target.add_argument("--gui", action="store_true", help="open the run in the qisdebug window")
     show.add_argument("--program", help="with --at: the circuit, when a line built several")
     show.add_argument("--top-k", type=int, default=query.DEFAULT_TOP_K, help="amplitudes shown")
 
@@ -130,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _analyze(args: argparse.Namespace) -> int:
     path = query.resolve_run(args.run)
     run = analyzer.analyze(path, force=args.force)
-    print(verdict(run, path))
+    render.emit(verdict(run, path))
     return 0 if run.manifest.analysis.state == "done" else 1
 
 
@@ -204,7 +207,7 @@ def _run(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(_summary(run, run_path, code), indent=2))
     else:
-        print(verdict(run, run_path), file=sys.stderr)
+        render.emit(verdict(run, run_path), sys.stderr)
     if args.fail_on_findings and any(f.severity == "problem" for f in run.findings) and code == 0:
         return EXIT_FINDINGS
     return code
@@ -212,25 +215,34 @@ def _run(args: argparse.Namespace) -> int:
 
 def _show(args: argparse.Namespace) -> int:
     path, run = query.load(args.run)
+    if args.gui:
+        return _open_window(path)
     if args.finding is not None:
         detail = query.finding_detail(run, args.finding, args.top_k)
         if args.json:
             _print_json(detail.model_dump(mode="json"))
         else:
-            print(render.finding_detail(detail))
+            render.emit(render.finding_detail(detail))
         return 0
     if args.at is not None:
         view = query.ops_at(run, args.at, args.top_k, args.program)
         if args.json:
             _print_json(view.model_dump(mode="json"))
         else:
-            print(render.ops_at(view))
+            render.emit(render.ops_at(view))
         return 0
     if args.json:
         _print_json(_summary(run, path, 0) | {"exit_code": None})
     else:
-        print(verdict(run, path))
+        render.emit(verdict(run, path))
     return 0
+
+
+def _open_window(path: Path) -> int:
+    """Open the window in a child process, so the CLI never imports the GUI package."""
+    if importlib.util.find_spec("webview") is None:
+        raise ExtraMissingError("gui", "qisdebug show --gui")
+    return subprocess.run([sys.executable, "-m", "qisdebug.gui", str(path)], check=False).returncode
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -245,7 +257,7 @@ def _check(args: argparse.Namespace) -> int:
     if args.json:
         _print_json(report.model_dump(mode="json"))
     else:
-        print(render.expectation_report(report))
+        render.emit(render.expectation_report(report))
     return 0
 
 
@@ -254,7 +266,7 @@ def _runs(args: argparse.Namespace) -> int:
     if args.json:
         _print_json([summary.model_dump(mode="json") for summary in summaries])
     else:
-        print(render.run_list(summaries))
+        render.emit(render.run_list(summaries))
     return 0
 
 
@@ -265,7 +277,7 @@ def _diff(args: argparse.Namespace) -> int:
     if args.json:
         _print_json(result.model_dump(mode="json"))
     else:
-        print(render.run_diff(result))
+        render.emit(render.run_diff(result))
     return 0
 
 
@@ -289,7 +301,18 @@ def _doctor(args: argparse.Namespace) -> int:
     from importlib import metadata
 
     versions: dict[str, str | None] = {}
-    for name in ("qisdebug", "qiskit", "qiskit-aer", "pywebview", "mcp", "rich", "mqt.qcec"):
+    for name in (
+        "qisdebug",
+        "qiskit",
+        "qiskit-aer",
+        "pywebview",
+        "pygments",
+        "matplotlib",
+        "pylatexenc",
+        "mcp",
+        "rich",
+        "mqt.qcec",
+    ):
         try:
             versions[name] = metadata.version(name)
         except metadata.PackageNotFoundError:

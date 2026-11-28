@@ -1,6 +1,224 @@
 # User guide
 
-```{include} ../README.md
-:start-after: <!-- docs-guide-start -->
-:end-before: <!-- docs-guide-end -->
+This guide follows the situations qisdebug was built for, in order: finding
+a bug in unchanged code, a bit-order misread, a circuit that is valid but
+wrong, a regression after an edit, assertions left in shipped code, and
+sharing a run that touched credentials.
+
+## Recording a run
+
+Any of these records one session and writes one run file to
+`.qisdebug/runs/` (or `$QISDEBUG_DIR`) when it ends:
+
+```bash
+QISDEBUG=1 python script.py        # your usual command
+qisdebug run script.py [args]      # also analyses at once and prints the verdict
+qisdebug run -m package.module     # as python -m does
 ```
+
+```python
+import qisdebug
+
+qisdebug.start()                   # record only what follows
+...
+qisdebug.end()                     # returns the run file's path
+```
+
+Only one session runs per process: `start()` while recording does nothing.
+Nothing is patched by `import qisdebug` alone, and child processes started
+by your script are not recorded. When the session ends, your program exits
+at once; the checks run in a separate process, and the first command that
+reads the run waits for them if they have not finished.
+
+`qisdebug doctor` prints the versions, whether the `QISDEBUG=1` startup hook
+fires in this interpreter, and which hook layers attach to the installed
+Qiskit.
+
+## A bug in code you did not change
+
+`bench/patterns/p01_compose_not_inplace/buggy.py` builds a Bell pair in a
+helper and adds it with `qc.compose(bell_pair())`. The counts come back as
+only `00`.
+
+```bash
+QISDEBUG=1 python buggy.py
+qisdebug show
+```
+
+```text
+qisdebug: 3 circuits recorded, 12 checks run, 1 problem(s), 0 warning(s)
+PROBLEM  R1  buggy.py:16  compose() returned a new circuit that is never used; the circuit it was
+                          called on is unchanged
+```
+
+`compose()` returns a new circuit unless `inplace=True`, so `qc` never got
+the pair. `qisdebug show --finding R1-1` prints the finding with its
+evidence, the source around line 16 with that line marked, the circuit
+around the instruction and the state there. `qisdebug show --gui` opens the
+same run in the window, with the finding selected and the line highlighted.
+
+### The window
+
+The window has three panes that follow one **cursor**: a circuit and how
+many of its instructions have been applied.
+
+- **Findings** (left): click a finding to move the cursor to it. The
+  Coverage tab lists every check as `ok`, `problem` or `skipped: reason`.
+  The Runs tab opens or compares other runs in the same directory.
+- **Source** (middle): your file, with a dot beside every line that added
+  instructions. Click such a line to move the cursor to it; hover over it to
+  highlight its gates.
+- **Circuit and state** (right): the circuit as recorded, drawn from the
+  run, with gates after the cursor faded and the finding's gates outlined.
+  Click a gate to move the cursor after it. When a circuit was built by
+  several functions, the bar above it names them; click a name to collapse
+  that function's gates into one box. Below, the state after the cursor:
+  probabilities with the qubit order labelled, amplitudes, Bloch spheres and
+  Qiskit's own drawing.
+
+Keys: left and right step one instruction, up and down one source line, `[`
+and `]` one function, Home and End to either end. **Rerun** runs the script
+again with `qisdebug run` and switches to the new run; when a newer run of
+the same script appears in the directory, a banner offers to open it.
+
+## A bit-order misread
+
+Qiskit writes count keys with classical bit 0 on the **right**. A script
+that reads `counts["10"]` meaning "bit 0 is 1" reads the wrong outcome.
+qisdebug records the lookup and compares it with the exact probabilities:
+
+```text
+PROBLEM  C1  buggy.py:10  counts['10'] has ideal probability 0.00, but the bit-reversed
+                          key '01' has 1.00; Qiskit writes classical bit 0 on the right
+```
+
+Every state view says the same: basis labels put qubit 0 on the right, and
+the window's probability chart labels the order (`|q1 q0⟩`).
+
+## A circuit that is valid but wrong
+
+`examples/phase_estimation_bug.py` uses `crz` where phase estimation needs
+`cp`. The circuit is valid, so no rule fires:
+
+```text
+qisdebug: 1 circuits recorded, 12 checks run, 0 problem(s), 0 warning(s)
+qisdebug: no problems found by the checks that ran
+```
+
+qisdebug cannot know what you meant. You (or a coding agent) can say it.
+First see what a line built and the state after it:
+
+```bash
+qisdebug show --at phase_estimation_bug.py:32#1
+```
+
+A point is `file:line`, `file:line#k` (the k-th time that line added
+instructions, for loops) or `circuit:op`. Without `#k`, the line's last turn
+is used. Then write the states the algorithm should reach in an
+expectations file (`examples/phase_estimation_expectations.json`):
+
+```json
+{"expectations": [
+  {"at": "_qpe.py:28", "state": {"1000": [0.353553, 0], "...": [0, 0]}},
+  {"at": "phase_estimation_bug.py:32#1", "state": {"...": [0, 0]}}
+]}
+```
+
+Each entry has `at` and exactly one of `state` (basis label to `[re, im]`;
+global phase is ignored), `distribution` (outcome to probability),
+`marginals` (qubit index to the probability of reading 1) or
+`equivalent_to` (a QPY or OpenQASM file of the intended circuit so far),
+plus an optional `atol` and `label`.
+
+```bash
+qisdebug check --expect examples/phase_estimation_expectations.json
+```
+
+```text
+PASS     _qpe.py:28 (eval in superposition, target |1>)  fidelity 1.0000
+FAIL     phase_estimation_bug.py:32#1 (phase kicked back onto eval[0])  fidelity 0.8536
+FAIL     phase_estimation_bug.py:32#2 (phase kicked back onto eval[1])  fidelity 0.4268
+FAIL     phase_estimation_bug.py:32#3 (phase kicked back onto eval[2])  fidelity 0.0000
+1 passed, 3 failed, 0 skipped; first failing: phase_estimation_bug.py:32#1
+```
+
+`first_failing` is the earliest failing point in circuit order. The bug is
+between the last passing point and that one; add points in between until it
+is one line. Changing `crz` to `cp` makes all four pass.
+
+## A regression after an edit
+
+Record the script before and after the edit, then compare the two runs:
+
+```bash
+qisdebug runs
+qisdebug diff OLD_RUN NEW_RUN
+```
+
+```text
+comparing 2026-11-28T07-57-26-897-buggy -> 2026-11-28T07-57-27-935-fixed
+  circuit circuit-47 (matched by execution order): size +2, depth +2
+    first different op 0: measure at buggy.py:17 -> h at fixed.py:16
+    counts total variation: 0.5020
+  finding gone: R1 buggy.py:16
+```
+
+A run is named by its path, its id (the file name without `.qdrun`) or a
+unique prefix of the id. In the window, the Runs tab's **Compare** shows the
+same comparison; click the first different instruction to move the cursor
+there. In this release, executions are paired in the order they ran; saved
+baselines and matching circuits by name come in 1.0.
+
+## Assertions left in shipped code
+
+```python
+qisdebug.assert_state(qc, expected, label="phase kickback")
+qisdebug.assert_distribution(qc, {"00": 0.5, "11": 0.5})
+qisdebug.assert_equivalent(qc, reference)
+```
+
+While recording, an assertion snapshots the circuit as it is at that line;
+a failed one becomes a **D1** finding there, with the fidelity or distance.
+When nothing is recording, each call is one check and returns: nothing is
+imported, patched or written, so the assertions can stay in production
+code. A malformed assertion (not a circuit, a vector of the wrong length) is
+recorded as a recording error, never raised, so the program behaves the
+same with or without qisdebug.
+
+`qisdebug.Config(raise_on_assert=True)` passed to `start()` makes `end()`
+analyse the run in your process and raise `qisdebug.AssertionFailedError`
+for a failed assertion, for use in tests.
+
+## In tests
+
+```bash
+pytest --qisdebug                     # one run file per test
+pytest --qisdebug --qisdebug-dir runs/
+```
+
+A failing test's report gets a `qisdebug` section listing its problem
+findings, and the terminal summary lists every test that had any.
+
+## Sharing a run
+
+Run files never hold credentials. The writer records no environment
+variables except `QISDEBUG_*`, never the `repr()` of service, backend or job
+objects, replaces values under credential-like names (`token`, `api_key`,
+`password` and others) with `[REDACTED]`, and scrubs every string for token
+patterns (`[REDACTED:<kind>]`). Source excerpts shown by the CLI, the window
+and the MCP server are read from disk when shown and scrubbed again. There
+is no switch to turn this off; `Config(redact_patterns=[...])` adds patterns
+of your own.
+
+## Limits
+
+- **Wrong-but-valid circuits** need an assertion or expectations, as above.
+- **Exact checks are capped by memory**, a quarter of available memory unless
+  `Config(max_sim_memory=...)` says otherwise. A circuit too large to
+  simulate is `skipped: too large`, never passed.
+- **Dynamic circuits** (mid-circuit measurement, reset, control flow) and
+  **noisy backends** are skipped by the exact checks, with the reason.
+- **Notebooks**: a finding's location is the kernel's temporary file for the
+  cell, with lines counted from the top of the cell. That file is deleted
+  when the kernel stops, so the source excerpt is only shown while it runs.
+- **Child processes** your script starts are not recorded.

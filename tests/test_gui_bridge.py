@@ -1,0 +1,169 @@
+"""The window's bridge, without a window: every method is a core.query call, errors are payloads."""
+
+from __future__ import annotations
+
+import ast
+import base64
+import shutil
+from pathlib import Path
+
+import pytest
+from _helpers import CORPUS, record_script
+
+from qisdebug import gui
+from qisdebug.core import query
+from qisdebug.gui import bridge as bridge_module
+from qisdebug.gui.bridge import Bridge
+from qisdebug.gui.highlight import highlight
+
+FAKE_TOKEN = "ghp_" + "A1b2C3d4E5" * 4
+PNG = b"\x89PNG"
+
+
+@pytest.fixture(scope="module", name="runs")
+def _runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """Record p01 (buggy, then fixed) and p13 (buggy) into one directory."""
+    directory = tmp_path_factory.mktemp("bridge-runs")
+    return {
+        "p01": record_script("buggy.py", CORPUS / "p01_compose_not_inplace", directory),
+        "p01_fixed": record_script("fixed.py", CORPUS / "p01_compose_not_inplace", directory),
+        "p13": record_script("buggy.py", CORPUS / "p13_iqft_missing_swaps", directory),
+    }
+
+
+def test_overview_lists_findings_circuits_and_files(runs: dict[str, Path]) -> None:
+    """overview: verdict counts, findings, coverage, the circuits with op counts, source files."""
+    view = Bridge(runs["p01"]).overview()
+    assert (view["problems"], view["warnings"]) == (1, 0)
+    assert [f["id"] for f in view["findings"]] == ["R1-1"]
+    assert view["coverage"]["checks"]["R1"] == "problem"
+    assert view["files"] == ["buggy.py"]
+    assert {p["ops"] for p in view["programs"]} >= {2}
+    assert view["can_rerun"] and view["rerun_refused"] is None
+
+
+def test_cursor_methods_return_query_payloads(runs: dict[str, Path]) -> None:
+    """program, state, ops_at and transpile return the core.query models as dicts."""
+    api = Bridge(runs["p13"])
+    program = next(p for p in api.overview()["programs"] if p["executed"])
+    view = api.program(program["id"])
+    assert len(view["ops"]) == program["ops"] and view["depth"] > 0
+    assert [g["function"].rsplit(".", 1)[-1] for g in view["groups"]][:2] == [
+        "fourier_state",
+        "inverse_qft",
+    ]
+    state = api.state(program["id"], 6)
+    assert state["num_qubits"] == 3 and len(state["bloch"]) == 3
+    assert sum(a["probability"] for a in state["top"]) == pytest.approx(1)
+    hits = api.ops_at("buggy.py:12")
+    assert len(hits["hits"]) == 3
+    assert api.transpile(program["id"]) == {"transpiles": []}
+
+
+def test_images_are_png(runs: dict[str, Path]) -> None:
+    """bloch and drawing return base64 PNG bytes, or say why they were not drawn."""
+    api = Bridge(runs["p13"])
+    program = next(p for p in api.overview()["programs"] if p["executed"])
+    for reply in (api.bloch(program["id"], 6, True), api.drawing(program["id"], 6, False)):
+        assert base64.b64decode(reply["png_b64"]).startswith(PNG), reply
+    measured = api.bloch(program["id"], program["ops"])
+    assert "measures" in measured["skipped"]
+
+
+def test_source_is_scrubbed_escaped_and_limited_to_recorded_files(tmp_path: Path) -> None:
+    """source() reads only files the run attributes something to, scrubbed and HTML-escaped."""
+    script = tmp_path / "leaky.py"
+    script.write_text(
+        "from qiskit import QuantumCircuit\n"
+        "qc = QuantumCircuit(1)\n"
+        f"qc.x(0)  # <b>{FAKE_TOKEN}</b>\n",
+        encoding="utf-8",
+    )
+    api = Bridge(record_script("leaky.py", tmp_path, tmp_path / "runs"))
+    source = api.source("leaky.py")
+    assert FAKE_TOKEN not in str(source)
+    assert [line["marked"] for line in source["lines"]] == [False, False, True]
+    assert "&lt;b&gt;" in source["html"][2] and "<b>" not in source["html"][2]
+    assert "nothing recorded" in api.source("/etc/hosts")["error"]
+
+
+def test_errors_come_back_as_payloads(runs: dict[str, Path]) -> None:
+    """A bad finding id or point is an error payload, not an exception in the page."""
+    api = Bridge(runs["p01"])
+    assert "no finding" in api.finding("R9-9")["error"]
+    assert "not file:line" in api.ops_at("nonsense")["error"]
+    assert api.finding("R1-1")["source"]["line"] == 16
+
+
+def test_runs_watch_open_and_compare(runs: dict[str, Path]) -> None:
+    """Runs in the same directory: the newer run of the same script, opening and comparing."""
+    api = Bridge(runs["p01"])
+    listed = api.runs()
+    assert {r["id"] for r in listed["runs"]} == {query.run_id(p) for p in runs.values()}
+    assert api.watch_runs() == {"newer": []}
+    diff = api.compare(query.run_id(runs["p01_fixed"]))
+    assert diff["findings_only_in_a"] == ["R1 buggy.py:16"]
+    opened = api.open_run(query.run_id(runs["p13"]))
+    assert opened["run_id"] == query.run_id(runs["p13"])
+    assert "no run" in api.open_run("missing")["error"]
+
+
+def test_rerun_runs_the_script_again_and_switches(runs: dict[str, Path], tmp_path: Path) -> None:
+    """rerun builds a qisdebug run command for the recorded script and opens the new file."""
+    directory = tmp_path / "runs"
+    directory.mkdir()
+    original = directory / runs["p01"].name
+    shutil.copy(runs["p01"], original)
+    calls: list[tuple[list[str], Path]] = []
+
+    def runner(command: list[str], cwd: Path) -> int:
+        calls.append((command, cwd))
+        shutil.copy(runs["p01"], directory / "2099-01-01T00-00-00-000-buggy.qdrun")
+        return 0
+
+    api = Bridge(original, runner)
+    reply = api.rerun()
+    assert len(calls) == 1
+    command, cwd = calls[0]
+    assert command[1:] == ["-m", "qisdebug", "run", "--dir", str(directory), "buggy.py"]
+    assert cwd == CORPUS / "p01_compose_not_inplace"
+    assert reply["run_id"] == "2099-01-01T00-00-00-000-buggy" and reply["exit_code"] == 0
+    assert "without writing a run file" in Bridge(original, lambda c, d: 1).rerun()["error"]
+
+
+def test_rerun_refuses_runs_it_cannot_repeat(tmp_path: Path) -> None:
+    """A secret in the arguments was redacted, so the run cannot be repeated faithfully."""
+    script = tmp_path / "args.py"
+    script.write_text("import qiskit\n", encoding="utf-8")
+    run = record_script("args.py", tmp_path, tmp_path / "runs", "--token", FAKE_TOKEN)
+    api = Bridge(run, lambda c, d: pytest.fail("must not run"))
+    assert "secret" in api.overview()["rerun_refused"]
+    assert "secret" in api.rerun()["error"]
+
+
+def test_highlight_wraps_tokens_and_keeps_line_count() -> None:
+    """Multi-line strings stay split per line; every token is escaped."""
+    lines = ['x = """a', '<script>"""', "def f(): return 1  # c"]
+    out = highlight(lines)
+    assert len(out) == 3
+    assert out[1].startswith('<span class="s">&lt;script&gt;</span>')
+    assert "<script>" not in "".join(out)
+    assert '<span class="k">def</span>' in out[2] and '<span class="c"># c</span>' in out[2]
+
+
+def test_bridge_reads_runs_only_through_core_query() -> None:
+    """The bridge imports nothing from core but query, errors, the model and the file suffix."""
+    tree = ast.parse(Path(bridge_module.__file__).read_text(encoding="utf-8"))
+    imported = {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module and node.level == 2
+    }
+    assert imported == {"core", "core.errors", "core.model", "core.runfile"}
+
+
+def test_open_window_needs_the_gui_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without pywebview, open_window raises ExtraMissingError with the install line."""
+    monkeypatch.setattr(gui.importlib.util, "find_spec", lambda name: None)
+    with pytest.raises(gui.ExtraMissingError, match=r'qisdebug\[gui\]'):
+        gui.open_window("x.qdrun")

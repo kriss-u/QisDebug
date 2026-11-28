@@ -7,13 +7,12 @@
 
 ## Install
 
-The 1.0 rewrite is in progress. For a working release, install 0.2:
-
 ```bash
-pip install "qisdebug<1"
+pip install --pre "qisdebug[gui]"
 ```
 
-See {doc}`install` for the 1.0 extras and for installing from source.
+See {doc}`install` for every extra and for installing from source, and
+{doc}`guide` for a walk through finding real bugs.
 
 ```{toctree}
 :maxdepth: 2
@@ -21,7 +20,10 @@ See {doc}`install` for the 1.0 extras and for installing from source.
 
 install
 guide
+rules
+agents
 api
+migration
 reference
 changelog
 contributing

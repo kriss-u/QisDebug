@@ -25,12 +25,12 @@ maintained library, not a demo.
 
 The `rewrite/1.0` branch has removed the 0.2 implementation and is building
 1.0 in stages. Stages 0 (pattern corpus), 1 (recording core), 2 (shadow
-simulation, analyzer, rules R1-R9, A1, A2, C1) and 3a (assertions and D1,
+simulation, analyzer, rules R1-R9, A1, A2, C1), 3a (assertions and D1,
 `core.query`, `qisdebug check`/`runs`/`diff`/`show --finding`/`--at`, the
-6-tool MCP server, the skill, `pytest --qisdebug`) are done. Every corpus
-pattern produces exactly its expected findings, and expectations localize
-the tier D patterns to their first failing line. Stage 3b (GUI, rich CLI
-rendering, docs) is next.
+6-tool MCP server, the skill, `pytest --qisdebug`) and 3b (the pywebview
+window, `show --gui`, colour through `rich`, findings parity tests, ported
+examples, the 1.0 docs) are done. Merging to `beta` publishes `1.0.0b1`.
+Stage 4 (baseline diff and transpile equivalence, release `1.0.0`) is next.
 The source of truth for the design is:
 
 - `docs/designs/qisdebug_1_0_design.md`: the design document, including the
@@ -43,9 +43,9 @@ When this file and the design document disagree, the design document wins;
 update this file to match.
 
 Releases run on pushes to `main` and `beta` only. The rewrite stays on
-`rewrite/1.0` (or branches off it) until a stage is ready to release. Before
-the first 1.0 stage is merged to `beta` or `main`, set `major_on_zero = true`
-in `pyproject.toml`, or semantic-release will publish 0.3.0.
+`rewrite/1.0` (or branches off it) until a stage is ready to release.
+`major_on_zero = true` in `pyproject.toml` makes the breaking change 1.0.0,
+not 0.3.0.
 
 ## Core Design
 

@@ -129,6 +129,10 @@ class Adapter(Protocol):
         """Rebuild a circuit from recorded ops (standard gates only) as base64 bytes."""
         raise NotImplementedError
 
+    def draw(self, circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
+        """Return the SDK's own drawing of the first ``upto`` instructions as PNG bytes."""
+        raise NotImplementedError
+
 
 def load_adapter(module_name: str = DEFAULT_ADAPTER) -> Adapter:
     """Import ``module_name`` and return the adapter its ``create_adapter()`` builds."""

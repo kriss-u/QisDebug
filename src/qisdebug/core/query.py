@@ -15,6 +15,7 @@ the file may have changed (and gained a secret) after the run was recorded.
 
 from __future__ import annotations
 
+import base64
 import cmath
 import hashlib
 import json
@@ -48,6 +49,7 @@ class RunSummary(BaseModel):
     id: str
     path: str
     script: str | None = None
+    cwd: str | None = None
     started: float
     analysis: str
     problems: int = 0
@@ -124,8 +126,18 @@ class StateView(BaseModel):
     num_qubits: int | None = None
     top: list[Amplitude] = Field(default_factory=list)
     p1: list[float] = Field(default_factory=list)
+    bloch: list[tuple[float, float, float]] = Field(default_factory=list)
     skipped: str | None = None
     bit_order: str = "qubit 0 is the rightmost character of each basis label"
+
+
+class Drawing(BaseModel):
+    """The SDK's own drawing of a program prefix, as base64 PNG bytes."""
+
+    program: str
+    upto_op: int
+    png_b64: str | None = None
+    skipped: str | None = None
 
 
 class HitView(BaseModel):
@@ -235,6 +247,7 @@ def runs(directory: Path | None = None, limit: int | None = None) -> list[RunSum
                 id=run_id(path),
                 path=str(path),
                 script=run.manifest.script,
+                cwd=run.manifest.cwd,
                 started=run.manifest.started,
                 analysis=run.manifest.analysis.state,
                 problems=problems,
@@ -273,26 +286,63 @@ def finding_by_id(run: Run, finding_id: str | int) -> Finding:
     raise QisDebugError(f"no finding '{finding_id}' in this run (findings: {known})")
 
 
+def _read_source(run: Run, file: str, sha256: str | None) -> tuple[list[str], bool] | None:
+    """Return the file's lines as they are now and whether it changed since the run, or None."""
+    path = Path(file)
+    if not path.is_absolute():
+        path = Path(run.manifest.cwd) / path
+    try:
+        content = path.read_bytes()
+    except OSError:
+        return None
+    changed = sha256 is not None and hashlib.sha256(content).hexdigest() != sha256
+    return content.decode("utf-8", errors="replace").splitlines(), changed
+
+
 def source(
     run: Run, loc: SourceLoc, around: int = EXCERPT_LINES, redactor: Redactor | None = None
 ) -> SourceExcerpt:
     """Return the scrubbed source lines around ``loc``, read from disk now."""
-    path = Path(loc.file)
-    if not path.is_absolute():
-        path = Path(run.manifest.cwd) / path
     excerpt = SourceExcerpt(file=loc.file, line=loc.line)
-    try:
-        content = path.read_bytes()
-    except OSError:
+    found = _read_source(run, loc.file, loc.sha256)
+    if found is None:
         return excerpt.model_copy(update={"missing": True})
-    changed = loc.sha256 is not None and hashlib.sha256(content).hexdigest() != loc.sha256
+    text, changed = found
     scrub = redactor or Redactor(Config.from_env().redact_patterns)
-    text = content.decode("utf-8", errors="replace").splitlines()
     first = max(1, loc.line - around)
     last = min(len(text), loc.line + around)
     lines = [
         SourceLine(number=n, text=scrub.scrub_text(text[n - 1]), marked=n == loc.line)
         for n in range(first, last + 1)
+    ]
+    return excerpt.model_copy(update={"lines": lines, "changed_since_run": changed})
+
+
+def source_file(run: Run, file: str, redactor: Redactor | None = None) -> SourceExcerpt:
+    """Return a whole recorded source file, scrubbed, with the lines that added ops marked.
+
+    Only files the run attributes an op, a finding or an assertion to can be
+    read, so a reader cannot be used to open arbitrary files.
+    """
+    known = [
+        loc
+        for loc in [op.at for op in run.ops]
+        + [f.at for f in run.findings]
+        + [a.at for a in run.assertions]
+        if loc is not None and loc.file == file
+    ]
+    if not known:
+        raise QisDebugError(f"the run has nothing recorded in {file}")
+    found = _read_source(run, file, known[0].sha256)
+    excerpt = SourceExcerpt(file=file, line=known[0].line)
+    if found is None:
+        return excerpt.model_copy(update={"missing": True})
+    text, changed = found
+    scrub = redactor or Redactor(Config.from_env().redact_patterns)
+    active = {op.at.line for op in run.ops if op.at is not None and op.at.file == file}
+    lines = [
+        SourceLine(number=n, text=scrub.scrub_text(line), marked=n in active)
+        for n, line in enumerate(text, start=1)
     ]
     return excerpt.model_copy(update={"lines": lines, "changed_since_run": changed})
 
@@ -435,7 +485,36 @@ def state(run: Run, program_id: str, upto: int, top_k: int = DEFAULT_TOP_K) -> S
     ]
     indices = np.arange(len(amplitudes))
     p1 = [float(probabilities[(indices >> q) & 1 == 1].sum()) for q in range(width)]
-    return view.model_copy(update={"num_qubits": width, "top": top, "p1": p1})
+    return view.model_copy(
+        update={"num_qubits": width, "top": top, "p1": p1, "bloch": _bloch(amplitudes, width)}
+    )
+
+
+def _bloch(amplitudes: Amplitudes, width: int) -> list[tuple[float, float, float]]:
+    """Return each qubit's Bloch vector, from its reduced density matrix."""
+    vectors = []
+    for qubit in range(width):
+        split = amplitudes.reshape(-1, 2, 2**qubit)
+        zero, one = split[:, 0, :], split[:, 1, :]
+        coherence = complex(np.vdot(zero, one))
+        z = float(np.sum(np.abs(zero) ** 2) - np.sum(np.abs(one) ** 2))
+        vectors.append((2 * coherence.real, 2 * coherence.imag, z))
+    return vectors
+
+
+def drawing(run: Run, program_id: str, upto: int | None = None, dark: bool = False) -> Drawing:
+    """Return the SDK's drawing of a program's first ``upto`` instructions (all if None)."""
+    analysis = _analysis(run)
+    resolved = locate.program_by_ref(analysis.index, program_id)
+    length = len(analysis.index.resolved_ops(resolved)) if upto is None else upto
+    view = Drawing(program=resolved, upto_op=length)
+    circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, resolved, length)
+    if circuit_b64 is None:
+        return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
+    image = analysis.adapter.draw(circuit_b64, length, dark)
+    if isinstance(image, Skip):
+        return view.model_copy(update={"skipped": image.reason})
+    return view.model_copy(update={"png_b64": base64.b64encode(image).decode("ascii")})
 
 
 _STATES: dict[tuple[str, int], Amplitudes | Skip] = {}

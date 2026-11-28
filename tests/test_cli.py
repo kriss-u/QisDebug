@@ -1,0 +1,133 @@
+"""The qisdebug command: every command in text and --json, exit codes, and colour."""
+
+from __future__ import annotations
+
+import io
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from _helpers import CORPUS, record_script, run_cli
+
+from qisdebug import __version__
+from qisdebug.cli import main as cli
+from qisdebug.cli import render
+
+P01 = CORPUS / "p01_compose_not_inplace"
+
+
+@pytest.fixture(scope="module", name="p01_run")
+def _p01_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Record p01's buggy script once."""
+    return record_script("buggy.py", P01, tmp_path_factory.mktemp("cli-runs"))
+
+
+def _main(capsys: pytest.CaptureFixture[str], *arguments: str) -> tuple[int, str, str]:
+    code = cli.main(list(arguments))
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def test_version_and_no_command(capsys: pytest.CaptureFixture[str]) -> None:
+    """--version prints the version; no command prints help and exits 2."""
+    assert _main(capsys, "--version")[:2] == (0, f"qisdebug {__version__}\n")
+    code, out, _ = _main(capsys)
+    assert code == 2 and "usage: qisdebug" in out
+
+
+def test_run_exit_codes(tmp_path: Path) -> None:
+    """run passes the script's code through; --fail-on-findings exits 3 on a problem only."""
+    runs = str(tmp_path / "runs")
+    buggy = run_cli(["run", "--fail-on-findings", "--dir", runs, "buggy.py"], cwd=P01)
+    assert buggy.returncode == cli.EXIT_FINDINGS, buggy.stderr
+    assert "PROBLEM  R1  buggy.py:16" in buggy.stderr
+    fixed = run_cli(["run", "--fail-on-findings", "--dir", runs, "fixed.py"], cwd=P01)
+    assert fixed.returncode == 0, fixed.stderr
+    failing = tmp_path / "fails.py"
+    failing.write_text("import sys\nsys.exit(4)\n", encoding="utf-8")
+    assert run_cli(["run", "--dir", runs, str(failing)], cwd=tmp_path).returncode == 4
+    assert run_cli(["run"], cwd=tmp_path).returncode == 2
+
+
+def test_show_text_and_json(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """show prints the verdict; --json the summary with findings and coverage."""
+    code, out, _ = _main(capsys, "show", str(p01_run))
+    assert code == 0 and "1 problem(s)" in out and "PROBLEM  R1  buggy.py:16" in out
+    code, out, _ = _main(capsys, "show", str(p01_run), "--json")
+    summary = json.loads(out)
+    assert code == 0 and summary["run_id"] == p01_run.stem
+    assert [f["id"] for f in summary["findings"]] == ["R1-1"]
+    assert summary["coverage"]["checks"]["R1"] == "problem"
+
+
+def test_show_gui_needs_the_extra(
+    p01_run: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without pywebview, show --gui exits 2 with the pip line instead of a traceback."""
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: None)
+    code, _, err = _main(capsys, "show", str(p01_run), "--gui")
+    assert code == 2 and 'pip install "qisdebug[gui]"' in err
+
+
+def test_show_gui_starts_the_window_in_a_child(
+    p01_run: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With pywebview, show --gui runs python -m qisdebug.gui RUN and returns its code."""
+    calls: list[list[str]] = []
+
+    def fake_run(command: list[str], check: bool) -> subprocess.CompletedProcess[str]:
+        assert not check
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    assert _main(capsys, "show", str(p01_run), "--gui")[0] == 0
+    assert [c[1:] for c in calls] == [["-m", "qisdebug.gui", str(p01_run)]]
+
+
+def test_analyze_and_dump(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """analyze --force runs the checks again; dump prints the run file as JSON."""
+    code, out, _ = _main(capsys, "analyze", str(p01_run), "--force")
+    assert code == 0 and "R1" in out
+    code, out, _ = _main(capsys, "dump", str(p01_run))
+    assert code == 0 and json.loads(out)["schema"] == 1
+
+
+def test_unknown_run_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A run that does not exist is an error message and exit 2."""
+    code, _, err = _main(capsys, "show", str(tmp_path / "missing.qdrun"))
+    assert code == 2 and "no run file" in err
+
+
+def test_doctor_text(capsys: pytest.CaptureFixture[str]) -> None:
+    """doctor lists versions, the startup hook, hook layers and the run directory."""
+    code, out, _ = _main(capsys, "doctor")
+    assert code == 0
+    for text in ("qiskit", "pywebview", "startup hook", "hook layers:", "run directory:"):
+        assert text in out
+
+
+class _Terminal(io.StringIO):
+    """A text stream that says it is a terminal."""
+
+    def isatty(self) -> bool:
+        """Return True, as a terminal would."""
+        return True
+
+
+def test_colour_only_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """emit colours text on a terminal, and never in a pipe or with NO_COLOR."""
+    pytest.importorskip("rich")
+    text = "PROBLEM  R1  buggy.py:16  compose() returned a new circuit"
+    plain = io.StringIO()
+    render.emit(text, plain)
+    assert plain.getvalue() == text + "\n"
+    terminal = _Terminal()
+    render.emit(text, terminal)
+    assert "\x1b[" in terminal.getvalue() and "buggy.py:16" in terminal.getvalue()
+    monkeypatch.setenv("NO_COLOR", "1")
+    quiet = _Terminal()
+    render.emit(text, quiet)
+    assert quiet.getvalue() == text + "\n"

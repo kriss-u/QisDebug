@@ -1,0 +1,384 @@
+// The qisdebug window. One cursor (a circuit and how many of its
+// instructions have been applied) drives all three panes: the findings, the
+// source line that added the cursor's instruction, and the circuit with the
+// state after it. Every piece of data comes from the bridge, which only calls
+// core.query; this file holds view state and nothing else.
+import { h, render } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import htm from "htm";
+import { Circuit } from "./circuit.js";
+import { StatePane } from "./state.js";
+
+const html = htm.bind(h);
+const WATCH_MS = 3000;
+
+function whenReady() {
+  return new Promise((resolve) => {
+    if (window.pywebview && window.pywebview.api) resolve(window.pywebview.api);
+    else window.addEventListener("pywebviewready", () => resolve(window.pywebview.api), { once: true });
+  });
+}
+
+const loc = (at) => (at ? `${at.file}:${at.line}` : "-");
+const short = (value) => {
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  return text.length > 160 ? text.slice(0, 157) + "…" : text;
+};
+
+function stepLine(ops, upto, direction) {
+  const i = upto - 1;
+  if (direction > 0) {
+    let j = i + 1;
+    while (j < ops.length && i >= 0 && ops[j].at === ops[i].at) j++;
+    if (j >= ops.length) return ops.length;
+    while (j + 1 < ops.length && ops[j + 1].at === ops[j].at) j++;
+    return j + 1;
+  }
+  if (i < 0) return 0;
+  let s = i;
+  while (s > 0 && ops[s - 1].at === ops[i].at) s--;
+  return s;
+}
+
+function stepFunction(groups, upto, direction) {
+  const i = upto - 1;
+  const g = groups.findIndex((group) => i >= group.op_start && i <= group.op_end);
+  if (direction > 0) {
+    const next = g < 0 ? groups[0] : groups[g + 1];
+    return next ? next.op_end + 1 : upto;
+  }
+  if (g <= 0) return 0;
+  return groups[g - 1].op_end + 1;
+}
+
+function Header({ ov, busy, onRerun }) {
+  return html`
+    <header>
+      <strong>qisdebug</strong>
+      <span class="run-id" title=${ov.path}>${ov.run_id}</span>
+      <span class="muted">${ov.script || "(no script)"}</span>
+      <span class=${`verdict ${ov.problems ? "bad" : "good"}`}>
+        ${ov.problems} problem${ov.problems === 1 ? "" : "s"}, ${ov.warnings} warning${ov.warnings === 1 ? "" : "s"}
+      </span>
+      <span class="spacer" />
+      <button disabled=${busy || !ov.can_rerun} title=${ov.rerun_refused || "run the script again with qisdebug run"}
+              onClick=${onRerun}>${busy ? "Running…" : "Rerun"}</button>
+    </header>`;
+}
+
+function FindingCard({ finding, selected, detail, onSelect, onSource }) {
+  const evidence = Object.entries(finding.evidence)
+    .filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0));
+  return html`
+    <li class=${`finding ${finding.severity} ${selected ? "selected" : ""}`} onClick=${() => onSelect(finding)}>
+      <div class="finding-head">
+        <span class=${`badge ${finding.severity}`}>${finding.severity}</span>
+        <span class="rule">${finding.rule}</span>
+        <span class="where">${loc(finding.at)}</span>
+      </div>
+      <p>${finding.message}</p>
+      ${selected && detail && html`
+        <div class="finding-detail" onClick=${(e) => e.stopPropagation()}>
+          ${evidence.length > 0 && html`
+            <dl>${evidence.map(([k, v]) => html`<dt>${k}</dt><dd>${short(v)}</dd>`)}</dl>`}
+          ${finding.next_step && html`<p class="next-step">${finding.next_step}</p>`}
+          ${finding.related.length > 0 && html`
+            <p class="related">Related:
+              ${finding.related.map((r) => html` <a onClick=${() => onSource(r.file, r.line)}>${loc(r)}</a>`)}
+            </p>`}
+        </div>`}
+    </li>`;
+}
+
+function Coverage({ coverage }) {
+  const checks = Object.entries(coverage.checks).sort();
+  const gaps = Object.entries(coverage.hooks).filter(([, attached]) => !attached);
+  return html`
+    <div class="coverage">
+      <table>
+        <tbody>
+          ${checks.map(([rule, status]) => html`
+            <tr class=${status.split(":")[0]}><td>${rule}</td><td>${status}</td></tr>`)}
+        </tbody>
+      </table>
+      ${gaps.length > 0 && html`<p class="warn">Hook layers not attached: ${gaps.map(([n]) => n).join(", ")}</p>`}
+      ${coverage.hook_errors.length > 0 && html`
+        <h4>Recording errors</h4>
+        <ul>${coverage.hook_errors.map((e) => html`<li><code>${e.hook}</code> ${e.error}</li>`)}</ul>`}
+    </div>`;
+}
+
+function Runs({ api, ov, onOpen, onCompared }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { api.runs().then(setList); }, [ov.path]);
+  if (list === null) return html`<p class="muted">Listing runs…</p>`;
+  if (list.error) return html`<p class="muted">${list.error}</p>`;
+  return html`
+    <ul class="runs">
+      ${list.runs.map((r) => html`
+        <li class=${r.path === list.current ? "current" : ""}>
+          <div><code>${r.id}</code></div>
+          <div class="muted">${r.script || "-"} · ${r.analysis === "done" ? `${r.problems} problem(s), ${r.warnings} warning(s)` : r.analysis}</div>
+          ${r.path !== list.current && html`
+            <div class="actions">
+              <button onClick=${() => onOpen(r.id)}>Open</button>
+              <button onClick=${() => api.compare(r.id).then(onCompared)}>Compare</button>
+            </div>`}
+        </li>`)}
+    </ul>`;
+}
+
+function Comparison({ diff, onJump, onClose }) {
+  if (diff.error) return html`<p class="muted">${diff.error}</p>`;
+  return html`
+    <div class="comparison">
+      <div class="comparison-head"><strong>${diff.run_a}</strong> → <strong>${diff.run_b}</strong>
+        <button onClick=${onClose}>Close</button></div>
+      ${diff.programs.length === 0 && html`<p class="muted">No differences in the executed circuits.</p>`}
+      ${diff.programs.map((p) => html`
+        <div class="diff-entry">
+          <div>${p.name || p.program_a}: size ${p.size_delta >= 0 ? "+" : ""}${p.size_delta}, depth ${p.depth_delta >= 0 ? "+" : ""}${p.depth_delta}</div>
+          ${p.first_divergent_op !== null && html`
+            <div>First different op ${p.first_divergent_op}:
+              <a onClick=${() => onJump(p.program_a, p.first_divergent_op + 1)}>${p.op_a ? `${p.op_a.name} at ${p.at_a}` : "(nothing)"}</a>
+              → ${p.op_b ? `${p.op_b.name} at ${p.at_b}` : "(nothing)"}</div>`}
+          ${p.counts_total_variation !== null && html`<div class="muted">counts total variation ${p.counts_total_variation.toFixed(4)}</div>`}
+        </div>`)}
+      ${diff.findings_only_in_a.map((k) => html`<div class="good">Finding gone: ${k}</div>`)}
+      ${diff.findings_only_in_b.map((k) => html`<div class="bad">New finding: ${k}</div>`)}
+    </div>`;
+}
+
+function Source({ api, file, focus, findingLine, cursorLine, onLine, onHover }) {
+  const [text, setText] = useState(null);
+  const body = useRef(null);
+  useEffect(() => {
+    if (!file) return;
+    setText(null);
+    api.source(file).then(setText);
+  }, [file]);
+  useEffect(() => {
+    const row = body.current && body.current.querySelector(`[data-line="${focus}"]`);
+    if (row) row.scrollIntoView({ block: "center" });
+  }, [text, focus]);
+  if (!file) return html`<section class="source"><p class="muted">No source recorded.</p></section>`;
+  if (text === null) return html`<section class="source"><p class="muted">Reading ${file}…</p></section>`;
+  if (text.error) return html`<section class="source"><p class="muted">${text.error}</p></section>`;
+  return html`
+    <section class="source">
+      <div class="source-head"><code>${file}</code>
+        ${text.changed_since_run && html`<span class="warn">changed since the run was recorded</span>`}
+        ${text.missing && html`<span class="warn">not readable now</span>`}
+      </div>
+      <div class="code" ref=${body}>
+        ${text.lines.map((line, i) => html`
+          <div data-line=${line.number}
+               class=${["line", line.marked ? "active" : "", line.number === cursorLine ? "cursor" : "", line.number === findingLine ? "finding-line" : ""].join(" ")}
+               onClick=${line.marked ? () => onLine(line.number) : undefined}
+               onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
+               onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
+            <span class="gutter">${line.marked ? "●" : ""}</span>
+            <span class="number">${line.number}</span>
+            <span class="text" dangerouslySetInnerHTML=${{ __html: text.html[i] || "" }} />
+          </div>`)}
+      </div>
+    </section>`;
+}
+
+function App({ api }) {
+  const [ov, setOv] = useState(null);
+  const [cursor, setCursor] = useState(null);
+  const [views, setViews] = useState({});
+  const [state, setState] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [tab, setTab] = useState("findings");
+  const [file, setFile] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [hoverLine, setHoverLine] = useState(null);
+  const [collapsed, setCollapsed] = useState({});
+  const [diff, setDiff] = useState(null);
+  const [newer, setNewer] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
+  const loaded = useRef(new Map());
+
+  const view = cursor && views[cursor.program];
+  const ops = view && !view.error ? view.ops : [];
+  const currentOp = cursor && cursor.upto > 0 ? ops[cursor.upto - 1] : null;
+
+  const start = (overview) => {
+    if (overview.error) { setMessage(overview.error); return; }
+    setOv(overview);
+    loaded.current = new Map();
+    setViews({});
+    setSelected(null);
+    setDetail(null);
+    setDiff(null);
+    setNewer([]);
+    setCollapsed({});
+    const first = overview.findings.find((f) => f.target) || null;
+    const program = first ? first.target.program : (overview.programs.find((p) => p.ops > 0) || {}).id;
+    if (first) selectFinding(first);
+    else if (program) moveTo(program, overview.programs.find((p) => p.id === program).ops);
+    else setFile(overview.files[0] || null);
+  };
+
+  useEffect(() => { api.overview().then(start); }, []);
+
+  useEffect(() => {
+    if (!ov) return undefined;
+    const timer = setInterval(() => api.watch_runs().then((r) => setNewer(r.newer || [])), WATCH_MS);
+    return () => clearInterval(timer);
+  }, [ov && ov.path]);
+
+  const ensureView = (program) => {
+    const cache = loaded.current;
+    if (!cache.has(program)) {
+      cache.set(program, api.program(program).then((v) => {
+        setViews((all) => ({ ...all, [program]: v }));
+        return v;
+      }));
+    }
+    return cache.get(program);
+  };
+
+  const moveTo = (program, upto) => {
+    ensureView(program).then((v) => {
+      if (v.error) { setMessage(v.error); return; }
+      const bounded = Math.max(0, Math.min(upto, v.ops.length));
+      setCursor({ program, upto: bounded });
+      const op = bounded > 0 ? v.ops[bounded - 1] : v.ops[0];
+      if (op && op.at) {
+        const [path, line] = [op.at.slice(0, op.at.lastIndexOf(":")), Number(op.at.slice(op.at.lastIndexOf(":") + 1))];
+        setFile(path);
+        setFocus(line);
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (!cursor) return;
+    setState(null);
+    let live = true;
+    api.state(cursor.program, cursor.upto, 16).then((s) => live && setState(s));
+    return () => { live = false; };
+  }, [cursor && cursor.program, cursor && cursor.upto]);
+
+  const selectFinding = (finding) => {
+    setSelected(finding.id);
+    setDetail(null);
+    api.finding(finding.id).then(setDetail);
+    if (finding.target && finding.target.op_end !== null) moveTo(finding.target.program, finding.target.op_end + 1);
+    else if (finding.target) moveTo(finding.target.program, 0);
+    if (finding.at) { setFile(finding.at.file); setFocus(finding.at.line); }
+  };
+
+  const onLine = (line) => {
+    api.ops_at(`${file}:${line}`).then((reply) => {
+      if (reply.error) { setMessage(reply.error); return; }
+      if (reply.chosen) moveTo(reply.chosen.program, reply.chosen.op_end + 1);
+    });
+  };
+
+  const rerun = () => {
+    setBusy(true);
+    setMessage(null);
+    api.rerun().then((reply) => { setBusy(false); start(reply); });
+  };
+
+  const openRun = (ref) => api.open_run(ref).then(start);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (!cursor || !view || view.error || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+      const n = ops.length;
+      const moves = {
+        ArrowRight: () => cursor.upto + 1,
+        ArrowLeft: () => cursor.upto - 1,
+        ArrowDown: () => stepLine(ops, cursor.upto, 1),
+        ArrowUp: () => stepLine(ops, cursor.upto, -1),
+        "]": () => stepFunction(view.groups, cursor.upto, 1),
+        "[": () => stepFunction(view.groups, cursor.upto, -1),
+        Home: () => 0,
+        End: () => n,
+      };
+      const move = moves[event.key];
+      if (!move) return;
+      event.preventDefault();
+      moveTo(cursor.program, move());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cursor, view]);
+
+  if (message && !ov) return html`<p class="loading">${message}</p>`;
+  if (!ov) return html`<p class="loading">Loading the run…</p>`;
+
+  const finding = ov.findings.find((f) => f.id === selected);
+  const target = finding && finding.target && cursor && finding.target.program === cursor.program
+    && finding.target.op_start !== null ? { start: finding.target.op_start, end: finding.target.op_end } : null;
+  const programs = ov.programs.filter((p) => p.ops > 0);
+  const toggles = cursor ? (collapsed[cursor.program] || new Set()) : new Set();
+  const cursorLine = currentOp && currentOp.at && currentOp.at.startsWith(file + ":")
+    ? Number(currentOp.at.slice(file.length + 1)) : null;
+
+  return html`
+    <${Header} ov=${ov} busy=${busy} onRerun=${rerun} />
+    ${newer.length > 0 && html`
+      <div class="banner">A newer run of this script was recorded: <code>${newer[0].id}</code>
+        <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
+    ${message && html`<div class="banner warn" onClick=${() => setMessage(null)}>${message}</div>`}
+    ${ov.analysis.state !== "done" && html`<div class="banner warn">Analysis ${ov.analysis.state}${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
+    <main>
+      <aside class="left">
+        <div class="tabs">
+          ${[["findings", `Findings (${ov.findings.length})`], ["coverage", "Coverage"], ["runs", "Runs"]].map(([key, label]) => html`
+            <button class=${tab === key ? "active" : ""} onClick=${() => setTab(key)}>${label}</button>`)}
+        </div>
+        <div class="left-body">
+          ${diff && html`<${Comparison} diff=${diff} onJump=${moveTo} onClose=${() => setDiff(null)} />`}
+          ${tab === "findings" && (ov.findings.length === 0
+            ? html`<p class="muted">${Object.values(ov.coverage.checks).some((s) => !s.startsWith("skipped"))
+                ? "No problems found by the checks that ran. Skipped checks are listed under Coverage."
+                : "Nothing could be checked; see Coverage for why."}</p>`
+            : html`<ul class="findings">${ov.findings.map((f) => html`
+                <${FindingCard} finding=${f} selected=${f.id === selected} detail=${f.id === selected ? detail : null}
+                                onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }} />`)}</ul>`)}
+          ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} />`}
+          ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff} />`}
+        </div>
+      </aside>
+      <${Source} api=${api} file=${file} focus=${focus} cursorLine=${cursorLine}
+                 findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}
+                 onLine=${onLine} onHover=${setHoverLine} />
+      <section class="right">
+        <div class="circuit-head">
+          <select onChange=${(e) => moveTo(e.target.value, programs.find((p) => p.id === e.target.value).ops)}>
+            ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.executed ? ", executed" : ""})</option>`)}
+          </select>
+        </div>
+        ${view && !view.error && html`
+          <${Circuit} view=${view} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
+                      collapsed=${toggles}
+                      onPick=${(upto) => moveTo(cursor.program, upto)}
+                      onToggle=${(gi) => setCollapsed((all) => {
+                        const next = new Set(all[cursor.program] || []);
+                        if (next.has(gi)) next.delete(gi); else next.add(gi);
+                        return { ...all, [cursor.program]: next };
+                      })} />`}
+        ${cursor && html`
+          <${StatePane} program=${cursor.program} upto=${cursor.upto} state=${state}
+                        api=${{ bloch: (...a) => api.bloch(...a), drawing: (...a) => api.drawing(...a) }} />`}
+      </section>
+    </main>
+    <footer>
+      ${cursor && view && !view.error
+        ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${currentOp ? ` · last: ${currentOp.name} at ${currentOp.at || "?"}` : ""}</span>`
+        : html`<span>No circuit selected</span>`}
+      <span class="spacer" />
+      <span class="keys">← → instruction · ↑ ↓ line · [ ] function · Home End</span>
+    </footer>`;
+}
+
+whenReady().then((api) => render(html`<${App} api=${api} />`, document.getElementById("app")));

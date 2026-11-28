@@ -2,9 +2,9 @@
 
 QisDebug is published on [PyPI](https://pypi.org/project/qisdebug/).
 
-> **The 1.0 rewrite is in progress.** The `rewrite/1.0` branch records runs
-> and reports findings; the GUI and MCP server are not built yet. To use a released version, install 0.2 with
-> `pip install "qisdebug<1"`; its install guide is the
+> **1.0 is in beta.** `pip install --pre qisdebug` installs the 1.0
+> pre-release; without `--pre`, pip installs the newest stable release. 0.2
+> stays available with `pip install "qisdebug<1"`; its install guide is the
 > [0.2.0 INSTALL.md](https://github.com/kriss-u/QisDebug/blob/v0.2.0/INSTALL.md).
 
 ## Requirements
@@ -19,7 +19,7 @@ A virtual environment is strongly recommended:
 ```bash
 python -m venv .venv
 source .venv/bin/activate      # .venv\Scripts\activate on Windows
-pip install qisdebug
+pip install --pre qisdebug
 ```
 
 ### Optional extras
@@ -28,19 +28,27 @@ The base install holds everything needed to record a run and get findings:
 `qiskit`, `numpy` and `pydantic`. That includes the CLI, assertions and the
 `pytest --qisdebug` plugin. Each extra adds one surface or capability:
 
-| Extra | Adds | Enables | Status |
-| --- | --- | --- | --- |
-| `mcp` | `mcp>=2,<3` | The `qisdebug-mcp` server for coding agents | available |
-| `pretty` | `rich` | Colour and tables in CLI output | defined; output still plain |
-| `aer` | `qiskit-aer` | Aer as the shadow simulator for wider circuits | defined; Aer not used yet |
-| `gui` | `pywebview`, `matplotlib`, `pygments` | The native findings window | planned |
-| `qcec` | `mqt.qcec` | Equivalence checks for large circuits | planned |
-| `all` | every defined extra | | available |
+| Extra | Adds | Enables |
+| --- | --- | --- |
+| `gui` | `pywebview`, `pygments`, `matplotlib`, `pylatexenc` | `qisdebug show --gui`: the window, with source highlighting, Bloch spheres and Qiskit's circuit drawing |
+| `mcp` | `mcp>=2,<3` | The `qisdebug-mcp` server for coding agents |
+| `pretty` | `rich` | Colour in terminal output (only on a terminal, and never with `NO_COLOR` set) |
+| `aer` | `qiskit-aer` | Scripts that use Aer; qisdebug records Aer runs like any other backend |
+| `all` | every extra above | |
 
-A command that needs a missing extra prints the `pip install` line to run and
-exits with code 2, instead of failing with a traceback. For example,
-`qisdebug-mcp` without the `mcp` extra prints
-`pip install "qisdebug[mcp]"`.
+Without an extra, the feature that needs it tells you so and nothing else
+changes:
+
+| Missing | What happens |
+| --- | --- |
+| `gui` | `qisdebug show --gui` prints `pip install "qisdebug[gui]"` and exits 2. With pywebview but without matplotlib or pylatexenc, the window opens and its Bloch and drawing tabs say what to install. |
+| `mcp` | `qisdebug-mcp` prints `pip install "qisdebug[mcp]"` and exits 2. |
+| `pretty` | Output is plain text, sized to the terminal. |
+| `aer` | Nothing: qisdebug's own simulation uses Qiskit's `Statevector`. |
+
+On Linux, pywebview needs a GUI toolkit: install its GTK or Qt backend as
+described in the [pywebview installation guide](https://pywebview.flowrl.com/guide/installation.html).
+On macOS and Windows it uses the system's web view and needs nothing else.
 
 ## From source
 

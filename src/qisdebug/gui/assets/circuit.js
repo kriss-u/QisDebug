@@ -1,0 +1,232 @@
+// The circuit pane: an SVG drawing of one circuit from program(), laid out
+// group by group so a function's gates can collapse into one box. Only the
+// columns in view are drawn, so circuits with thousands of gates stay fast.
+import { h } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import htm from "htm";
+
+const html = htm.bind(h);
+
+const COL = 48;
+const ROW = 40;
+const LEFT = 52;
+const BAR = 24;
+const BOX = 30;
+const OVERSCAN = 8;
+
+const TARGET = {
+  cx: "x", ccx: "x", c3x: "x", c4x: "x", mcx: "x", rccx: "x",
+  cy: "y", cz: "z", ccz: "z", ch: "h", cp: "p", mcp: "p",
+  crx: "rx", cry: "ry", crz: "rz", cu: "u", cu1: "u1", cu3: "u3",
+  csx: "sx", c3sx: "sx", cs: "s", csdg: "sdg", cswap: "swap",
+};
+const CONTROLS = { ccx: 2, ccz: 2, rccx: 2, c3x: 3, c3sx: 3, c4x: 4, cswap: 1 };
+
+function controlCount(op) {
+  if (!(op.name in TARGET)) return 0;
+  if (op.name === "mcx" || op.name === "mcp") return op.qubits.length - 1;
+  return CONTROLS[op.name] ?? 1;
+}
+
+function rowsOf(op, numQubits) {
+  const rows = [...op.qubits, ...op.clbits.map((c) => numQubits + c)];
+  return [Math.min(...rows), Math.max(...rows)];
+}
+
+function shortParam(p) {
+  if (typeof p === "string") return p.length > 6 ? p.slice(0, 5) + "…" : p;
+  const ratio = p / Math.PI;
+  for (const d of [1, 2, 3, 4, 6, 8]) {
+    const n = Math.round(ratio * d);
+    if (n !== 0 && Math.abs(ratio * d - n) < 1e-9) {
+      const top = n === 1 ? "π" : n === -1 ? "-π" : `${n}π`;
+      return d === 1 ? top : `${top}/${d}`;
+    }
+  }
+  return p.toFixed(2);
+}
+
+// Each op goes in the first column free on every row it spans; groups are
+// fenced so that one function's gates never interleave with the next one's.
+export function layout(view, collapsed) {
+  const nq = view.program.num_qubits;
+  const free = new Array(nq + view.program.num_clbits).fill(0);
+  const position = new Map(view.ops.map((op, i) => [op.index, i]));
+  const items = [];
+  const spans = [];
+  let floor = 0;
+  view.groups.forEach((group, gi) => {
+    const first = position.get(group.op_start) ?? 0;
+    const last = position.get(group.op_end) ?? first;
+    const ops = view.ops.slice(first, last + 1);
+    if (collapsed.has(gi)) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const op of ops) {
+        const [a, b] = rowsOf(op, nq);
+        lo = Math.min(lo, a);
+        hi = Math.max(hi, b);
+      }
+      items.push({ kind: "group", group, gi, col: floor, lo, hi });
+      free.fill(floor + 1);
+      spans.push({ group, gi, start: floor, end: floor });
+      floor += 1;
+      return;
+    }
+    let end = floor;
+    for (const op of ops) {
+      const [lo, hi] = rowsOf(op, nq);
+      let col = floor;
+      for (let r = lo; r <= hi; r++) col = Math.max(col, free[r]);
+      for (let r = lo; r <= hi; r++) free[r] = col + 1;
+      items.push({ kind: "op", op, col, lo, hi });
+      end = Math.max(end, col);
+    }
+    spans.push({ group, gi, start: floor, end });
+    floor = Math.max(floor, ...free);
+  });
+  return { items, spans, columns: Math.max(floor, 1) };
+}
+
+const x = (col) => LEFT + col * COL + COL / 2;
+const CHAR = 6.2;
+
+function fit(text, width) {
+  const room = Math.floor(width / CHAR);
+  if (text.length <= room) return text;
+  return room <= 1 ? "" : text.slice(0, room - 1) + "…";
+}
+
+function opClass(op, props) {
+  const classes = ["op"];
+  if (op.index >= props.upto) classes.push("future");
+  if (op.index === props.upto - 1) classes.push("current");
+  const t = props.target;
+  if (t && op.index >= t.start && op.index <= t.end) classes.push("target");
+  if (props.hoverLine && op.at === props.hoverLine) classes.push("hover");
+  return classes.join(" ");
+}
+
+function box(cx, y1, y2, label, params) {
+  const top = y1 - BOX / 2;
+  const height = y2 - y1 + BOX;
+  return html`
+    <rect class="gate" x=${cx - BOX / 2 - 4} y=${top} width=${BOX + 8} height=${height} rx="4" />
+    <text class="gate-label" x=${cx} y=${(y1 + y2) / 2 + (params ? -2 : 4)}>${label}</text>
+    ${params && html`<text class="gate-param" x=${cx} y=${(y1 + y2) / 2 + 10}>${params}</text>`}`;
+}
+
+function drawOp(op, col, y) {
+  const cx = x(col);
+  const params = op.params.length ? op.params.map(shortParam).join(",") : "";
+  const label = op.name.length > 5 ? op.name.slice(0, 4) + "…" : op.name;
+  if (op.name === "barrier") {
+    const ys = op.qubits.map((q) => y(q));
+    return html`<line class="barrier" x1=${cx} x2=${cx}
+      y1=${Math.min(...ys) - ROW / 2 + 4} y2=${Math.max(...ys) + ROW / 2 - 4} />`;
+  }
+  if (op.name === "measure") {
+    const yq = y(op.qubits[0]);
+    const yc = y(null, op.clbits[0]);
+    return html`<line class="measure-line" x1=${cx} x2=${cx} y1=${yq} y2=${yc - 4} />
+      <path class="measure-arrow" d=${`M${cx - 4} ${yc - 8} L${cx + 4} ${yc - 8} L${cx} ${yc - 2} Z`} />
+      ${box(cx, yq, yq, "M", "")}`;
+  }
+  const controls = controlCount(op);
+  const ys = op.qubits.map((q) => y(q));
+  const lo = Math.min(...ys);
+  const hi = Math.max(...ys);
+  const target = TARGET[op.name] ?? op.name;
+  const stem = op.qubits.length > 1 && (controls > 0 || target === "swap")
+    ? html`<line class="wire-link" x1=${cx} x2=${cx} y1=${lo} y2=${hi} />`
+    : null;
+  const dots = ys.slice(0, controls).map((cy) => html`<circle class="control" cx=${cx} cy=${cy} r="5" />`);
+  const targets = ys.slice(controls);
+  let head;
+  if (target === "swap") {
+    head = targets.map((cy) => html`<path class="swap" d=${`M${cx - 6} ${cy - 6} L${cx + 6} ${cy + 6} M${cx + 6} ${cy - 6} L${cx - 6} ${cy + 6}`} />`);
+  } else if (controls > 0 && target === "x") {
+    const cy = targets[0];
+    head = html`<circle class="plus" cx=${cx} cy=${cy} r="11" />
+      <path class="plus-cross" d=${`M${cx - 11} ${cy} L${cx + 11} ${cy} M${cx} ${cy - 11} L${cx} ${cy + 11}`} />`;
+  } else if (controls > 0 && target === "z") {
+    head = html`<circle class="control" cx=${cx} cy=${targets[0]} r="5" />`;
+  } else if (controls > 0) {
+    head = box(cx, Math.min(...targets), Math.max(...targets), target, params);
+  } else {
+    head = box(cx, lo, hi, op.name === "reset" ? "|0⟩" : label, params);
+  }
+  return html`${stem}${dots}${head}`;
+}
+
+export function Circuit(props) {
+  const { view, collapsed, onPick, onToggle } = props;
+  const scroller = useRef(null);
+  const [viewport, setViewport] = useState([0, 60]);
+  const placed = layout(view, collapsed);
+  const nq = view.program.num_qubits;
+  const nc = view.program.num_clbits;
+  const showBar = view.groups.length > 1;
+  const top = showBar ? BAR : 6;
+  const y = (q, c) => top + (c === undefined || c === null ? q : nq + c) * ROW + ROW / 2;
+  const width = LEFT + placed.columns * COL + COL;
+  const height = top + (nq + nc) * ROW + 8;
+
+  const measure = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const first = Math.floor((el.scrollLeft - LEFT) / COL) - OVERSCAN;
+    const last = Math.ceil((el.scrollLeft + el.clientWidth - LEFT) / COL) + OVERSCAN;
+    setViewport([first, last]);
+  };
+  useEffect(measure, [view, collapsed]);
+
+  const current = placed.items.find((item) => item.kind === "op" && item.op.index === props.upto - 1)
+    ?? placed.items.find((item) => item.kind === "group" && item.group.op_end === props.upto - 1);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !current) return;
+    const cx = x(current.col);
+    if (cx < el.scrollLeft + LEFT || cx > el.scrollLeft + el.clientWidth - COL) {
+      el.scrollLeft = Math.max(0, cx - el.clientWidth / 2);
+    }
+  }, [props.upto, view]);
+
+  const [first, last] = viewport;
+  const visible = placed.items.filter((item) => item.col >= first && item.col <= last);
+  const cursorX = current ? x(current.col) + COL / 2 : LEFT;
+
+  return html`
+    <div class="circuit-scroll" ref=${scroller} onScroll=${measure}>
+      <svg class="circuit" width=${width} height=${height} role="img"
+           aria-label=${`circuit ${view.program.name || view.program.id}`}>
+        ${showBar && placed.spans.filter((s) => s.end >= first && s.start <= last).map((s) => html`
+          <g class="group-bar ${collapsed.has(s.gi) ? "collapsed" : ""}" onClick=${() => onToggle(s.gi)}>
+            <title>${s.group.function} (${s.group.file || "?"}), ops ${s.group.op_start}-${s.group.op_end}: click to ${collapsed.has(s.gi) ? "expand" : "collapse"}</title>
+            <rect x=${LEFT + s.start * COL + 2} y="3" width=${(s.end - s.start + 1) * COL - 4} height=${BAR - 8} rx="3" />
+            <text x=${LEFT + s.start * COL + 6} y=${BAR - 9}>${fit(s.group.function.split(".").pop(), (s.end - s.start + 1) * COL - 12)}</text>
+          </g>`)}
+        ${Array.from({ length: nq }, (_, q) => html`
+          <line class="wire" x1=${LEFT - 6} x2=${width} y1=${y(q)} y2=${y(q)} />
+          <text class="wire-label" x="8" y=${y(q) + 4}>q${q}</text>`)}
+        ${Array.from({ length: nc }, (_, c) => html`
+          <line class="cwire" x1=${LEFT - 6} x2=${width} y1=${y(null, c)} y2=${y(null, c)} />
+          <text class="wire-label" x="8" y=${y(null, c) + 4}>c${c}</text>`)}
+        ${visible.map((item) => item.kind === "group"
+          ? html`<g class=${`collapsed-group op ${item.group.op_end >= props.upto ? "future" : ""}`}
+                    onClick=${() => onPick(item.group.op_end + 1)}>
+              <title>${item.group.function}: ops ${item.group.op_start}-${item.group.op_end}</title>
+              <rect x=${x(item.col) - COL / 2 + 3} y=${y(item.lo) - BOX / 2} width=${COL - 6}
+                    height=${(item.hi - item.lo) * ROW + BOX} rx="4" />
+              <text class="gate-label" x=${x(item.col)} y=${(y(item.lo) + y(item.hi)) / 2 + 4}>
+                ${item.group.function.split(".").pop().slice(0, 5)}
+              </text>
+            </g>`
+          : html`<g class=${opClass(item.op, props)} onClick=${() => onPick(item.op.index + 1)}>
+              <title>#${item.op.index} ${item.op.name}${item.op.params.length ? `(${item.op.params.join(", ")})` : ""} on ${item.op.qubits.map((q) => "q" + q).join(", ")}${item.op.at ? "\n" + item.op.at : ""}</title>
+              ${drawOp(item.op, item.col, y)}
+            </g>`)}
+        <line class="cursor-line" x1=${cursorX} x2=${cursorX} y1=${top - 2} y2=${height - 4} />
+      </svg>
+    </div>`;
+}

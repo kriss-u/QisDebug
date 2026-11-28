@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -92,3 +93,13 @@ def program_named(run: Run, name: str) -> Program:
 def ops_of(run: Run, program: Program) -> list[Op]:
     """Return ``program``'s ops in order."""
     return sorted((o for o in run.ops if o.program == program.id), key=lambda o: o.index)
+
+
+CORPUS = Path(__file__).resolve().parent.parent / "bench" / "patterns"
+
+
+def record_script(script: str, cwd: Path, run_dir: Path, *args: str) -> Path:
+    """Record ``script`` with ``qisdebug run --json`` and return the run file's path."""
+    result = run_cli(["run", "--json", "--dir", str(run_dir), script, *args], cwd=cwd)
+    assert result.returncode == 0, result.stderr
+    return Path(json.loads(result.stdout[result.stdout.index('{\n  "run"') :])["run"])

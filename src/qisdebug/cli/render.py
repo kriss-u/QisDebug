@@ -4,15 +4,22 @@ Each function renders one :mod:`qisdebug.core.query` result: the verdict
 printed after a run and by ``qisdebug show``, one finding in full
 (``--finding``), what a line added (``--at``), an expectation report
 (``check``), the run list (``runs``) and a run comparison (``diff``).
-Output is plain aligned text; colour arrives with the ``pretty`` extra.
+
+Renderers return plain aligned text, which is what pipes, files and tests
+see. :func:`emit` adds colour on top when the stream is a terminal, the
+``pretty`` extra (``rich``) is installed and ``NO_COLOR`` is not set.
 """
 
 from __future__ import annotations
 
+import importlib.util
+import os
 import shutil
+import sys
 import textwrap
 import time
 from pathlib import Path
+from typing import TextIO
 
 from ..core.checks.expectations import ExpectationReport
 from ..core.model import Finding, Run
@@ -27,6 +34,38 @@ from ..core.query import (
 )
 
 TOP = 5
+COLOURS = (
+    (r"\bPROBLEM\b|\bFAIL\b|new finding:", "bold red"),
+    (r"\bWARNING\b", "bold yellow"),
+    (r"\bPASS\b|finding gone:", "bold green"),
+    (r"(?m)^skipped .*$|\bSKIPPED\b", "dim"),
+    (r"(?m)^\s*>.*$", "bold"),
+    (r"[\w./\\-]+\.py:\d+(#\d+)?", "cyan"),
+    (r"\b[A-Z]\d+-\d+\b", "magenta"),
+)
+
+
+def _colour(stream: TextIO) -> bool:
+    return (
+        stream.isatty()
+        and "NO_COLOR" not in os.environ
+        and importlib.util.find_spec("rich") is not None
+    )
+
+
+def emit(text: str, stream: TextIO | None = None) -> None:
+    """Print rendered ``text`` to ``stream`` (stdout by default), coloured on a terminal."""
+    out = stream if stream is not None else sys.stdout
+    if not _colour(out):
+        print(text, file=out)
+        return
+    from rich.console import Console
+    from rich.text import Text
+
+    styled = Text(text)
+    for pattern, style in COLOURS:
+        styled.highlight_regex(pattern, style)
+    Console(file=out, highlight=False, soft_wrap=True).print(styled)
 
 
 def _location(finding: Finding) -> str:

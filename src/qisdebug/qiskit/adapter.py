@@ -133,6 +133,10 @@ class QiskitAdapter:
         """Rebuild a circuit from recorded standard-gate ops."""
         return shadow.rebuild(ops, num_qubits, num_clbits)
 
+    def draw(self, circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
+        """Return Qiskit's matplotlib drawing of a prefix as PNG bytes."""
+        return shadow.draw(circuit_b64, upto, dark)
+
     def extras(self) -> dict[str, str]:
         """Return versions of optional Qiskit packages that are installed."""
         found = {}

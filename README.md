@@ -11,39 +11,43 @@
 
 A findings-first debugger for [Qiskit](https://www.ibm.com/quantum/qiskit).
 
-> **Status: 1.0 rewrite in progress.** Recording, findings, assertions and
-> the agent interface work on this branch: `QISDEBUG=1`, `qisdebug run` and
-> `qisdebug.start()`/`end()` record a run, `qisdebug run`/`qisdebug show`
-> report what looks wrong with the line that caused it, and `qisdebug check`,
-> `pytest --qisdebug` and the `qisdebug-mcp` server are available. The GUI
-> comes in the next stage. For a released version, install `pip install "qisdebug<1"`
-> (0.2), documented in the
-> [0.2.0 README](https://github.com/kriss-u/QisDebug/blob/v0.2.0/README.md).
+QisDebug records what happens to your circuits while your script runs
+(construction, transpilation, execution) without changing your code, then
+reports **findings**: short statements of what looks wrong, with the numbers
+behind them and the line of your own Python code that caused it.
 
-QisDebug 0.2 recorded everything that happened to a circuit (every gate,
-transpiler pass and simulator state) and let you replay it. Replay turned out
-not to find bugs: the record was complete, but nothing in it said which event
-was wrong. QisDebug 1.0 keeps the recording and changes what you get from it:
-a short list of **findings**. Each one says what looks wrong, shows the
-numbers behind it, and points to the line of your own Python code that caused
-it.
+> **1.0 is in beta.** Install the pre-release with `pip install --pre qisdebug`.
+> 1.0 replaces 0.2's API (see the
+> [migration guide](https://qisdebug.readthedocs.io/en/latest/migration.html));
+> 0.2 stays available with `pip install "qisdebug<1"`.
+
+QisDebug 0.2 recorded everything and let you replay it. Replay turned out not
+to find bugs: the record was complete, but nothing in it said which event was
+wrong. 1.0 keeps the recording and changes what you get from it.
 
 <!-- docs-intro-end -->
 
 <!-- docs-guide-start -->
 
-## What 1.0 will do
+## Quick start
 
-Recording, the checks, assertions, expectations and the MCP server are
-implemented. The GUI and baseline runs (marked *planned* below) are not yet.
-The full design is in
-[`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0_design.md),
-and the brainstorm that led to it is in
-[`docs/designs/qisdebug_1_0.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0.md).
+```bash
+pip install --pre "qisdebug[gui]"
+qisdebug run script.py            # or: QISDEBUG=1 python script.py
+qisdebug show --gui               # the newest run, in a window
+```
 
-### Recording without changing your code
+Real output from `qisdebug run buggy.py` on one of the bundled bug patterns
+(`bench/patterns/p01_compose_not_inplace`):
 
-Three ways to record a run, all leading to the same single session:
+```text
+qisdebug: 3 circuits recorded, 12 checks run, 1 problem(s), 0 warning(s)
+PROBLEM  R1  buggy.py:16  compose() returned a new circuit that is never used; the circuit it was
+                          called on is unchanged
+run file -> .qisdebug/runs/2026-11-28T07-57-26-897-buggy.qdrun
+```
+
+## Three ways to record, one session
 
 ```bash
 QISDEBUG=1 python script.py        # your normal command, with one variable set
@@ -60,112 +64,120 @@ qisdebug.end()
 
 Recording never changes the circuit, options or job your backend receives,
 and never sends extra jobs to hardware. When the script ends, qisdebug writes
-one run file under `.qisdebug/runs/` and your program exits. Analysis runs in
-a separate process (or in `qisdebug run` itself), so it never slows your
-program down. Add `.qisdebug/` to your project's `.gitignore`.
+one run file under `.qisdebug/runs/` and your program exits; the checks run
+in a separate process. Add `.qisdebug/` to your project's `.gitignore`.
 
-```bash
-qisdebug dump                      # the newest run, as JSON
-qisdebug doctor                    # versions, the startup hook, and which hook layers attach
-```
+## What it finds
 
-### Findings that point at code
+Every recorded gate carries the source line and call path that added it.
+The checks then look for:
 
-Each recorded gate carries the source line and call path that added it.
-After the run, checks look for problems:
-
-- **Structure rules that need run-time facts**, for example: a `compose()`
-  result that was never used, `measure_all()` added over existing classical
-  bits, a gate after a qubit's final measurement, a measured qubit that no
+- **Structure mistakes that need run-time facts**: a `compose()` result that
+  was never used, `measure_all()` over existing classical bits, a gate after a
+  qubit's final measurement, a classical bit overwritten, a measured qubit no
   gate touched, positional `assign_parameters` in a different order than
-  Qiskit binds, or an Estimator observable used without `apply_layout`.
-- **Built vs executed**: running an older version of a circuit than the one
-  you built, or a circuit transpiled for a different backend.
-- **Your own result lookups**: reading a counts key whose ideal probability
-  is about zero while the bit-reversed key holds the probability, which points
-  to a bit-order mistake.
-- **Expectations**: one-line assertions in your code
-  (`qisdebug.assert_state(qc, expected)`, `assert_distribution`,
-  `assert_equivalent`), which cost one check when nothing is recording and
-  report a failure as a finding; expected states written by you or a coding
-  agent and checked with `qisdebug check`; and (*planned*) a saved baseline
-  run.
-
-Real output from `qisdebug run buggy.py` on one of the bundled bug patterns
-(`bench/patterns/p04_bit_order_read`):
-
-```text
-qisdebug: 1 circuits recorded, 11 checks run, 1 problem(s), 0 warning(s)
-PROBLEM  C1  buggy.py:10  counts['10'] has ideal probability 0.00, but the bit-reversed
-                          key '01' has 1.00; Qiskit writes classical bit 0 on the right
-run file -> .qisdebug/runs/2026-11-27T17-53-45-826-buggy.qdrun
-```
+  Qiskit binds, an Estimator observable used without `apply_layout`.
+- **Built vs executed**: running an older version of the circuit than the one
+  you built, a circuit transpiled for a different backend, and an ideal
+  simulator returning an outcome your circuit cannot produce.
+- **Your own result lookups**: reading a counts key that has no probability
+  while its bit-reversed twin has it all, the classic bit-order mistake.
+- **Your expectations**: assertions in your code, and expected states written
+  by you or a coding agent.
 
 A check that could not run says why (`skipped A1 noisy or non-ideal
-backend`) instead of passing silently. The rule catalogue, R1 to R9, A1, A2
-and C1, is in the design document.
+backend`) instead of passing silently. The
+[rule catalogue](https://qisdebug.readthedocs.io/en/latest/rules.html) lists
+every rule, the fact it needs and its known false positives.
 
-**What it will not catch on its own:** a circuit that is wrong but valid,
-such as `crz` where `cp` was meant. The program does exactly what the code
-says, so qisdebug needs an assertion, a known-good baseline, or an agent that
-knows the intended algorithm. Given the intended state after a few lines,
-`qisdebug check` names the first line where the circuit departs from it:
+## What it will not find on its own
 
-```bash
-qisdebug check --expect expectations.json
-```
+A circuit that is wrong but valid, such as `crz` where `cp` was meant, does
+exactly what the code says. No rule can know you meant something else.
+QisDebug needs to be told what the circuit should do, with an assertion:
 
-```json
-{"expectations": [
-  {"at": "buggy.py:7", "state": {"00": [0.7071, 0], "01": [0.7071, 0]}},
-  {"at": "buggy.py:8", "state": {"00": [0.7071, 0], "11": [0.7071, 0]}}
-]}
+```python
+qisdebug.assert_state(qc, expected, label="phase kickback")
 ```
 
 ```text
-PASS     buggy.py:7  fidelity 1.0000
-FAIL     buggy.py:8  fidelity 0.2500
-1 passed, 1 failed, 0 skipped; first failing: buggy.py:8
+PROBLEM  D1  bug_1.py:36  assert_state 'phase kickback' failed: fidelity with the expected state is
+                          0.2134 (needs at least 0.999999)
 ```
 
-### Looking at findings
-
-- `qisdebug show [RUN]` prints the verdict for the newest (or given) run,
-  analysing it first if nothing has; `qisdebug analyze RUN --force` re-runs
-  the checks. Every command takes `--json`.
-- `qisdebug show --finding R1-1` prints one finding with its evidence, the
-  source around the line, the circuit around the op and the state there.
-  `qisdebug show --at buggy.py:16` (or `buggy.py:16#2` for a loop's second
-  turn) does the same for any line, finding or not.
-- `qisdebug runs` lists recorded runs; `qisdebug diff RUN_A RUN_B` names the
-  first op that differs between two runs, with the line on each side.
-- `pytest --qisdebug` records each test into its own run file; a failing
-  test's report lists the run file and its problem findings.
-- *Planned:* `qisdebug show --gui` opens a native window (pywebview) with three panes
-  (findings, your source, and the circuit and state) that all follow one
-  cursor. No HTML files or browser tabs are involved.
-- **Coding agents**: `qisdebug-mcp --root PROJECT` (the `mcp` extra) serves six
-  findings-first tools (`run`, `list_runs`, `get_finding`, `inspect`,
-  `check_expectation`, `diff_runs`), with replies capped at about 8 KB and
-  scripts outside the root refused. Agents with a shell can use
-  [`skills/qisdebug/SKILL.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/skills/qisdebug/SKILL.md), which teaches the
-  same workflow through the CLI.
-
-Run files never contain credentials. Tokens in arguments, environment
-variables or service objects are redacted when the file is written.
-
-### Install
+or with expected states at a few lines, which `qisdebug check` narrows down
+to the first line where the circuit departs from them:
 
 ```bash
-pip install qisdebug               # recording, checks, CLI, assertions, pytest plugin
-pip install "qisdebug[mcp]"        # qisdebug-mcp server for coding agents
-pip install "qisdebug[all]"        # every extra available so far
+qisdebug check --expect examples/phase_estimation_expectations.json
 ```
 
-*Planned:* `[gui]` (native window: pywebview, matplotlib, pygments), `[pretty]`
-(colour in CLI output), `[qcec]` (equivalence checks for large circuits). The
-`[aer]` extra installs Qiskit Aer; using it as the shadow simulator for wider
-circuits is planned.
+```text
+PASS     _qpe.py:28 (eval in superposition, target |1>)  fidelity 1.0000
+FAIL     phase_estimation_bug.py:32#1 (phase kicked back onto eval[0])  fidelity 0.8536
+...
+1 passed, 3 failed, 0 skipped; first failing: phase_estimation_bug.py:32#1
+```
+
+An assertion costs one check when nothing is recording, so it can stay in
+your code. `#1` names the first turn of the loop on that line.
+
+## Reading a run
+
+![The qisdebug window on examples/bug_1.py: the failed assertion, the source with the cursor's line highlighted, the circuit up to the cursor and the state after it](https://raw.githubusercontent.com/kriss-u/QisDebug/main/docs/images/qisdebug-window.png)
+
+- `qisdebug show --gui` opens a window with three panes that follow one
+  cursor: the findings, your source, and the circuit with the state after
+  the cursor. Click a finding, a source line or a gate to move the cursor;
+  the arrow keys step by instruction (left, right) or by source line (up,
+  down), and `[` `]` by function. The state pane shows probabilities with the
+  bit order labelled, the amplitudes, Bloch spheres and Qiskit's own drawing.
+  **Rerun** runs the script again and switches to the new run. The window
+  uses your operating system's own web view (pywebview); no HTML file or
+  browser tab is involved.
+- `qisdebug show` prints the verdict; `--finding R1-1` one finding with its
+  evidence, source, circuit and state; `--at file.py:16` the same for any
+  line. Every command takes `--json`.
+- `qisdebug runs` lists recorded runs, and `qisdebug diff RUN_A RUN_B` names
+  the first instruction that differs between two runs, with the line on each
+  side.
+- `pytest --qisdebug` records each test into its own run file; a failing
+  test's report lists its problem findings.
+
+## Coding agents
+
+`qisdebug-mcp --root PROJECT` (the `mcp` extra) serves six findings-first
+tools: `run`, `list_runs`, `get_finding`, `inspect`, `check_expectation` and
+`diff_runs`. Replies stay under about 8 KB, never include full statevectors,
+and scripts outside the root are refused. Agents with a shell can use
+[`skills/qisdebug/SKILL.md`](https://github.com/kriss-u/QisDebug/blob/main/skills/qisdebug/SKILL.md),
+which teaches the same workflow through the CLI. See the
+[agents guide](https://qisdebug.readthedocs.io/en/latest/agents.html).
+
+## Secrets
+
+Run files never contain credentials. Tokens in arguments, environment
+variables or service objects are redacted when the file is written, and
+source shown by any surface is scrubbed again when it is read. There is no
+switch to turn this off.
+
+## Install
+
+```bash
+pip install --pre qisdebug           # recording, checks, CLI, assertions, pytest plugin
+pip install --pre "qisdebug[gui]"    # the window
+pip install --pre "qisdebug[all]"    # every extra
+```
+
+| Extra | Adds |
+| --- | --- |
+| `gui` | the window (`pywebview`, `pygments`, `matplotlib`, `pylatexenc`) |
+| `mcp` | the `qisdebug-mcp` server for coding agents |
+| `pretty` | colour in terminal output (`rich`) |
+| `aer` | Qiskit Aer, for scripts that use it |
+
+A command that needs a missing extra prints the `pip install` line and exits
+with code 2. See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md).
 
 <!-- docs-guide-end -->
 

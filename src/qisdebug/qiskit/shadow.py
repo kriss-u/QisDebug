@@ -13,6 +13,7 @@ A recorded circuit is rebuilt from its QPY bytes and simulated with
 * :func:`equivalent` compares two circuits' unitaries up to global phase.
 * :func:`rebuild` turns recorded ops back into a circuit when no bytes of
   that program were stored.
+* :func:`draw` renders a prefix with Qiskit's matplotlib drawer, for the GUI.
 
 Circuits this cannot treat exactly are skipped with the reason: mid-circuit
 measurement, reset or control flow (``dynamic``), unbound parameters, and
@@ -21,6 +22,8 @@ anything larger than the memory budget allows.
 
 from __future__ import annotations
 
+import importlib.util
+import io
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -299,3 +302,24 @@ def load_circuit_file(path: Path) -> str:
     if data is None:
         raise ValueError(f"could not serialize the circuit in {path}")
     return data
+
+
+def draw(circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
+    """Return Qiskit's matplotlib drawing of the first ``upto`` instructions as PNG bytes.
+
+    The figure is built without pyplot, so drawing from a GUI worker thread
+    never touches the process's interactive backend.
+    """
+    for module, purpose in (("matplotlib", "matplotlib"), ("pylatexenc", "pylatexenc")):
+        if importlib.util.find_spec(module) is None:
+            return Skip(reason=f"the Qiskit drawing needs {purpose}: pip install \"qisdebug[gui]\"")
+    circuit = _prefix(circuit_b64, upto)
+    if isinstance(circuit, Skip):
+        return circuit
+    from matplotlib.figure import Figure
+
+    figure = Figure()
+    circuit.draw("mpl", ax=figure.add_subplot(), style="iqp-dark" if dark else "iqp", fold=-1)
+    buffer = io.BytesIO()
+    figure.savefig(buffer, format="png", dpi=110, bbox_inches="tight", transparent=True)
+    return buffer.getvalue()

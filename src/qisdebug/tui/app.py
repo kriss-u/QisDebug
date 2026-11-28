@@ -54,6 +54,11 @@ CURSOR_LINE = Style(bgcolor="#234a7d", bold=True)
 SHOWN_LINE = Style(bgcolor="#33373d")
 CURSOR_MARK = "▶ "
 RUNS_HINT = "Highlight a run: Enter opens it, c compares."
+
+
+def tab_title(key: str, name: str) -> str:
+    """Return a tab's title with its key drawn the way the footer draws keys."""
+    return f"[bold $footer-key-foreground]{key}[/] {name}"
 KEY_OWNERS = {"finding-list": "Findings", "coverage-list": "Coverage", "run-list": "Runs"}
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
 
@@ -290,13 +295,13 @@ class QisDebugApp(App[None]):
         with Horizontal(id="main"):
             with Vertical(id="left"):
                 with TabbedContent(id="tabs"):
-                    with TabPane("[b]1[/b] Findings", id="findings"):
+                    with TabPane(tab_title("1", "Findings"), id="findings"):
                         yield OptionList(id="finding-list")
                         with Pane(id="detail-box"):
                             yield Static("", id="detail")
-                    with TabPane("[b]2[/b] Coverage", id="coverage"):
+                    with TabPane(tab_title("2", "Coverage"), id="coverage"):
                         yield CoveragePane()
-                    with TabPane("[b]3[/b] Runs", id="runs"):
+                    with TabPane(tab_title("3", "Runs"), id="runs"):
                         yield RunsList(id="run-list")
                         with Pane(id="comparison-box"):
                             yield Static(RUNS_HINT, id="comparison")

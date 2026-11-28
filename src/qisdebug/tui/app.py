@@ -262,7 +262,7 @@ class QisDebugApp(App[None]):
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),
         Binding("j", "jump", "jump to difference", show=False),
-        Binding("1", "tab('findings')", "tabs", show=False),
+        Binding("1", "tab('findings')", "findings · coverage · runs", key_display="1 2 3"),
         Binding("2", "tab('coverage')", "coverage", show=False),
         Binding("3", "tab('runs')", "runs", show=False),
         Binding("less_than_sign", "resize('left', -4)", "resize", key_display="< > - +"),

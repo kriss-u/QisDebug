@@ -1,0 +1,192 @@
+"""The text of each pane, built from ``core.query`` results.
+
+These are plain functions from query models to ``rich`` text, so they can
+be tested without a terminal and read the same as the window's panes.
+"""
+
+from __future__ import annotations
+
+from rich.table import Table
+from rich.text import Text
+
+from ..core.model import Coverage, Finding, SourceLoc
+from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
+from ..core.viewer import Overview
+
+BAR_WIDTH = 20
+SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
+
+
+def location(at: SourceLoc | None) -> str:
+    """Return ``file:line``, or ``-`` when there is no location."""
+    return f"{at.file}:{at.line}" if at is not None else "-"
+
+
+def _short(value: object) -> str:
+    """Return ``value`` as text of at most 160 characters."""
+    text = value if isinstance(value, str) else repr(value)
+    return text if len(text) <= 160 else text[:157] + "…"
+
+
+def header(overview: Overview) -> Text:
+    """Return the top bar: run id, script, verdict and analysis state."""
+    text = Text()
+    text.append("qisdebug  ", style="bold")
+    text.append(overview.run_id, style="cyan")
+    text.append(f"  {overview.script or '(no script)'}  ")
+    if overview.analysing:
+        text.append("analysing…", style="yellow")
+    elif overview.analysis.state == "failed":
+        text.append(f"analysis failed: {overview.analysis.error or ''}", style="bold red")
+    else:
+        problems = f"{overview.problems} problem{'' if overview.problems == 1 else 's'}"
+        warnings = f"{overview.warnings} warning{'' if overview.warnings == 1 else 's'}"
+        text.append(f"{problems}, {warnings}", style="bold red" if overview.problems else "green")
+    return text
+
+
+def finding_label(finding: Finding) -> Text:
+    """Return a finding as its list entry: severity, rule, location, then the message."""
+    text = Text()
+    text.append(finding.severity.upper(), style=SEVERITY_STYLE.get(finding.severity, "bold"))
+    text.append(f"  {finding.rule}  ", style="bold")
+    text.append(location(finding.at), style="cyan")
+    text.append(f"\n{finding.message}")
+    return text
+
+
+def no_findings(overview: Overview) -> str:
+    """Return what the findings pane says when it has nothing to list."""
+    if overview.analysing:
+        return "Running the checks…"
+    if any(not status.startswith("skipped") for status in overview.coverage.checks.values()):
+        return "No problems found by the checks that ran. Skipped checks are listed under Coverage."
+    return "Nothing could be checked; see Coverage for why."
+
+
+def finding_detail(detail: FindingDetail) -> Text:
+    """Return a finding's evidence, next step and related locations."""
+    finding = detail.finding
+    text = Text()
+    text.append(f"{finding.id}  ", style="bold")
+    text.append(f"tier {finding.tier}\n", style="dim")
+    for key, value in finding.evidence.items():
+        if value is None or value == []:
+            continue
+        text.append(f"{key}: ", style="dim")
+        text.append(f"{_short(value)}\n")
+    if finding.next_step:
+        text.append(f"\n{finding.next_step}\n", style="italic")
+    if finding.related:
+        text.append("\nRelated: ", style="dim")
+        text.append(", ".join(location(r) for r in finding.related), style="cyan")
+        text.append("\n")
+    if detail.call_path:
+        text.append("Called from: ", style="dim")
+        text.append(" ← ".join(detail.call_path) + "\n")
+    return text
+
+
+def coverage(cover: Coverage) -> Text:
+    """Return every check's status, then hook layers not attached and recording errors."""
+    text = Text()
+    styles = {"ok": "green", "problem": "red", "warning": "yellow", "skipped": "dim"}
+    for rule, outcome in sorted(cover.checks.items()):
+        text.append(f"{rule:<4} ", style="bold")
+        text.append(f"{outcome}\n", style=styles.get(outcome.split(":")[0], ""))
+    if not cover.checks:
+        text.append("No checks have run yet.\n", style="dim")
+    gaps = [name for name, attached in cover.hooks.items() if not attached]
+    if gaps:
+        text.append(f"\nHook layers not attached: {', '.join(gaps)}\n", style="yellow")
+    if cover.missing_targets:
+        text.append(f"Missing patch targets: {', '.join(cover.missing_targets)}\n", style="yellow")
+    if cover.hook_errors:
+        text.append("\nRecording errors\n", style="bold")
+        for error in cover.hook_errors:
+            text.append(f"{error.hook}: ", style="bold")
+            text.append(f"{error.message}\n")
+    return text
+
+
+def run_label(summary: RunSummary, current: bool) -> Text:
+    """Return a run as its list entry."""
+    text = Text()
+    text.append(summary.id, style="bold cyan" if current else "cyan")
+    if current:
+        text.append("  (open)", style="dim")
+    verdict = (
+        f"{summary.problems} problem(s), {summary.warnings} warning(s)"
+        if summary.analysis == "done"
+        else summary.analysis
+    )
+    text.append(f"\n{summary.script or '-'} · {verdict}", style="dim")
+    return text
+
+
+def comparison(diff: RunDiff) -> Text:
+    """Return how two runs differ: per circuit, then findings gone and new."""
+    text = Text()
+    text.append(f"{diff.run_a} → {diff.run_b}\n", style="bold")
+    if not diff.programs:
+        text.append("No differences in the executed circuits.\n", style="dim")
+    for entry in diff.programs:
+        text.append(
+            f"{entry.name or entry.program_a}: size {entry.size_delta:+d}, "
+            f"depth {entry.depth_delta:+d}\n"
+        )
+        if entry.first_divergent_op is not None:
+            before = f"{entry.op_a.name} at {entry.at_a}" if entry.op_a else "(nothing)"
+            after = f"{entry.op_b.name} at {entry.at_b}" if entry.op_b else "(nothing)"
+            text.append(f"  first different op {entry.first_divergent_op}: {before} → {after}\n")
+        if entry.counts_total_variation is not None:
+            text.append(
+                f"  counts total variation {entry.counts_total_variation:.4f}\n", style="dim"
+            )
+    for key in diff.findings_only_in_a:
+        text.append(f"Finding gone: {key}\n", style="green")
+    for key in diff.findings_only_in_b:
+        text.append(f"New finding: {key}\n", style="red")
+    return text
+
+
+def _qubit_order(num_qubits: int) -> str:
+    """Return the qubit order of a basis label, as the window's axis shows it."""
+    labels = [f"q{num_qubits - 1 - i}" for i in range(num_qubits)]
+    return f"|{labels[0]} … q0⟩" if num_qubits > 6 else f"|{' '.join(labels)}⟩"
+
+
+def state(view: StateView | None) -> Table | Text:
+    """Return the state after the cursor: top amplitudes as bars, then each qubit's P(1)."""
+    if view is None:
+        return Text("Computing the state…", style="dim")
+    if view.skipped:
+        return Text(f"State not computed: {view.skipped}", style="dim")
+    table = Table(box=None, pad_edge=False, show_edge=False, expand=False)
+    table.add_column(_qubit_order(view.num_qubits or 0), style="bold")
+    table.add_column("probability", no_wrap=True)
+    table.add_column("amplitude", justify="right", style="dim")
+    for amplitude in view.top:
+        filled = round(amplitude.probability * BAR_WIDTH)
+        probability = Text("█" * filled, style="cyan")
+        probability.append("·" * (BAR_WIDTH - filled), style="dim")
+        probability.append(f" {amplitude.probability:.3f}")
+        table.add_row(
+            f"|{amplitude.basis}⟩",
+            probability,
+            f"{amplitude.magnitude:.3f} ∠ {amplitude.phase / 3.141592653589793:+.2f}π",
+        )
+    if view.bloch:
+        table.add_row("", "", "")
+        for qubit, (x, y, z) in enumerate(view.bloch):
+            length = (x * x + y * y + z * z) ** 0.5
+            note = "" if length > 0.99 else "  entangled or mixed"
+            table.add_row(f"q{qubit}", f"P(1) = {(1 - z) / 2:.3f}", f"|r| = {length:.2f}{note}")
+    return table
+
+
+def status(name: str, upto: int, ops: list[OpView]) -> str:
+    """Return the status line: where the cursor is and the instruction under it."""
+    current = ops[upto - 1] if upto > 0 else None
+    tail = f" · last: {current.name} at {current.at or '?'}" if current is not None else ""
+    return f"{name}: after {upto} of {len(ops)} instructions{tail}"

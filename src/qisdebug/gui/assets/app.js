@@ -104,7 +104,7 @@ function Coverage({ coverage }) {
       ${gaps.length > 0 && html`<p class="warn">Hook layers not attached: ${gaps.map(([n]) => n).join(", ")}</p>`}
       ${coverage.hook_errors.length > 0 && html`
         <h4>Recording errors</h4>
-        <ul>${coverage.hook_errors.map((e) => html`<li><code>${e.hook}</code> ${e.error}</li>`)}</ul>`}
+        <ul>${coverage.hook_errors.map((e) => html`<li><code>${e.hook}</code> ${e.message}</li>`)}</ul>`}
     </div>`;
 }
 
@@ -210,6 +210,9 @@ function App({ api }) {
   const start = (overview) => {
     if (overview.error) { setMessage(overview.error); return; }
     setOv(overview);
+    if (overview.analysis.state === "pending" || overview.analysis.state === "running") {
+      api.analyse().then((done) => (done.error ? setMessage(done.error) : start(done)));
+    }
     loaded.current = new Map();
     setViews({});
     setSelected(null);
@@ -329,7 +332,8 @@ function App({ api }) {
       <div class="banner">A newer run of this script was recorded: <code>${newer[0].id}</code>
         <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
     ${message && html`<div class="banner warn" onClick=${() => setMessage(null)}>${message}</div>`}
-    ${ov.analysis.state !== "done" && html`<div class="banner warn">Analysis ${ov.analysis.state}${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
+    ${ov.analysis.state === "failed" && html`<div class="banner warn">Analysis failed${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
+    ${ov.analysis.state !== "done" && ov.analysis.state !== "failed" && html`<div class="banner">Analysing the run… findings appear when the checks finish.</div>`}
     <main>
       <aside class="left">
         <div class="tabs">
@@ -339,7 +343,9 @@ function App({ api }) {
         <div class="left-body">
           ${diff && html`<${Comparison} diff=${diff} onJump=${moveTo} onClose=${() => setDiff(null)} />`}
           ${tab === "findings" && (ov.findings.length === 0
-            ? html`<p class="muted">${Object.values(ov.coverage.checks).some((s) => !s.startsWith("skipped"))
+            ? html`<p class="muted">${ov.analysis.state === "pending" || ov.analysis.state === "running"
+                ? "Running the checks…"
+                : Object.values(ov.coverage.checks).some((s) => !s.startsWith("skipped"))
                 ? "No problems found by the checks that ran. Skipped checks are listed under Coverage."
                 : "Nothing could be checked; see Coverage for why."}</p>`
             : html`<ul class="findings">${ov.findings.map((f) => html`

@@ -39,8 +39,9 @@ dependencies = [
 mcp = ["mcp>=2,<3"]
 pretty = ["rich>=13"]
 gui = ["pywebview>=5", "pygments>=2.12", "matplotlib>=3.7", "pylatexenc>=2.10"]
+tui = ["textual>=1.0"]
 aer = ["qiskit-aer>=0.15"]
-all = ["qisdebug[mcp,pretty,gui,aer]"]
+all = ["qisdebug[mcp,pretty,gui,tui,aer]"]
 dev = [
     "pytest>=7",
     "hypothesis>=6",
@@ -48,6 +49,7 @@ dev = [
     "import-linter>=2.1",
     "mcp>=2,<3",
     "rich>=13",
+    "textual>=1.0",
     # pywebview pulls pythonnet on Windows, which lags new Python releases;
     # the bridge tests need no window, and pyright runs on Linux.
     "pywebview>=5; sys_platform != 'win32'",
@@ -62,7 +64,7 @@ dev = [
     "twine>=6",
     "python-semantic-release>=10.7,<11",
 ]
-docs = ["sphinx>=7", "furo>=2024.1", "myst-parser>=2", "sphinx-autodoc-typehints>=1.25"]
+docs = ["sphinx>=7", "furo>=2024.1", "myst-parser>=2", "sphinx-autodoc-typehints>=1.25", "textual>=1.0"]
 
 [project.urls]
 Homepage = "https://github.com/kriss-u/QisDebug"
@@ -99,28 +101,44 @@ forbidden_modules = [
     "qisdebug.qiskit",
     "qisdebug.cli",
     "qisdebug.gui",
+    "qisdebug.tui",
     "qisdebug.mcp",
     "qiskit",
     "qiskit_aer",
+    "textual",
 ]
 
 [[tool.importlinter.contracts]]
 name = "the CLI never imports the SDK or its adapter"
 type = "forbidden"
 source_modules = ["qisdebug.cli"]
-forbidden_modules = ["qisdebug.qiskit", "qisdebug.gui", "qisdebug.mcp", "qiskit", "qiskit_aer", "mcp"]
+forbidden_modules = [
+    "qisdebug.qiskit", "qisdebug.gui", "qisdebug.tui", "qisdebug.mcp", "qiskit", "qiskit_aer", "mcp", "textual",
+]
 
 [[tool.importlinter.contracts]]
 name = "the GUI never imports the SDK, its adapter or another surface"
 type = "forbidden"
 source_modules = ["qisdebug.gui"]
-forbidden_modules = ["qisdebug.qiskit", "qisdebug.cli", "qisdebug.mcp", "qiskit", "qiskit_aer", "mcp"]
+forbidden_modules = [
+    "qisdebug.qiskit", "qisdebug.cli", "qisdebug.tui", "qisdebug.mcp", "qiskit", "qiskit_aer", "mcp",
+]
+
+[[tool.importlinter.contracts]]
+name = "the terminal view never imports the SDK, its adapter or another surface"
+type = "forbidden"
+source_modules = ["qisdebug.tui"]
+forbidden_modules = [
+    "qisdebug.qiskit", "qisdebug.cli", "qisdebug.gui", "qisdebug.mcp", "qiskit", "qiskit_aer", "mcp",
+]
 
 [[tool.importlinter.contracts]]
 name = "the MCP server never imports the SDK, its adapter or another surface"
 type = "forbidden"
 source_modules = ["qisdebug.mcp"]
-forbidden_modules = ["qisdebug.qiskit", "qisdebug.cli", "qisdebug.gui", "qiskit", "qiskit_aer"]
+forbidden_modules = [
+    "qisdebug.qiskit", "qisdebug.cli", "qisdebug.gui", "qisdebug.tui", "qiskit", "qiskit_aer", "textual",
+]
 
 [[tool.importlinter.contracts]]
 name = "only qisdebug.mcp.server imports the MCP SDK"
@@ -130,6 +148,7 @@ source_modules = [
     "qisdebug.qiskit",
     "qisdebug.cli",
     "qisdebug.gui",
+    "qisdebug.tui",
     "qisdebug.mcp.tools",
 ]
 forbidden_modules = ["mcp"]

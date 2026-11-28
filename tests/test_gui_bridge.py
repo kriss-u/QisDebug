@@ -152,14 +152,14 @@ def test_highlight_wraps_tokens_and_keeps_line_count() -> None:
 
 
 def test_bridge_reads_runs_only_through_core_query() -> None:
-    """The bridge imports nothing from core but query, errors, the model and the file suffix."""
+    """The bridge imports nothing from core but query, viewer, runfile, errors and the model."""
     tree = ast.parse(Path(bridge_module.__file__).read_text(encoding="utf-8"))
     imported = {
         node.module
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom) and node.module and node.level == 2
     }
-    assert imported == {"core", "core.errors", "core.model", "core.runfile"}
+    assert imported == {"core", "core.errors", "core.model"}
 
 
 def test_open_window_needs_the_gui_extra(monkeypatch: pytest.MonkeyPatch) -> None:

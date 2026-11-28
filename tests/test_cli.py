@@ -83,8 +83,62 @@ def test_show_gui_starts_the_window_in_a_child(
 
     monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
     monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(cli, "has_display", lambda: True)
     assert _main(capsys, "show", str(p01_run), "--gui")[0] == 0
-    assert [c[1:] for c in calls] == [["-m", "qisdebug.gui", str(p01_run)]]
+    assert _main(capsys, "show", str(p01_run), "--tui")[0] == 0
+    assert [c[1:] for c in calls] == [
+        ["-m", "qisdebug.gui", str(p01_run)],
+        ["-m", "qisdebug.tui", str(p01_run)],
+    ]
+
+
+def test_viewers_say_what_is_missing(
+    p01_run: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No display: --gui points to --tui. No Textual: --tui names the tui extra."""
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(cli, "has_display", lambda: False)
+    code, _, err = _main(capsys, "show", str(p01_run), "--gui")
+    assert code == 2 and "use --tui" in err
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: None)
+    code, _, err = _main(capsys, "show", str(p01_run), "--tui")
+    assert code == 2 and 'pip install "qisdebug[tui]"' in err
+
+
+def test_has_display(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Linux needs DISPLAY or WAYLAND_DISPLAY; macOS over SSH needs a forwarded one too."""
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "SSH_CONNECTION", "SSH_TTY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    assert not cli.has_display()
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert cli.has_display()
+    monkeypatch.delenv("WAYLAND_DISPLAY")
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    assert cli.has_display()
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.1 22 10.0.0.2 22")
+    assert not cli.has_display()
+
+
+def test_run_opens_a_viewer_and_checks_expectations(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """run --tui opens the view on the new run before the verdict; --expect adds the report."""
+    p13 = CORPUS / "p13_iqft_missing_swaps"
+    expectations = str(p13 / "expectations.json")
+    opened: list[tuple[Path, str]] = []
+    monkeypatch.setattr(cli, "_open_viewer", lambda path, kind: opened.append((path, kind)) or 0)
+    monkeypatch.chdir(p13)
+    runs = str(tmp_path / "runs")
+    arguments = ["run", "--tui", "--expect", expectations, "--fail-on-findings", "--dir", runs]
+    code, _, err = _main(capsys, *arguments, "buggy.py")
+    assert code == cli.EXIT_FINDINGS
+    assert len(opened) == 1 and opened[0][1] == "tui" and opened[0][0].suffix == ".qdrun"
+    assert "first failing: buggy.py:27" in err
+    arguments = ["run", "--json", "--expect", expectations, "--dir", runs]
+    code, out, _ = _main(capsys, *arguments, "buggy.py")
+    report = json.loads(out[out.index('{\n  "run"') :])["expectations"]
+    assert code == 0 and report["first_failing"] == "buggy.py:27" and report["failed"] == 1
 
 
 def test_analyze_and_dump(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:

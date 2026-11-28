@@ -8,12 +8,16 @@ Commands in this release:
   process with ``QISDEBUG=1``; if this interpreter's ``.pth`` startup hook does
   not fire, the child starts the session through ``qisdebug._startup``
   instead. The script's exit code becomes this command's exit code.
+  ``--gui`` or ``--tui`` then opens the run in the window or the terminal
+  view at once, while it is analysed; ``--expect FILE`` also evaluates
+  expectations, as ``qisdebug check`` does.
 * ``qisdebug show [RUN] [--json]`` -- print the verdict: findings, skipped
   checks and coverage gaps. Analyses the run first if nothing else has.
   ``--finding ID`` prints one finding in full (evidence, source, circuit
   and state); ``--at FILE:LINE[#K]`` (or ``CIRCUIT:OP``) prints what that
   line added and the state after it, with or without a finding. ``--gui``
-  opens the run in the qisdebug window (the ``gui`` extra) instead.
+  opens the run in the qisdebug window (the ``gui`` extra) and ``--tui`` in
+  the terminal view (the ``tui`` extra) instead.
 * ``qisdebug check [RUN] --expect FILE`` -- evaluate expected states,
   distributions or marginals at source lines and report the first failing
   one.
@@ -44,7 +48,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..core import analyzer, query, runfile, session
-from ..core.checks.expectations import ExpectationSet
+from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
 from ..core.errors import ExtraMissingError, QisDebugError
 from ..core.model import Run
@@ -70,6 +74,10 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help=f"exit {EXIT_FINDINGS} when a problem is found",
     )
+    viewer = run.add_mutually_exclusive_group()
+    viewer.add_argument("--gui", action="store_true", help="then open the run in the window")
+    viewer.add_argument("--tui", action="store_true", help="then open the run in the terminal")
+    run.add_argument("--expect", type=Path, help="also evaluate this expectations JSON file")
     run.add_argument("-m", dest="module", help="run a module, as python -m does")
     run.add_argument("target", nargs=argparse.REMAINDER, help="script.py [args...], or args for -m")
 
@@ -80,6 +88,7 @@ def _parser() -> argparse.ArgumentParser:
     target.add_argument("--finding", metavar="ID", help="one finding in full (id or number)")
     target.add_argument("--at", metavar="FILE:LINE[#K]", help="what a line added, and the state")
     target.add_argument("--gui", action="store_true", help="open the run in the qisdebug window")
+    target.add_argument("--tui", action="store_true", help="open the run in the terminal view")
     show.add_argument("--program", help="with --at: the circuit, when a line built several")
     show.add_argument("--top-k", type=int, default=query.DEFAULT_TOP_K, help="amplitudes shown")
 
@@ -203,20 +212,34 @@ def _run(args: argparse.Namespace) -> int:
     if run_path is None:
         print("qisdebug: the script ended without writing a run file", file=sys.stderr)
         return code
-    run = analyzer.analyze(run_path)
+    expectations = _expectations(args.expect) if args.expect is not None else None
+    if args.gui or args.tui:
+        _open_viewer(run_path, "gui" if args.gui else "tui")
+    run = analyzer.ensure_analyzed(run_path)
+    report = (
+        query.check_expectations(run, expectations, args.expect.parent.resolve())
+        if expectations is not None and args.expect is not None
+        else None
+    )
     if args.json:
-        print(json.dumps(_summary(run, run_path, code), indent=2))
+        summary = _summary(run, run_path, code)
+        if report is not None:
+            summary["expectations"] = report.model_dump(mode="json")
+        print(json.dumps(summary, indent=2))
     else:
         render.emit(verdict(run, run_path), sys.stderr)
-    if args.fail_on_findings and any(f.severity == "problem" for f in run.findings) and code == 0:
+        if report is not None:
+            render.emit(render.expectation_report(report), sys.stderr)
+    failed = any(f.severity == "problem" for f in run.findings) or bool(report and report.failed)
+    if args.fail_on_findings and failed and code == 0:
         return EXIT_FINDINGS
     return code
 
 
 def _show(args: argparse.Namespace) -> int:
+    if args.gui or args.tui:
+        return _open_viewer(query.resolve_run(args.run), "gui" if args.gui else "tui")
     path, run = query.load(args.run)
-    if args.gui:
-        return _open_window(path)
     if args.finding is not None:
         detail = query.finding_detail(run, args.finding, args.top_k)
         if args.json:
@@ -238,22 +261,46 @@ def _show(args: argparse.Namespace) -> int:
     return 0
 
 
-def _open_window(path: Path) -> int:
-    """Open the window in a child process, so the CLI never imports the GUI package."""
-    if importlib.util.find_spec("webview") is None:
-        raise ExtraMissingError("gui", "qisdebug show --gui")
-    return subprocess.run([sys.executable, "-m", "qisdebug.gui", str(path)], check=False).returncode
+def has_display() -> bool:
+    """Return whether a window can open here: not over SSH without a forwarded display."""
+    forwarded = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    if sys.platform.startswith("linux"):
+        return forwarded
+    if sys.platform == "darwin" and (os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY")):
+        return forwarded
+    return True
+
+
+def _open_viewer(path: Path, kind: str) -> int:
+    """Open the window or the terminal view in a child process, so the CLI imports neither."""
+    if kind == "gui":
+        if importlib.util.find_spec("webview") is None:
+            raise ExtraMissingError("gui", "the qisdebug window")
+        if not has_display():
+            raise QisDebugError(
+                "no display to open a window on (an SSH session without a forwarded display?); "
+                "use --tui for the same view in this terminal"
+            )
+    elif importlib.util.find_spec("textual") is None:
+        raise ExtraMissingError("tui", "the qisdebug terminal view")
+    command = [sys.executable, "-m", f"qisdebug.{kind}", str(path)]
+    return subprocess.run(command, check=False).returncode
+
+
+def _expectations(path: Path) -> list[Expectation]:
+    """Return the expectations in the JSON file at ``path``."""
+    try:
+        return ExpectationSet.model_validate_json(path.read_bytes()).expectations
+    except OSError as error:
+        raise QisDebugError(f"cannot read {path}: {error}") from error
+    except ValidationError as error:
+        raise QisDebugError(f"{path} is not a valid expectations file: {error}") from error
 
 
 def _check(args: argparse.Namespace) -> int:
-    try:
-        expectations = ExpectationSet.model_validate_json(args.expect.read_bytes())
-    except OSError as error:
-        raise QisDebugError(f"cannot read {args.expect}: {error}") from error
-    except ValidationError as error:
-        raise QisDebugError(f"{args.expect} is not a valid expectations file: {error}") from error
+    expectations = _expectations(args.expect)
     _, run = query.load(args.run)
-    report = query.check_expectations(run, expectations.expectations, args.expect.parent.resolve())
+    report = query.check_expectations(run, expectations, args.expect.parent.resolve())
     if args.json:
         _print_json(report.model_dump(mode="json"))
     else:
@@ -311,6 +358,7 @@ def _doctor(args: argparse.Namespace) -> int:
         "pylatexenc",
         "mcp",
         "rich",
+        "textual",
         "mqt.qcec",
     ):
         try:

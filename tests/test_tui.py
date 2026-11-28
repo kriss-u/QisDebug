@@ -1,0 +1,254 @@
+"""The terminal view: stepping, the text circuit, and the app driven headlessly with Textual.
+
+Textual's ``run_test`` runs the real app without a terminal, so unlike the
+window's test this one needs no display and runs everywhere.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import shutil
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import pytest
+from _helpers import CORPUS, record_script, unanalysed_copy
+from textual.pilot import Pilot
+from textual.widgets import OptionList, Static
+
+from qisdebug import tui
+from qisdebug.core import query, viewer
+from qisdebug.core.model import Program
+from qisdebug.core.query import OpGroup, OpView, ProgramView
+from qisdebug.tui import app as app_module
+from qisdebug.tui import cursor, diagram, views
+from qisdebug.tui.app import QisDebugApp, SourceView
+
+Steps = Callable[[Pilot[None]], Awaitable[None]]
+
+P01 = CORPUS / "p01_compose_not_inplace"
+
+
+def _op(index: int, name: str, qubits: list[int], at: str, **extra: object) -> OpView:
+    fields = {"index": index, "name": name, "qubits": qubits, "at": at, **extra}
+    return OpView.model_validate(fields)
+
+
+def _view(ops: list[OpView], groups: list[OpGroup], qubits: int = 3) -> ProgramView:
+    program = Program(id="p", name="demo", num_qubits=qubits, num_clbits=0)
+    return ProgramView(program=program, ops=ops, layers=[], groups=groups, depth=0, executed=False)
+
+
+OPS = [
+    _op(0, "h", [0], "a.py:3"),
+    _op(1, "h", [1], "a.py:3"),
+    _op(2, "cx", [0, 2], "a.py:4"),
+    _op(3, "h", [1], "a.py:5"),
+    _op(4, "measure", [0], "a.py:9", clbits=[0]),
+]
+GROUPS = [
+    OpGroup(function="prepare", op_start=0, op_end=1),
+    OpGroup(function="entangle", op_start=2, op_end=3),
+    OpGroup(function="<module>", op_start=4, op_end=4),
+]
+
+
+def test_stepping_matches_the_window() -> None:
+    """Lines step over every op one line added; functions over whole groups; bounds hold."""
+    assert cursor.step_line(OPS, 0, 1) == 2
+    assert cursor.step_line(OPS, 2, 1) == 3
+    assert cursor.step_line(OPS, 2, -1) == 0
+    assert cursor.step_function(GROUPS, 0, 1) == 2
+    assert cursor.step_function(GROUPS, 2, 1) == 4
+    assert cursor.step_function(GROUPS, 4, -1) == 2
+    assert cursor.step_function(GROUPS, 5, 1) == 5
+    assert cursor.moved(OPS, GROUPS, 5, "next") == 5
+    assert cursor.moved(OPS, GROUPS, 0, "previous") == 0
+    assert cursor.moved(OPS, GROUPS, 3, "last") == 5
+    assert cursor.split_at("dir/a.py:12") == ("dir/a.py", 12)
+    assert cursor.split_at(None) is None
+
+
+def test_cells_draw_controls_targets_and_measurements() -> None:
+    """Controls are ■, X targets ⊕, others the base gate with its angle as a multiple of π."""
+    assert diagram.cells(_op(0, "cx", [0, 2], "")) == {0: "■", 2: "⊕"}
+    assert diagram.cells(_op(0, "ccx", [0, 1, 2], "")) == {0: "■", 1: "■", 2: "⊕"}
+    assert diagram.cells(_op(0, "crz", [1, 0], "", params=[1.5707963267948966])) == {
+        1: "■",
+        0: "rz(π/2)",
+    }
+    assert diagram.cells(_op(0, "measure", [2], "", clbits=[1])) == {2: "M1"}
+    assert diagram.cells(_op(0, "ry", [0], "", params=[1.1])) == {0: "ry(1.1)"}
+    assert diagram.cells(_op(0, "barrier", [0, 1], "")) == {0: "░", 1: "░"}
+
+
+def test_layout_packs_within_groups_and_folds() -> None:
+    """Ops share a column only when their rows don't overlap, and never across groups."""
+    columns = diagram.layout(_view(OPS, GROUPS))
+    assert [c.ops for c in columns] == [[0, 1], [2], [3], [4]]
+    folded = diagram.layout(_view(OPS, GROUPS), {1})
+    expected = [([0, 1], None), ([2, 3], "entangle"), ([4], None)]
+    assert [(c.ops, c.folded) for c in folded] == expected
+
+
+def test_draw_keeps_the_cursor_in_view() -> None:
+    """A narrow drawing still holds the cursor's column, marked with ▼, and says what is hidden."""
+    many = [_op(i, "h", [i % 3], "a.py:1") for i in range(60)]
+    rows = diagram.draw(_view(many, [OpGroup(function="f", op_start=0, op_end=59)]), 30, 20)
+    assert len(rows) == 2 + 5
+    assert "▼" in rows[1].plain
+    assert "more" in rows[0].plain and "before" in rows[0].plain
+
+
+@pytest.fixture(scope="module", name="runs")
+def _runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """Record p01 buggy and fixed into one directory."""
+    directory = tmp_path_factory.mktemp("tui-runs")
+    return {
+        "buggy": record_script("buggy.py", P01, directory),
+        "fixed": record_script("fixed.py", P01, directory),
+    }
+
+
+def _drive(app: QisDebugApp, steps: Steps) -> None:
+    """Run ``app`` headlessly, wait for it to settle, then run ``steps`` with its pilot."""
+
+    async def main() -> None:
+        async with app.run_test(size=(160, 40)) as pilot:
+            await _settle(app, pilot)
+            await steps(pilot)
+
+    asyncio.run(main())
+
+
+async def _settle(app: QisDebugApp, pilot: Pilot[None]) -> None:
+    """Wait until every worker has finished and the screen has caught up."""
+    for _ in range(3):
+        await app.workers.wait_for_complete()
+        await pilot.pause(0.1)
+
+
+def _text(app: QisDebugApp, selector: str) -> str:
+    return str(app.query_one(selector, Static).render())
+
+
+def _options(widget: OptionList) -> list[str]:
+    return [str(widget.get_option_at_index(i).prompt) for i in range(widget.option_count)]
+
+
+def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
+    """The p01 run opens on R1 with its line marked; the keys move the cursor like the window's."""
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[None]) -> None:
+        seen["top"] = _text(app, "#top")
+        seen["findings"] = " ".join(_options(app.query_one("#finding-list", OptionList)))
+        seen["finding_line"] = str(app.query_one("#source", SourceView).finding_line)
+        for key, name in (("home", "home"), ("right", "right"), ("end", "end")):
+            await pilot.press(key)
+            await _settle(app, pilot)
+            seen[name] = _text(app, "#status")
+        seen["state"] = _text(app, "#state")
+        seen["circuit"] = _text(app, "#circuit")
+
+    _drive(app, steps)
+    assert "1 problem, 0 warnings" in seen["top"]
+    assert "PROBLEM  R1  buggy.py:16" in seen["findings"]
+    assert seen["finding_line"] == "16"
+    assert "after 0 of 2 instructions" in seen["home"]
+    assert "after 1 of 2 instructions" in seen["right"]
+    assert "after 2 of 2 instructions" in seen["end"]
+    assert "measures or resets" in seen["state"]
+    assert "M0" in seen["circuit"] and "M1" in seen["circuit"]
+
+
+def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
+    """In the runs tab, c compares the highlighted run and Enter opens it."""
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, str] = {}
+    fixed = query.run_id(runs["fixed"])
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("3")
+        listed = app.query_one("#run-list", OptionList)
+        listed.focus()
+        listed.highlighted = next(
+            i for i in range(listed.option_count) if listed.get_option_at_index(i).id == fixed
+        )
+        await pilot.press("c")
+        await _settle(app, pilot)
+        seen["comparison"] = _text(app, "#comparison")
+        await pilot.press("enter")
+        await _settle(app, pilot)
+        seen["top"] = _text(app, "#top")
+
+    _drive(app, steps)
+    assert "Finding gone: R1 buggy.py:16" in seen["comparison"]
+    assert fixed in seen["top"] and "0 problems" in seen["top"]
+
+
+def test_opens_before_analysis_and_fills_in(runs: dict[str, Path], tmp_path: Path) -> None:
+    """A run nobody has analysed opens at once, then shows its findings when the checks finish."""
+    fresh = unanalysed_copy(runs["buggy"], tmp_path / runs["buggy"].name)
+    assert viewer.overview(fresh).analysing
+    first = views.header(viewer.overview(fresh)).plain
+    app = QisDebugApp(fresh)
+    seen: dict[str, str] = {}
+
+    async def steps(_pilot: Pilot[None]) -> None:
+        seen["top"] = _text(app, "#top")
+
+    _drive(app, steps)
+    assert "analysing" in first
+    assert "1 problem" in seen["top"]
+
+
+def test_rerun_switches_to_the_new_run(runs: dict[str, Path], tmp_path: Path) -> None:
+    """r reruns the script through core.viewer and opens the run file it wrote."""
+    directory = tmp_path / "runs"
+    directory.mkdir()
+    original = directory / runs["buggy"].name
+    shutil.copy(runs["buggy"], original)
+    newer = directory / "2099-01-01T00-00-00-000-buggy.qdrun"
+
+    def runner(command: list[str], cwd: Path) -> int:
+        assert command[1:4] == ["-m", "qisdebug", "run"] and cwd == P01
+        shutil.copy(runs["fixed"], newer)
+        return 0
+
+    app = QisDebugApp(original, runner)
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("r")
+        await _settle(app, pilot)
+
+    _drive(app, steps)
+    assert app.path == newer
+
+
+def test_terminal_view_reads_runs_only_through_core() -> None:
+    """The app imports from core only query, viewer, runfile, errors and the model."""
+    tree = ast.parse(Path(app_module.__file__).read_text(encoding="utf-8"))
+    imported = {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module and node.level == 2
+    }
+    assert imported == {"core", "core.errors", "core.model", "core.query"}
+
+
+def test_open_tui_needs_the_tui_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without Textual, open_tui raises ExtraMissingError with the install line."""
+    monkeypatch.setattr(tui.importlib.util, "find_spec", lambda name: None)
+    with pytest.raises(tui.ExtraMissingError, match=r"qisdebug\[tui\]"):
+        tui.open_tui("x.qdrun")
+
+
+def test_module_entry_reports_errors(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """python -m qisdebug.tui on a missing run exits 2 with the reason."""
+    from qisdebug.tui.__main__ import main
+
+    assert main([str(tmp_path / "missing.qdrun")]) == 2
+    assert "no run file" in capsys.readouterr().err

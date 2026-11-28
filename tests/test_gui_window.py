@@ -8,14 +8,14 @@ stepping keys move the cursor, and the state and comparison panes fill.
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from _helpers import CORPUS, record_script
+from _helpers import CORPUS, record_script, unanalysed_copy
+from pydantic import BaseModel
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("QISDEBUG_TEST_GUI") != "1" or importlib.util.find_spec("webview") is None,
@@ -48,7 +48,7 @@ def click(window, selector, text):
     time.sleep(1.5)
 
 def drive(window):
-    wait(window, "document.querySelector('header') !== null && document.querySelector('.state-body') !== null")
+    wait(window, "document.querySelector('.finding .rule') !== null && document.querySelector('.state-body') !== null")
     time.sleep(1.5)
     footer = "document.querySelector('footer').innerText"
     out["findings"] = window.evaluate_js("[...document.querySelectorAll('.finding .rule')].map(e => e.innerText)")
@@ -70,13 +70,22 @@ print(json.dumps(out))
 """
 
 
-def test_window_renders_and_steps(tmp_path: Path) -> None:
-    """The p01 run opens on its R1 finding; keys step the cursor; Compare shows the diff."""
-    runs = tmp_path / "runs"
-    buggy = record_script("buggy.py", CORPUS / "p01_compose_not_inplace", runs)
-    record_script("fixed.py", CORPUS / "p01_compose_not_inplace", runs)
+class Seen(BaseModel):
+    """What the driver read off the page."""
+
+    findings: list[str]
+    finding_line: str | None
+    gates: int
+    home: str
+    right: str
+    state: str
+    compare: str | None
+
+
+def _drive(run: Path) -> Seen:
+    """Open the window on ``run`` in a child process, drive it, and return what it showed."""
     driven = subprocess.run(
-        [sys.executable, "-c", DRIVER, str(buggy)],
+        [sys.executable, "-c", DRIVER, str(run)],
         env={**os.environ, "MPLBACKEND": "Agg"},
         capture_output=True,
         text=True,
@@ -84,11 +93,22 @@ def test_window_renders_and_steps(tmp_path: Path) -> None:
         check=False,
     )
     assert driven.returncode == 0, driven.stderr
-    seen = json.loads(driven.stdout.strip().splitlines()[-1])
-    assert seen["findings"] == ["R1"]
-    assert seen["finding_line"] == "16"
-    assert seen["gates"] == 2
-    assert "after 0 of 2 instructions" in seen["home"]
-    assert "after 1 of 2 instructions" in seen["right"]
-    assert "measures or resets" in seen["state"]
-    assert "Finding gone: R1 buggy.py:16" in seen["compare"]
+    return Seen.model_validate_json(driven.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.parametrize("analysed", [True, False], ids=["analysed", "unanalysed"])
+def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
+    """The p01 run opens on its R1 finding (after analysing it if needed); keys step; Compare."""
+    runs = tmp_path / "runs"
+    buggy = record_script("buggy.py", CORPUS / "p01_compose_not_inplace", runs)
+    record_script("fixed.py", CORPUS / "p01_compose_not_inplace", runs)
+    if not analysed:
+        buggy = unanalysed_copy(buggy, buggy.with_name("2000-01-01T00-00-00-000-buggy.qdrun"))
+    seen = _drive(buggy)
+    assert seen.findings == ["R1"]
+    assert seen.finding_line == "16"
+    assert seen.gates == 2
+    assert "after 0 of 2 instructions" in seen.home
+    assert "after 1 of 2 instructions" in seen.right
+    assert "measures or resets" in seen.state
+    assert "Finding gone: R1 buggy.py:16" in (seen.compare or "")

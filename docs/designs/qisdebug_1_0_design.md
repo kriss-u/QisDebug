@@ -52,7 +52,6 @@ The audience is anyone writing Qiskit code who suspects a bug in their circuits,
 *   **Exact checks for dynamic circuits** (mid-circuit measurement, reset, control flow). These are reported as `skipped: dynamic`.
 *   **Detecting bugs no check has an oracle for.** If a circuit is wrong but valid (for example `crz` where `cp` was meant), qisdebug reports nothing unless an assertion, a saved run or an agent supplies the intended behaviour. The documentation says so.
 *   **Any HTML file output**, including a static report and notebook HTML rendering. Some browsers block opening local HTML files.
-*   **An interactive terminal UI.** The 1.0 CLI prints reports. An interactive TUI may return later as an extra.
 *   **Several concurrent recording sessions in one process.**
 *   **Recording child processes** (for example `multiprocessing` workers).
 *   **Reproducing the Bugs4Q benchmark**, which targets older Qiskit releases. It is an optional evaluation for the thesis phase.
@@ -73,7 +72,7 @@ The audience is anyone writing Qiskit code who suspects a bug in their circuits,
 ### CUJ 1: A user finds a bug without changing their code
 
 *   **Given**: A Qiskit script that builds a circuit with `qc.compose(sub)` and no `inplace=True`, so the subroutine is silently dropped. The user only sees that the counts look wrong. qisdebug is installed with the `gui` extra.
-*   **When**: The user runs `QISDEBUG=1 python script.py`, then `qisdebug show --gui`.
+*   **When**: The user runs `qisdebug run --gui script.py` (or `--tui` in a terminal without a display; or `QISDEBUG=1 python script.py`, then `qisdebug show --gui`).
 *   **Then**: stderr shows one line when recording starts and one when the script exits, saying the run was recorded and is being analysed in the background. The script exits without waiting for analysis. `qisdebug show --gui` opens on one problem finding at the `compose` line, with the source line highlighted and the Built circuit showing the subroutine missing. If the background analysis has not finished, the window shows "analysing…" and updates when it does.
 
 ### CUJ 2: A bit-order misread is caught from the user's own lookup
@@ -298,7 +297,7 @@ The run writer is the only code that writes run files, and it applies brief sect
 
 ### Surfaces
 
-All three surfaces are thin readers over `core.query`. That module loads a run into memory and offers these functions:
+All four surfaces are thin readers over `core.query`; the two interactive ones also share `core.viewer` (an overview that can be shown before analysis ends, newer runs of the same script, and rerun). That module loads a run into memory and offers these functions:
 
 - `runs()`
 - `load(run)`
@@ -323,6 +322,7 @@ The surfaces use them like this:
   - comparisons opened from findings, and Rerun, which runs the same `qisdebug run` command again and switches to the new file
 
   The bridge exposes only `core.query` calls and keeps no debugging state. The page uses vendored Preact with `htm`, with no build step.
+- **Terminal view (TUI).** The window's three panes and cursor in Textual, for terminals with no display (SSH, containers), as the `tui` extra. The circuit is drawn in text from `program()`, the state as probability bars, amplitudes and per-qubit P(1) (no Bloch spheres or Qiskit drawing). Same stepping keys; Tab moves into the findings and runs lists.
 - **MCP.** The 6 tools from brief section 12:
   - `run` starts `qisdebug run --json` as a child process, with a timeout that sends `SIGTERM` and then `SIGKILL`.
   - The other five tools are `core.query` calls on files.
@@ -394,8 +394,8 @@ Alternatives came from the brainstorm (brief "Alternatives Weighed") and from th
 | Perfetto or another generic trace viewer | Mature timeline UI | Knows nothing about circuits, states or counts | Rejected in review. At most an optional export for pass timing |
 | Qiskit's text or matplotlib drawing as the main circuit view | No drawing code to write | Can't be clicked or linked to source lines | Rejected in drafting. SVG drawn from the run's ops is the main view; the matplotlib drawing is a toggle |
 | Keep vanilla JavaScript for the new GUI | No dependency | A three-pane app sharing one cursor needs components and state; the 0.2 `app.js` became hard to change this way | Rejected in drafting. Vendored Preact with `htm`, about 10 KB, no build step |
-| Opening a GUI window automatically after every run | One less command | Wrong for terminals, CI and agents | Rejected in review. `qisdebug show --gui` opens it |
-| Keep the Textual TUI and the print/input loop | Interactive terminal debugging | Two more surfaces, about 2,200 lines, and the only reason `textual` was a core dependency | Rejected in review. A report CLI; a TUI may return as an extra |
+| Opening a GUI window automatically after every run | One less command | Wrong for terminals, CI and agents | Rejected in review. It opens on request: `qisdebug run --gui` (or `--tui`), or `qisdebug show --gui` for an earlier run |
+| Keep the Textual TUI and the print/input loop | Interactive terminal debugging | Two more surfaces, about 2,200 lines, and the only reason `textual` was a core dependency | Rejected in review for 0.2's TUI. **Reversed in part by author in stage 3c:** without a display (SSH to a cluster, a container) the window cannot open, and the report CLI made a person chain `show --finding`/`--at` commands. A new terminal view mirrors the window over `core.query` as the `tui` extra; 0.2's replay TUI stays deleted |
 | Every feature lands in GUI, CLI and MCP together (0.2 rule) | Surfaces stay equal | Triples the cost of every check and blocks staged releases | Rejected in review. Replaced by findings parity: every finding is reachable from all three, through `core.query` |
 
 ### Agent interface
@@ -447,7 +447,6 @@ Alternatives came from the brainstorm (brief "Alternatives Weighed") and from th
 *   **Ideal vs noisy.** A warning against a predicted success probability, or per-line noise attribution.
 *   **Live pause.** Live-pause breakpoints, built on the recorder's subscriber hook.
 *   **Editor integration.** A DAP replay adapter over the run file, and SARIF export of findings to editors.
-*   **Interactive terminal UI** as a `tui` extra over `core.query`.
 *   **Child-process recording**, with one run file per process merged by `qisdebug combine`, like coverage.py.
 *   **Bugs4Q evaluation** in a pinned old-Qiskit environment, for the thesis.
 
@@ -455,7 +454,7 @@ Alternatives came from the brainstorm (brief "Alternatives Weighed") and from th
 
 ## Detailed Implementation Plan
 
-The work lands in five stages on one branch line, with a pre-release after stage 3b:
+The work lands in six stages on one branch line, with a pre-release after stage 3c:
 
 | Stage | Content | Release |
 | --- | --- | --- |
@@ -463,7 +462,8 @@ The work lands in five stages on one branch line, with a pre-release after stage
 | 1 | Recording core | none |
 | 2 | Shadow simulation and the first checks | none |
 | 3a | Assertions and the agent interface | none |
-| 3b | CLI and GUI | `1.0.0b1` |
+| 3b | CLI and GUI | none |
+| 3c | Terminal view and one-command viewing | `1.0.0b1` |
 | 4 | Baseline diff and transpile equivalence | `1.0.0` |
 
 Every file the plan touches is listed below in the stage where it changes. "Delete" means removed from the tree; git history keeps it.
@@ -765,7 +765,7 @@ The window opens on a run, follows one cursor across the three panes, steps by i
 - **Images.** `gui/images.py` draws only the Bloch spheres. The probability histogram is drawn by the page as bars, with the qubit order labelled (`|q1 q0⟩`). Qiskit's own drawing comes through a new adapter method, `draw(circuit_b64, upto, dark) -> bytes | Skip`, and `core.query.drawing`, because the GUI may not import Qiskit; it builds the figure without pyplot so it can run on pywebview's worker threads. `StateView` gains `bloch` (per-qubit Bloch vectors from the reduced density matrices).
 - **New query functions.** `query.source_file(run, file)` returns a whole source file, scrubbed, with the lines that added instructions marked; it refuses any file the run attributes nothing to, so the bridge cannot be used to read arbitrary files. `RunSummary` gains `cwd`, so "a newer run of this script" means the same script in the same directory.
 - **Circuit layout.** `circuit.js` lays out gates per function group, fencing groups so that a collapsed function is one box; `program().layers` is still returned and used for `depth`. Only columns in view are drawn.
-- **Loading waits for analysis.** CUJ 1 has the window show "analysing" and update; the bridge's first `overview()` goes through `ensure_analyzed`, so the window shows "Loading the run…" until the findings exist.
+- **Loading waits for analysis.** CUJ 1 has the window show "analysing" and update; the bridge's first `overview()` goes through `ensure_analyzed`, so the window shows "Loading the run…" until the findings exist. (Fixed in stage 3c.)
 - **Rerun** runs `python -m qisdebug run --dir RUN_DIR SCRIPT ARGS` in the recorded `cwd` and switches to the new file. It is refused when the run had no script, when the script is gone, or when an argument was redacted (the run file no longer holds the real value). The page polls `watch_runs()` every 3 seconds and offers a newer run of the same script in a banner.
 - **Comparisons** open from the Runs tab (Compare with any run in the directory), using the stage 3a `diff`; clicking the first different instruction moves the cursor. Opening comparisons from findings arrives with the stage 4 findings that carry one (baseline and failing-pass).
 - **Rich output.** Renderers still return plain text (what pipes, files and tests see); `render.emit` colours it with regexes through `rich`, only on a terminal and never with `NO_COLOR` set.
@@ -773,6 +773,28 @@ The window opens on a run, follows one cursor across the three panes, steps by i
 - **Files.** `_frontends/` and the 0.2 tests were already deleted with the 0.2 code; `tests/test_cli.py` is new rather than rewritten. `docs/conf.py` needed no change. New: `docs/images/qisdebug-window.png` (rendered from the window's DOM with headless Chrome, since screen capture was unavailable), `examples/phase_estimation_expectations.json`, and `tests/test_gui_window.py`, which drives the real window through `evaluate_js` and runs only with `QISDEBUG_TEST_GUI=1`, since it needs a display.
 - **Examples** use `BasicSimulator` so they run on a plain install; `teleport_noisy_hardware.py` uses `GenericBackendV2` with noise instead of `qiskit-ibm-runtime`'s `FakeManilaV2`. `bug_1_fixed.py` keeps the same `assert_state` as `bug_1.py`, so the walkthrough shows it pass.
 - **Known gaps.** In a notebook, a finding's location is the kernel's temporary file for the cell, deleted when the kernel stops, so its source excerpt is unavailable afterwards. A1 and A2 have no corpus pattern that makes them fire, only unit tests of their statistics. The page's JavaScript is tested only by the opt-in window test.
+
+### Stage 3c: terminal view and one-command viewing (pre-release `1.0.0b1`)
+
+Added after stage 3b, when testing showed that a person without a display had only report commands, and that seeing a run took two commands. The design above is updated to match.
+
+| File | Action | What and why |
+| --- | --- | --- |
+| `src/qisdebug/core/viewer.py` | Create | What the window and the terminal view share: `Overview` (shown before analysis has finished, with `analysing`), `analysed_overview`, `newer_runs`, `rerun_refusal`, `rerun`, and the `python -m` entry both use. Moved out of `gui/bridge.py` so the two cannot drift. |
+| `src/qisdebug/tui/__init__.py`, `__main__.py` | Create | `available()`, `open_tui(run)`, and `python -m qisdebug.tui RUN`, which `qisdebug show --tui` starts as a child, like the window. |
+| `src/qisdebug/tui/app.py`, `app.tcss` | Create | The Textual app: top bar, banner, findings/coverage/runs tabs, source pane (drawn a line at a time, click a marked line to move the cursor), circuit and state, status line and key footer. Reading, analysing and states run on worker threads. |
+| `src/qisdebug/tui/cursor.py` | Create | The cursor and the stepping rules, the same as the page's `stepLine`/`stepFunction`. |
+| `src/qisdebug/tui/diagram.py` | Create | The circuit in text: columns packed within function groups (as the SVG is), `■`/`⊕` for controls and targets, angles as multiples of π, folding a group to one block, and only the columns that fit, kept around the cursor. |
+| `src/qisdebug/tui/views.py` | Create | Each pane's text from query models, testable without a terminal. |
+| `src/qisdebug/gui/bridge.py`, `assets/app.js` | Modify | The bridge delegates to `core.viewer`; `overview()` no longer waits for analysis and a new `analyse()` does, so the window opens at once with "Analysing the run…" and fills in (CUJ 1 as written). The Coverage tab printed recording errors from a field that does not exist (`error`; it is `message`). |
+| `src/qisdebug/cli/main.py` | Modify | `show --tui`; `run --gui`/`--tui` open the view on the new run while it is analysed, then print the verdict; `run --expect FILE` evaluates expectations in the same command (in `--json` as `expectations`; failures count for `--fail-on-findings`). `--gui` with no display (Linux without `DISPLAY`/`WAYLAND_DISPLAY`, macOS over SSH without one) says to use `--tui`. `doctor` lists textual. |
+| `src/qisdebug/qiskit/shadow.py`, `checks.py` | Modify | Every shadow function runs on one long-lived thread. With the viewers calling from short-lived worker threads, Qiskit 2.6.2 crashed the interpreter in `qpy.load` (inside its Rust allocator) on a new thread once earlier threads that had used it were gone; it did not reproduce in a plain thread loop, so the fix keeps all of qisdebug's reader-side Qiskit work on a single thread instead of depending on the trigger. R9's circuit load goes through `shadow` for the same reason. |
+| `pyproject.toml` | Modify | `tui = ["textual>=1.0"]`, in `all` and `dev`. A sixth import contract keeps `qisdebug.tui` away from the adapter, Qiskit, the MCP SDK and the other surfaces; the others forbid `qisdebug.tui`, and core and the CLI forbid `textual`. |
+| `tests/test_tui.py` | Create | Stepping, cells, packing and folding, the window kept around the cursor, and the real app through Textual's `run_test` (no terminal needed, so it runs in CI): opens on R1 at `buggy.py:16`, keys step, runs tab compares and opens, a run nobody analysed opens and fills in, rerun switches. |
+| `tests/test_parity.py` | Modify | The terminal view is a fifth surface: its finding entries and Coverage tab match the CLI for every corpus pattern. |
+| `tests/test_cli.py`, `tests/test_gui_window.py` | Modify | The new flags and the display check; the window test also opens an unanalysed run. |
+
+Known gaps: a circuit composed into another and never run on its own may have no recorded bytes at some prefixes, so its state shows "no recorded circuit bytes hold this point" in both views.
 
 ### Stage 4: baseline diff and transpile equivalence (release `1.0.0`)
 

@@ -18,15 +18,25 @@ A recorded circuit is rebuilt from its QPY bytes and simulated with
 Circuits this cannot treat exactly are skipped with the reason: mid-circuit
 measurement, reset or control flow (``dynamic``), unbound parameters, and
 anything larger than the memory budget allows.
+
+Every public function runs on one long-lived thread of its own, one call at
+a time. The window and the terminal view call in from short-lived worker
+threads, and Qiskit 2.6's allocator crashed the interpreter in ``qpy.load``
+on a new thread once earlier threads that had used it were gone. The cached
+circuits are also shared objects, which this keeps to a single thread.
 """
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import io
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 import numpy as np
 
@@ -45,6 +55,24 @@ DYNAMIC = frozenset(
 DYNAMIC_REASON = "dynamic circuit (mid-circuit measurement, reset or control flow)"
 
 
+_THREAD_NAME = "qisdebug-shadow"
+_SHADOW = ThreadPoolExecutor(max_workers=1, thread_name_prefix=_THREAD_NAME)
+Params = ParamSpec("Params")
+Result = TypeVar("Result")
+
+
+def _serialised(function: Callable[Params, Result]) -> Callable[Params, Result]:
+    """Return ``function`` run on the shadow thread, waiting for its result."""
+
+    @functools.wraps(function)
+    def on_shadow_thread(*args: Params.args, **kwargs: Params.kwargs) -> Result:
+        if threading.current_thread().name.startswith(_THREAD_NAME):
+            return function(*args, **kwargs)
+        return _SHADOW.submit(function, *args, **kwargs).result()
+
+    return on_shadow_thread
+
+
 @lru_cache(maxsize=CACHED_CIRCUITS)
 def _load_cached(circuit_b64: str) -> Any:
     return convert.circuit_from_b64(circuit_b64)
@@ -58,12 +86,34 @@ def _load(circuit_b64: str) -> Any:
         return Skip(reason=f"could not load the circuit ({type(error).__name__})")
 
 
+@_serialised
 def circuit_length(circuit_b64: str) -> int | Skip:
     """Return the number of instructions in a recorded circuit."""
     circuit = _load(circuit_b64)
     return circuit if isinstance(circuit, Skip) else len(circuit.data)
 
 
+@_serialised
+def gate_usage(
+    circuit_b64: str, ignored: frozenset[str]
+) -> tuple[set[frozenset[int]], set[str]] | Skip:
+    """Return the qubit pairs two-qubit gates act on and the gate names a circuit uses."""
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    pairs: set[frozenset[int]] = set()
+    names: set[str] = set()
+    for instruction in circuit.data:
+        name = instruction.operation.name
+        if name in ignored:
+            continue
+        names.add(name)
+        if len(instruction.qubits) == 2:
+            pairs.add(frozenset(circuit.find_bit(q).index for q in instruction.qubits))
+    return pairs, names
+
+
+@_serialised
 def exact_distribution(
     circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
 ) -> dict[str, float] | Skip:
@@ -187,6 +237,7 @@ def _prefix(circuit_b64: str, upto: int | None) -> Any:
     return prefix
 
 
+@_serialised
 def prefix_state(circuit_b64: str, upto: int | None, budget: Budget) -> Amplitudes | Skip:
     """Return the statevector after ``upto`` instructions, over all of the circuit's qubits."""
     circuit = _prefix(circuit_b64, upto)
@@ -216,6 +267,7 @@ def _state_of(circuit: Any, budget: Budget) -> Amplitudes | Skip:
         return Skip(reason=f"cannot simulate exactly ({type(error).__name__})")
 
 
+@_serialised
 def prefix_distribution(
     circuit_b64: str, upto: int | None, budget: Budget
 ) -> dict[str, float] | Skip:
@@ -240,6 +292,7 @@ def prefix_distribution(
     }
 
 
+@_serialised
 def equivalent(a_b64: str, b_b64: str, budget: Budget, upto: int | None = None) -> bool | Skip:
     """Return whether two unitaries agree up to global phase, ignoring final measurements.
 
@@ -265,6 +318,7 @@ def equivalent(a_b64: str, b_b64: str, budget: Budget, upto: int | None = None) 
         return Skip(reason=f"cannot compare as unitaries ({type(error).__name__})")
 
 
+@_serialised
 def rebuild(ops: list[Op], num_qubits: int, num_clbits: int) -> str | Skip:
     """Rebuild a circuit from recorded standard-gate ops and return it as base64 QPY."""
     from qiskit import QuantumCircuit
@@ -288,6 +342,7 @@ def rebuild(ops: list[Op], num_qubits: int, num_clbits: int) -> str | Skip:
     return data if data is not None else Skip(reason="could not serialize the rebuilt circuit")
 
 
+@_serialised
 def load_circuit_file(path: Path) -> str:
     """Read a QPY or OpenQASM 2/3 file and return its first circuit as base64 QPY."""
     from qiskit import qasm2, qasm3, qpy
@@ -304,6 +359,7 @@ def load_circuit_file(path: Path) -> str:
     return data
 
 
+@_serialised
 def draw(circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
     """Return Qiskit's matplotlib drawing of the first ``upto`` instructions as PNG bytes.
 

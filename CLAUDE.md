@@ -27,9 +27,11 @@ The `rewrite/1.0` branch has removed the 0.2 implementation and is building
 1.0 in stages. Stages 0 (pattern corpus), 1 (recording core), 2 (shadow
 simulation, analyzer, rules R1-R9, A1, A2, C1), 3a (assertions and D1,
 `core.query`, `qisdebug check`/`runs`/`diff`/`show --finding`/`--at`, the
-6-tool MCP server, the skill, `pytest --qisdebug`) and 3b (the pywebview
+6-tool MCP server, the skill, `pytest --qisdebug`), 3b (the pywebview
 window, `show --gui`, colour through `rich`, findings parity tests, ported
-examples, the 1.0 docs) are done. Merging to `beta` publishes `1.0.0b1`.
+examples, the 1.0 docs) and 3c (the Textual terminal view, `run --gui/--tui`,
+`run --expect`, `core.viewer`) are done. Merging to `beta` publishes
+`1.0.0b1`.
 Stage 4 (baseline diff and transpile equivalence, release `1.0.0`) is next.
 The source of truth for the design is:
 
@@ -118,22 +120,26 @@ off. Source excerpts read for display are scrubbed again.
 ### Surfaces are thin readers
 
 - The CLI (`argparse`), the GUI (pywebview, local assets, Preact via `htm`,
-  no build step) and the MCP server (6 findings-first tools) only call
-  `core.query` over run files. They never compute findings.
+  no build step), the terminal view (Textual, the `tui` extra, for machines
+  without a display) and the MCP server (6 findings-first tools) only call
+  `core.query` (and, for the two interactive ones, `core.viewer`) over run
+  files. They never compute findings.
 - **Findings parity**: every finding, coverage entry and state view is
-  reachable from all three, checked by golden-file tests. Interaction
-  (clicking, stepping) is GUI-only.
+  reachable from all four, checked by golden-file tests. Interaction
+  (clicking, stepping) is in the GUI and the terminal view only.
+- `qisdebug run --gui` / `--tui` record a script and open the view in one
+  command; nothing opens a window unless asked.
 - No HTML file output of any kind. Some browsers block local HTML files.
-- The GUI follows one cursor, a position in the run, across three panes:
-  findings, source, and circuit and state. There are no watch, mark or
-  breakpoint control rows.
+- The GUI and the terminal view follow one cursor, a position in the run,
+  across three panes: findings, source, and circuit and state. There are no
+  watch, mark or breakpoint control rows.
 
 ### Package layout and import rules
 
 `qisdebug.core` (SDK-neutral; stdlib, numpy, pydantic only) ←
 `qisdebug.qiskit` (the adapter; the only package importing qiskit) ←
-`qisdebug.cli`, `qisdebug.gui`, `qisdebug.mcp` (never import each other or
-the adapter). These rules are enforced by `import-linter`, and a CI job
+`qisdebug.cli`, `qisdebug.gui`, `qisdebug.tui`, `qisdebug.mcp` (never import
+each other or the adapter). These rules are enforced by `import-linter`, and a CI job
 imports `core` without qiskit installed.
 
 ## Build Order
@@ -146,12 +152,12 @@ Stages from the design document's implementation plan:
 2. Shadow simulation, analyzer (detached and reader fallback), structure,
    pipeline and read checks
 3a. Assertions, `core.query`, the MCP server, skill, pytest plugin
-3b. CLI and GUI → `1.0.0b1`
+3b. CLI and GUI
+3c. Terminal view and one-command viewing → `1.0.0b1`
 4. Baseline diff and transpile equivalence → `1.0.0`
 
 Deferred: Cirq adapter, dynamic-circuit checks, ideal vs noisy, live pause,
-DAP/SARIF, an interactive TUI, child-process recording, and a Bugs4Q
-evaluation for the thesis.
+DAP/SARIF, child-process recording, and a Bugs4Q evaluation for the thesis.
 
 ## Engineering Conventions
 
@@ -182,7 +188,6 @@ evaluation for the thesis.
   backends
 - Exact checks for dynamic circuits (reported as `skipped: dynamic`)
 - Any HTML file output
-- An interactive terminal UI in 1.0
 - Several concurrent sessions in one process, and recording child processes
 - Multi-agent coordination features
 

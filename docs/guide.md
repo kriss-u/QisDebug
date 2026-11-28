@@ -14,7 +14,12 @@ Any of these records one session and writes one run file to
 QISDEBUG=1 python script.py        # your usual command
 qisdebug run script.py [args]      # also analyses at once and prints the verdict
 qisdebug run -m package.module     # as python -m does
+qisdebug run --gui script.py       # then opens the run in the window
+qisdebug run --tui script.py       # or in the terminal view
 ```
+
+qisdebug's own options go before the script; everything after the script
+is passed to it.
 
 ```python
 import qisdebug
@@ -41,9 +46,11 @@ helper and adds it with `qc.compose(bell_pair())`. The counts come back as
 only `00`.
 
 ```bash
-QISDEBUG=1 python buggy.py
-qisdebug show
+qisdebug run --gui buggy.py        # or --tui, or plain `qisdebug run` for text
 ```
+
+The window opens on the finding, with line 16 highlighted and the circuit
+missing its Bell pair. Plain `qisdebug run` prints the same verdict:
 
 ```text
 qisdebug: 3 circuits recorded, 12 checks run, 1 problem(s), 0 warning(s)
@@ -52,10 +59,11 @@ PROBLEM  R1  buggy.py:16  compose() returned a new circuit that is never used; t
 ```
 
 `compose()` returns a new circuit unless `inplace=True`, so `qc` never got
-the pair. `qisdebug show --finding R1-1` prints the finding with its
-evidence, the source around line 16 with that line marked, the circuit
-around the instruction and the state there. `qisdebug show --gui` opens the
-same run in the window, with the finding selected and the line highlighted.
+the pair. For an earlier run, `qisdebug show --gui` (or `--tui`) opens the
+newest one. Scripts and agents can get the same details as text:
+`qisdebug show --finding R1-1` prints the finding with its evidence, the
+source around line 16 with that line marked, the circuit around the
+instruction and the state there.
 
 ### The window
 
@@ -79,7 +87,34 @@ many of its instructions have been applied.
 Keys: left and right step one instruction, up and down one source line, `[`
 and `]` one function, Home and End to either end. **Rerun** runs the script
 again with `qisdebug run` and switches to the new run; when a newer run of
-the same script appears in the directory, a banner offers to open it.
+the same script appears in the directory, a banner offers to open it. The
+window opens before the checks finish ("Analysing the run…") and fills in
+when they do.
+
+### The terminal view
+
+Without a display (an SSH session, a container, a remote cluster), use
+`--tui` instead of `--gui`. It has the same three panes, cursor and keys,
+drawn in the terminal (the `tui` extra, which needs Textual):
+
+![The terminal view on examples/bug_1.py: the failed assertion, the source with the cursor's line highlighted, the circuit drawn in text and the state as bars](images/qisdebug-terminal.png)
+
+- The circuit is drawn in text: `■` for a control, `⊕` for an X target,
+  `M0` for a measurement into classical bit 0, angles as multiples of π.
+  The instruction under the cursor is reversed, later ones dimmed, the
+  finding's in red. Only the columns that fit are drawn, kept around the
+  cursor; `f` folds the function the cursor is in to one block.
+- The state shows the largest amplitudes as bars with the qubit order
+  labelled, then each qubit's probability of reading 1. There are no Bloch
+  spheres or Qiskit drawing.
+- `n` and `N` go to the next and previous finding, `p` and `P` to the next
+  and previous circuit, `r` reruns, `o` opens a newer run, `1` `2` `3` switch
+  the left tabs, `q` quits. The mouse works too: click a finding, a tab or a
+  marked source line.
+- The arrow keys move the cursor until you Tab into the findings or runs
+  list, where they pick an entry: Enter opens it, and in the runs list `c`
+  compares it with the open run (then `j` moves the cursor to the first
+  difference). Escape gives the arrow keys back to the cursor.
 
 ## A bit-order misread
 
@@ -131,8 +166,11 @@ global phase is ignored), `distribution` (outcome to probability),
 plus an optional `atol` and `label`.
 
 ```bash
-qisdebug check --expect examples/phase_estimation_expectations.json
+qisdebug run --expect examples/phase_estimation_expectations.json examples/phase_estimation_bug.py
 ```
+
+(`qisdebug check --expect FILE [RUN]` does the same on a run you already
+recorded.)
 
 ```text
 PASS     _qpe.py:28 (eval in superposition, target |1>)  fidelity 1.0000
@@ -166,7 +204,8 @@ comparing 2026-11-28T07-57-26-897-buggy -> 2026-11-28T07-57-27-935-fixed
 A run is named by its path, its id (the file name without `.qdrun`) or a
 unique prefix of the id. In the window, the Runs tab's **Compare** shows the
 same comparison; click the first different instruction to move the cursor
-there. In this release, executions are paired in the order they ran; saved
+there. In the terminal view, Tab into the runs list, highlight the other run
+and press `c`, then `j`. In this release, executions are paired in the order they ran; saved
 baselines and matching circuits by name come in 1.0.
 
 ## Assertions left in shipped code

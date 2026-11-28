@@ -103,3 +103,20 @@ def record_script(script: str, cwd: Path, run_dir: Path, *args: str) -> Path:
     result = run_cli(["run", "--json", "--dir", str(run_dir), script, *args], cwd=cwd)
     assert result.returncode == 0, result.stderr
     return Path(json.loads(result.stdout[result.stdout.index('{\n  "run"') :])["run"])
+
+
+def unanalysed_copy(run_path: Path, destination: Path) -> Path:
+    """Write ``run_path`` to ``destination`` as if no one had analysed it yet; return it."""
+    from qisdebug.core import runfile
+    from qisdebug.core.redact import Redactor
+
+    run = runfile.read(run_path)
+    pending = run.manifest.analysis.model_copy(update={"state": "pending"})
+    blank = run.model_copy(
+        update={
+            "findings": [],
+            "coverage": run.coverage.model_copy(update={"checks": {}}),
+            "manifest": run.manifest.model_copy(update={"analysis": pending}),
+        }
+    )
+    return runfile.write(blank, destination, Redactor())

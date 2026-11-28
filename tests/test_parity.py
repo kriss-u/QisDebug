@@ -1,13 +1,15 @@
-"""Findings parity: every corpus finding reads the same in CLI text, CLI JSON, the GUI and MCP.
+"""Findings parity: every corpus finding reads the same in the CLI, the GUI, the TUI and MCP.
 
 The golden files are the corpus's own ``expected.json``: each expected
-finding must appear, with the same id, rule, severity and location, in all
-four surfaces. Coverage and the state at a finding must match between the
-CLI and the window.
+finding must appear, with the same id, rule, severity and location, in CLI
+text, CLI JSON, the window's bridge, the terminal view and MCP. Coverage and
+the state at a finding must match between the CLI and the window, and every
+check's status must appear in the terminal view's Coverage tab.
 """
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 from pathlib import Path
@@ -15,10 +17,12 @@ from typing import Any
 
 import pytest
 from _helpers import CORPUS, run_cli
+from textual.widgets import OptionList, Static
 
 from qisdebug.cli import main as cli
 from qisdebug.gui.bridge import Bridge
 from qisdebug.mcp import tools
+from qisdebug.tui.app import QisDebugApp
 
 PATTERNS = [
     directory
@@ -96,6 +100,28 @@ def _check_finding(
     )
 
 
+def _terminal_view(path: Path) -> tuple[list[str], str]:
+    """Return the terminal view's finding entries (first line each) and its Coverage text."""
+    app = QisDebugApp(path)
+    seen: tuple[list[str], str] = ([], "")
+
+    async def main() -> None:
+        nonlocal seen
+        async with app.run_test(size=(160, 40)) as pilot:
+            for _ in range(3):
+                await app.workers.wait_for_complete()
+                await pilot.pause(0.1)
+            listed = app.query_one("#finding-list", OptionList)
+            entries = [
+                str(listed.get_option_at_index(i).prompt).splitlines()[0]
+                for i in range(listed.option_count)
+            ]
+            seen = (entries, str(app.query_one("#coverage-text", Static).render()))
+
+    asyncio.run(main())
+    return seen
+
+
 def _triple(finding: dict[str, Any]) -> tuple[str, str, int | None]:
     return finding["rule"], finding["severity"], finding["at"]["line"] if finding["at"] else None
 
@@ -114,6 +140,14 @@ def test_findings_read_the_same_everywhere(
     assert [_key(f) for f in overview["findings"]] == [_key(f) for f in summary["findings"]]
     for finding in summary["findings"]:
         _check_finding(capsys, directory, path, finding)
+    entries, coverage = _terminal_view(path)
+    assert entries == [
+        f"{f['severity'].upper()}  {f['rule']}  "
+        + (f"{f['at']['file']}:{f['at']['line']}" if f["at"] else "-")
+        for f in summary["findings"]
+    ]
+    for rule, status in summary["coverage"]["checks"].items():
+        assert f"{rule:<4} {status}" in coverage
     golden = {
         (want["rule"], want["severity"], want["line"])
         for want in _expected(directory)["buggy"]["expect"]

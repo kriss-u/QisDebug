@@ -30,7 +30,8 @@ The base install holds everything needed to record a run and get findings:
 
 | Extra | Adds | Enables |
 | --- | --- | --- |
-| `gui` | `pywebview`, `pygments`, `matplotlib`, `pylatexenc` | `qisdebug show --gui`: the window, with source highlighting, Bloch spheres and Qiskit's circuit drawing |
+| `gui` | `pywebview`, `pygments`, `matplotlib`, `pylatexenc` | `qisdebug run --gui` and `show --gui`: the window, with source highlighting, Bloch spheres and Qiskit's circuit drawing |
+| `tui` | `textual` | `qisdebug run --tui` and `show --tui`: the same view in a terminal, for machines without a display |
 | `mcp` | `mcp>=2,<3` | The `qisdebug-mcp` server for coding agents |
 | `pretty` | `rich` | Colour in terminal output (only on a terminal, and never with `NO_COLOR` set) |
 | `aer` | `qiskit-aer` | Scripts that use Aer; qisdebug records Aer runs like any other backend |
@@ -41,7 +42,8 @@ changes:
 
 | Missing | What happens |
 | --- | --- |
-| `gui` | `qisdebug show --gui` prints `pip install "qisdebug[gui]"` and exits 2. With pywebview but without matplotlib or pylatexenc, the window opens and its Bloch and drawing tabs say what to install. |
+| `gui` | `--gui` prints `pip install "qisdebug[gui]"` and exits 2. With pywebview but without matplotlib or pylatexenc, the window opens and its Bloch and drawing tabs say what to install. With no display (Linux without `DISPLAY` or `WAYLAND_DISPLAY`, or an SSH session), `--gui` says so and points to `--tui`. |
+| `tui` | `--tui` prints `pip install "qisdebug[tui]"` and exits 2. |
 | `mcp` | `qisdebug-mcp` prints `pip install "qisdebug[mcp]"` and exits 2. |
 | `pretty` | Output is plain text, sized to the terminal. |
 | `aer` | Nothing: qisdebug's own simulation uses Qiskit's `Statevector`. |

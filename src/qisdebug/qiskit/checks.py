@@ -11,9 +11,10 @@
 
 from __future__ import annotations
 
+from ..core.adapter import Skip
 from ..core.checks import CheckContext, CheckResult, Detail, make_finding
 from ..core.model import Execution, ExecItem, Finding, FindingTarget, Layout, Target, Transpile
-from . import convert
+from . import shadow
 
 NOT_GATES = frozenset({"measure", "barrier", "delay", "reset"})
 
@@ -63,20 +64,8 @@ def unmapped_observable(context: CheckContext) -> CheckResult:
 def _pairs(item: ExecItem) -> tuple[set[frozenset[int]], set[str]] | None:
     if item.circuit_b64 is None:
         return None
-    try:
-        circuit = convert.circuit_from_b64(item.circuit_b64)
-    except Exception:  # bytes from another Qiskit version may not load
-        return None
-    pairs: set[frozenset[int]] = set()
-    names: set[str] = set()
-    for instruction in circuit.data:
-        name = instruction.operation.name
-        if name in NOT_GATES:
-            continue
-        names.add(name)
-        if len(instruction.qubits) == 2:
-            pairs.add(frozenset(circuit.find_bit(q).index for q in instruction.qubits))
-    return pairs, names
+    found = shadow.gate_usage(item.circuit_b64, NOT_GATES)
+    return None if isinstance(found, Skip) else found
 
 
 def _undirected(target: Target) -> set[frozenset[int]] | None:

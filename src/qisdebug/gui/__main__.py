@@ -4,20 +4,13 @@ from __future__ import annotations
 
 import sys
 
-from ..core import query
-from ..core.errors import QisDebugError
+from ..core.viewer import open_from_arguments
 from . import open_window
 
 
 def main(argv: list[str] | None = None) -> int:
     """Open the window on the run named by the first argument and return an exit code."""
-    args = sys.argv[1:] if argv is None else argv
-    try:
-        open_window(query.resolve_run(args[0] if args else None))
-    except QisDebugError as error:
-        print(f"qisdebug: {error}", file=sys.stderr)
-        return 2
-    return 0
+    return open_from_arguments(open_window, sys.argv[1:] if argv is None else argv)
 
 
 if __name__ == "__main__":

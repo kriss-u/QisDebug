@@ -1,0 +1,19 @@
+/* The terminal view's layout: a top bar, an optional banner, three panes, a status line. */
+#top { height: 1; padding: 0 1; background: $panel; }
+#banner { height: auto; padding: 0 1; background: $warning 20%; display: none; }
+#main { height: 1fr; }
+#left { width: 34%; min-width: 30; border-right: solid $panel-lighten-2; }
+#middle { width: 1fr; border-right: solid $panel-lighten-2; }
+#right { width: 40%; min-width: 40; }
+#tabs { height: 1fr; }
+#finding-list { height: 1fr; min-height: 4; }
+#detail-box { height: 1fr; padding: 0 1; }
+#run-list { height: 1fr; min-height: 4; }
+#comparison-box { height: 1fr; padding: 0 1; }
+#source-head, #circuit-head { height: 1; padding: 0 1; background: $panel; }
+#source { height: 1fr; }
+#circuit { height: auto; max-height: 60%; padding: 0 1; }
+#state-box { height: 1fr; padding: 0 1; border-top: solid $panel-lighten-2; }
+#status { height: 1; padding: 0 1; background: $panel; }
+OptionList { border: none; }
+OptionList:focus { border: none; background-tint: $foreground 4%; }

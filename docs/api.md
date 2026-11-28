@@ -1,8 +1,8 @@
 # Public API
 
 Most uses need no Python API at all: `QISDEBUG=1 python script.py` or
-`qisdebug run script.py` record unchanged code, and the CLI, the window and
-the MCP server read the results. The functions below are for recording part
+`qisdebug run script.py` record unchanged code, and the CLI, the window, the
+terminal view and the MCP server read the results. The functions below are for recording part
 of a script, leaving assertions in code, and reading run files from Python.
 
 | Name | Use |
@@ -17,9 +17,10 @@ of a script, leaving assertions in code, and reading run files from Python.
 | `QisDebugError`, `RunNotFoundError`, `RunSchemaError`, `ExtraMissingError`, `AssertionFailedError` | Errors; all are `QisDebugError` |
 
 Everything under `qisdebug.core`, `qisdebug.qiskit`, `qisdebug.cli`,
-`qisdebug.gui` and `qisdebug.mcp` is internal (see {doc}`reference`).
-`qisdebug.core.query` is the read API all three surfaces share; it is
-documented there, and may change between releases.
+`qisdebug.gui`, `qisdebug.tui` and `qisdebug.mcp` is internal (see
+{doc}`reference`). `qisdebug.core.query` is the read API every surface
+shares, and `qisdebug.core.viewer` what the window and the terminal view
+share; both are documented there, and may change between releases.
 
 ## `qisdebug`
 

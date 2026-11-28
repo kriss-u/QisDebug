@@ -41,10 +41,10 @@ pip install "qisdebug<1"
 
 | 0.2 | 1.0 |
 | --- | --- |
-| `debug.show()`, `debug.show(frontend="gui")` | `qisdebug show --gui` |
-| `debug.show(frontend="cli")`, the Textual TUI | `qisdebug show`, `--finding`, `--at` (a report, not an interactive TUI) |
+| `debug.show()`, `debug.show(frontend="gui")` | `qisdebug run --gui script.py`, or `qisdebug show --gui` for an earlier run |
+| `debug.show(frontend="cli")`, the Textual TUI | `qisdebug run --tui script.py` or `qisdebug show --tui` (the `tui` extra): the window's panes and keys in the terminal. `qisdebug show`, `--finding` and `--at` print reports |
 | `timeline.show()` notebook widget | `!qisdebug show {path}` in a cell |
-| `viz` extra | `gui` extra |
+| `viz` extra | `gui` extra (and `tui` for the terminal view) |
 
 ## Breakpoints
 

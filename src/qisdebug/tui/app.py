@@ -1,0 +1,642 @@
+"""The terminal view: the window's three panes and cursor, drawn with Textual.
+
+Left, the findings, coverage and runs; middle, the source file with the
+finding's line and the cursor's line marked; right, the circuit around the
+cursor and the state after it. The same keys as the window move the cursor,
+and every piece of data comes from ``core.query`` and ``core.viewer``.
+
+Nothing has focus at start, so the arrow keys move the cursor. Tab moves
+into the findings or runs list, where the arrows pick an entry and Enter
+opens it; Escape gives the keys back to the cursor.
+
+Reading a run, analysing it and computing states happen on worker threads,
+so the screen opens at once and keeps answering keys.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import ClassVar
+
+from pydantic import BaseModel, Field
+from rich.console import RenderableType
+from rich.style import Style
+from rich.syntax import Syntax
+from rich.text import Text
+from textual import on, work
+from textual.app import App, ComposeResult
+from textual.binding import Binding, BindingType
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.events import Click, Resize
+from textual.geometry import Size
+from textual.message import Message
+from textual.scroll_view import ScrollView
+from textual.strip import Strip
+from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane
+from textual.widgets.option_list import Option
+
+from ..core import query, runfile, viewer
+from ..core.errors import QisDebugError
+from ..core.model import Finding, Run
+from ..core.query import ProgramView, RunDiff, SourceExcerpt, StateView
+from . import cursor as stepping
+from . import diagram, views
+
+WATCH_SECONDS = 3.0
+STATE_TOP_K = 16
+FINDING_LINE = Style(bgcolor="#5f1f1f")
+CURSOR_LINE = Style(bgcolor="#1f3f5f")
+RUNS_HINT = "Highlight a run: Enter opens it, c compares."
+
+
+class SourceView(ScrollView):
+    """A source file with a gutter, drawn a line at a time so long files stay fast."""
+
+    class Picked(Message):
+        """A line that added instructions was clicked."""
+
+        def __init__(self, file: str, line: int) -> None:
+            super().__init__()
+            self.file = file
+            self.line = line
+
+    def __init__(self, widget_id: str | None = None) -> None:
+        super().__init__(id=widget_id)
+        self.file: str | None = None
+        self.excerpt: SourceExcerpt | None = None
+        self.highlighted: list[Text] = []
+        self.finding_line: int | None = None
+        self.cursor_line: int | None = None
+        self.notice = "No source recorded."
+
+    def show(self, file: str | None, excerpt: SourceExcerpt | None, notice: str = "") -> None:
+        """Show ``excerpt`` of ``file``, or ``notice`` when there is nothing to show."""
+        self.file, self.excerpt, self.notice = file, excerpt, notice
+        self.highlighted = []
+        if excerpt is not None:
+            code = "\n".join(line.text for line in excerpt.lines)
+            lines = Syntax(code, "python", theme="ansi_dark").highlight(code).split(
+                "\n", allow_blank=True
+            )
+            self.highlighted = list(lines)[: len(excerpt.lines)]
+        width = max((len(line.text) for line in excerpt.lines), default=0) if excerpt else 0
+        self.virtual_size = Size(width + 8, len(excerpt.lines) if excerpt else 1)
+        self.refresh()
+
+    def mark(self, finding_line: int | None, cursor_line: int | None, focus: int | None) -> None:
+        """Mark the finding's and the cursor's lines and scroll ``focus`` into the middle."""
+        self.finding_line, self.cursor_line = finding_line, cursor_line
+        if focus is not None:
+            self.scroll_to(y=max(focus - 1 - self.size.height // 2, 0), animate=False)
+        self.refresh()
+
+    def render_line(self, y: int) -> Strip:
+        """Return row ``y`` of the view: gutter, line number and highlighted code."""
+        width = self.size.width
+        if self.excerpt is None:
+            text = Text(self.notice if y == 0 else "", style="dim")
+            return Strip(list(text.render(self.app.console))).extend_cell_length(width)
+        scroll_x, scroll_y = self.scroll_offset
+        index = scroll_y + y
+        if index >= len(self.excerpt.lines):
+            return Strip.blank(width)
+        line = self.excerpt.lines[index]
+        text = Text("● " if line.marked else "  ", style="cyan")
+        text.append(f"{line.number:>4} ", style="dim")
+        if index < len(self.highlighted):
+            text.append_text(self.highlighted[index])
+        else:
+            text.append(line.text)
+        strip = Strip(list(text.render(self.app.console))).crop(scroll_x, scroll_x + width)
+        strip = strip.extend_cell_length(width)
+        if line.number == self.cursor_line:
+            strip = strip.apply_style(CURSOR_LINE)
+        elif line.number == self.finding_line:
+            strip = strip.apply_style(FINDING_LINE)
+        return strip
+
+    def on_click(self, event: Click) -> None:
+        """Ask the app to move the cursor to the clicked line, if it added instructions."""
+        offset = event.get_content_offset(self)
+        if self.excerpt is None or self.file is None or offset is None:
+            return
+        index = self.scroll_offset.y + offset.y
+        if 0 <= index < len(self.excerpt.lines) and self.excerpt.lines[index].marked:
+            self.post_message(self.Picked(self.file, self.excerpt.lines[index].number))
+
+
+class RunsList(OptionList):
+    """The runs in the run's directory; Enter opens one, ``c`` compares it with the open run."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("c", "compare", "Compare")]
+
+    class Compare(Message):
+        """Compare the open run with the highlighted one."""
+
+        def __init__(self, run_id: str) -> None:
+            super().__init__()
+            self.run_id = run_id
+
+    def action_compare(self) -> None:
+        """Post a request to compare the highlighted run with the open one."""
+        if self.highlighted is None:
+            return
+        option = self.get_option_at_index(self.highlighted)
+        if option.id is not None:
+            self.post_message(self.Compare(option.id))
+
+
+class Shown(BaseModel):
+    """What the screen shows of the open run: the run, the cursor and what is selected."""
+
+    run: Run | None = None
+    overview: viewer.Overview | None = None
+    views: dict[str, ProgramView] = Field(default_factory=dict)
+    cursor: stepping.Cursor | None = None
+    selected: Finding | None = None
+    folded: dict[str, set[int]] = Field(default_factory=dict)
+    diff: RunDiff | None = None
+    newer: list[query.RunSummary] = Field(default_factory=list)
+    state: StateView | None = None
+
+    def finding_index(self, finding_id: str | None) -> int:
+        """Return the position of a finding in the list, or -1."""
+        findings = self.overview.findings if self.overview else []
+        return next((i for i, f in enumerate(findings) if f.id == finding_id), -1)
+
+    def target(self) -> tuple[int, int] | None:
+        """Return the selected finding's instruction range in the cursor's circuit, if any."""
+        found = self.selected.target if self.selected else None
+        if found is None or self.cursor is None or found.program != self.cursor.program:
+            return None
+        if found.op_start is None:
+            return None
+        return found.op_start, found.op_end if found.op_end is not None else found.op_start
+
+
+class QisDebugApp(App[None]):
+    """The terminal view of one run."""
+
+    TITLE = "qisdebug"
+    CSS_PATH = "app.tcss"
+    AUTO_FOCUS = None
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("left", "move('previous')", "instruction", show=False),
+        Binding("right", "move('next')", "instruction", key_display="← →"),
+        Binding("up", "move('previous_line')", "line", show=False),
+        Binding("down", "move('next_line')", "line", key_display="↑ ↓"),
+        Binding("left_square_bracket", "move('previous_function')", "function", show=False),
+        Binding("right_square_bracket", "move('next_function')", "function", key_display="[ ]"),
+        Binding("home", "move('first')", "start", show=False),
+        Binding("end", "move('last')", "end", show=False),
+        Binding("n", "finding(1)", "finding", key_display="n N"),
+        Binding("N", "finding(-1)", "previous finding", show=False),
+        Binding("p", "program(1)", "circuit", key_display="p P"),
+        Binding("P", "program(-1)", "previous circuit", show=False),
+        Binding("f", "fold", "fold"),
+        Binding("r", "rerun", "rerun"),
+        Binding("o", "open_newer", "open newer", show=False),
+        Binding("j", "jump", "jump to difference", show=False),
+        Binding("1", "tab('findings')", "tabs", show=False),
+        Binding("2", "tab('coverage')", "coverage", show=False),
+        Binding("3", "tab('runs')", "runs", show=False),
+        Binding("tab", "focus_next", "lists", show=True),
+        Binding("escape", "release", "cursor keys", show=False),
+        Binding("q", "quit", "quit"),
+    ]
+
+    def __init__(self, run_path: Path, runner: viewer.Runner = viewer.run_child) -> None:
+        super().__init__()
+        self.path = run_path
+        self.runner = runner
+        self.shown = Shown()
+        self.message: str | None = None
+        self.busy = False
+
+    def compose(self) -> ComposeResult:
+        """Lay out the top bar, the banner, the three panes and the footer."""
+        yield Static("qisdebug: reading the run…", id="top")
+        yield Static("", id="banner")
+        with Horizontal(id="main"):
+            with Vertical(id="left"):
+                with TabbedContent(id="tabs"):
+                    with TabPane("Findings", id="findings"):
+                        yield OptionList(id="finding-list")
+                        with VerticalScroll(id="detail-box"):
+                            yield Static("", id="detail")
+                    with TabPane("Coverage", id="coverage"):
+                        with VerticalScroll():
+                            yield Static("", id="coverage-text")
+                    with TabPane("Runs", id="runs"):
+                        yield RunsList(id="run-list")
+                        with VerticalScroll(id="comparison-box"):
+                            yield Static(RUNS_HINT, id="comparison")
+            with Vertical(id="middle"):
+                yield Static("", id="source-head")
+                yield SourceView(widget_id="source")
+            with Vertical(id="right"):
+                yield Static("", id="circuit-head")
+                yield Static("", id="circuit")
+                with VerticalScroll(id="state-box"):
+                    yield Static("", id="state")
+        yield Static("No circuit selected", id="status")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        """Read the run, then keep an eye out for newer runs of the same script."""
+        self._load()
+        self.set_interval(WATCH_SECONDS, self._poll_runs)
+
+    @work(thread=True, exclusive=True, group="load")
+    def _load(self) -> None:
+        """Show the run as it is, then again once its analysis has finished."""
+        try:
+            run = runfile.read(self.path)
+            first = viewer.summarize(self.path, run)
+            self.call_from_thread(self._start, run, first)
+            if first.analysing:
+                run = query.load(self.path)[1]
+                self.call_from_thread(self._start, run, viewer.summarize(self.path, run))
+        except QisDebugError as error:
+            self.call_from_thread(self._say, str(error))
+
+    def _start(self, run: Run, overview: viewer.Overview) -> None:
+        """Show ``overview`` and put the cursor on its first finding, or a circuit's end."""
+        self.shown = Shown(run=run, overview=overview)
+        self.query_one("#top", Static).update(views.header(overview))
+        findings = self.query_one("#finding-list", OptionList)
+        findings.clear_options()
+        if overview.findings:
+            findings.add_options(
+                [Option(views.finding_label(f), id=f.id) for f in overview.findings]
+            )
+            self.query_one("#detail", Static).update("")
+        else:
+            self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
+        self.query_one("#coverage-text", Static).update(views.coverage(overview.coverage))
+        self.query_one("#comparison", Static).update(RUNS_HINT)
+        self._list_runs()
+        self._show_banner()
+        first = next((f for f in overview.findings if f.target is not None), None)
+        if first is not None:
+            self._select_finding(first)
+            return
+        program = next((p for p in overview.programs if p.ops > 0), None)
+        if program is not None:
+            self._move_to(program.id, program.ops)
+        elif overview.files:
+            self._show_source(overview.files[0])
+
+    def _say(self, message: str | None) -> None:
+        """Show ``message`` in the banner (or clear it)."""
+        self.message = message
+        self._show_banner()
+
+    def _show_banner(self) -> None:
+        """Show the newest message, the newer-run notice, or nothing."""
+        banner = self.query_one("#banner", Static)
+        parts: list[Text] = []
+        if self.busy:
+            parts.append(Text("Running the script again…", style="yellow"))
+        if self.message:
+            parts.append(Text(self.message, style="yellow"))
+        if self.shown.newer:
+            newest = self.shown.newer[0].id
+            parts.append(Text(f"A newer run of this script was recorded: {newest}  (o opens it)"))
+        banner.update(Text("\n").join(parts))
+        banner.display = bool(parts)
+
+    def _view(self, program: str) -> ProgramView | None:
+        """Return the view of ``program``, read once per run."""
+        if program not in self.shown.views and self.shown.run is not None:
+            try:
+                self.shown.views[program] = query.program(self.shown.run, program)
+            except QisDebugError as error:
+                self._say(str(error))
+                return None
+        return self.shown.views.get(program)
+
+    def _move_to(self, program: str, upto: int) -> None:
+        """Put the cursor after ``upto`` instructions of ``program`` and follow it everywhere."""
+        view = self._view(program)
+        if view is None:
+            return
+        upto = max(0, min(upto, len(view.ops)))
+        self.shown.cursor = stepping.Cursor(program=program, upto=upto)
+        op = view.ops[upto - 1] if upto > 0 else (view.ops[0] if view.ops else None)
+        where = stepping.split_at(op.at) if op is not None else None
+        if where is not None:
+            self._show_source(where[0], focus=where[1])
+        else:
+            self._mark_source()
+        self._draw_circuit()
+        self.query_one("#status", Static).update(
+            views.status(view.program.name or view.program.id, upto, view.ops)
+        )
+        self.shown.state = None
+        self.query_one("#state", Static).update(views.state(None))
+        self._compute_state(program, upto)
+
+    @work(thread=True, exclusive=True, group="state")
+    def _compute_state(self, program: str, upto: int) -> None:
+        """Compute the state after the cursor and show it, unless the cursor has moved on."""
+        if self.shown.run is None:
+            return
+        try:
+            found = query.state(self.shown.run, program, upto, STATE_TOP_K)
+        except QisDebugError as error:
+            found = StateView(program=program, upto_op=upto, skipped=str(error))
+        self.call_from_thread(self._show_state, found)
+
+    def _show_state(self, found: StateView) -> None:
+        """Show ``found`` if it is still the state at the cursor."""
+        if self.shown.cursor is None or (found.program, found.upto_op) != (
+            self.shown.cursor.program,
+            self.shown.cursor.upto,
+        ):
+            return
+        self.shown.state = found
+        self.query_one("#state", Static).update(views.state(found))
+
+    def _draw_circuit(self) -> None:
+        """Draw the circuit at the cursor, fitted to the pane's width."""
+        if self.shown.cursor is None or self.shown.overview is None:
+            return
+        view = self._view(self.shown.cursor.program)
+        if view is None:
+            return
+        pane = self.query_one("#circuit", Static)
+        program = self.shown.cursor.program
+        rows = diagram.draw(
+            view,
+            self.shown.cursor.upto,
+            max(pane.size.width, 40),
+            self.shown.target(),
+            self.shown.folded.get(program),
+        )
+        pane.update(Text("\n").join(rows))
+        circuits = [p for p in self.shown.overview.programs if p.ops > 0]
+        number = next((i for i, p in enumerate(circuits) if p.id == program), 0) + 1
+        head = Text.assemble(
+            (f"circuit {number}/{len(circuits)}: ", "dim"), (view.program.name or program, "bold")
+        )
+        summary = next((p for p in circuits if p.id == program), None)
+        if summary is not None:
+            executed = ", executed" if summary.executed else ""
+            head.append(f" ({summary.num_qubits} qubits, {summary.ops} ops{executed})")
+        self.query_one("#circuit-head", Static).update(head)
+
+    def _show_source(self, file: str, focus: int | None = None) -> None:
+        """Show ``file`` in the source pane (reading it once) and mark the lines."""
+        source = self.query_one("#source", SourceView)
+        if source.file != file and self.shown.run is not None:
+            head = Text(file, style="bold")
+            try:
+                excerpt = query.source_file(self.shown.run, file)
+                if excerpt.changed_since_run:
+                    head.append("  changed since the run was recorded", style="yellow")
+                if excerpt.missing:
+                    head.append("  not readable now", style="yellow")
+                source.show(file, excerpt)
+            except QisDebugError as error:
+                source.show(file, None, str(error))
+            self.query_one("#source-head", Static).update(head)
+        self._mark_source(focus)
+
+    def _mark_source(self, focus: int | None = None) -> None:
+        """Mark the finding's line and the cursor's line in the source pane."""
+        source = self.query_one("#source", SourceView)
+        finding_line = None
+        if self.shown.selected is not None and self.shown.selected.at is not None:
+            if self.shown.selected.at.file == source.file:
+                finding_line = self.shown.selected.at.line
+        cursor_line = None
+        if self.shown.cursor is not None:
+            view = self.shown.views.get(self.shown.cursor.program)
+            if view is not None and self.shown.cursor.upto > 0:
+                where = stepping.split_at(view.ops[self.shown.cursor.upto - 1].at)
+                if where is not None and where[0] == source.file:
+                    cursor_line = where[1]
+        source.mark(finding_line, cursor_line, focus)
+
+    def _select_finding(self, finding: Finding) -> None:
+        """Select ``finding``: show its detail and move the cursor to what it points at."""
+        self.shown.selected = finding
+        self.query_one("#detail", Static).update(Text("Reading the finding…", style="dim"))
+        self._read_detail(finding.id)
+        if finding.target is not None:
+            end = finding.target.op_end
+            self._move_to(finding.target.program, end + 1 if end is not None else 0)
+        if finding.at is not None:
+            self._show_source(finding.at.file, focus=finding.at.line)
+        findings = self.query_one("#finding-list", OptionList)
+        index = self.shown.finding_index(finding.id)
+        if index >= 0 and findings.highlighted != index:
+            findings.highlighted = index
+
+    @work(thread=True, exclusive=True, group="detail")
+    def _read_detail(self, finding_id: str) -> None:
+        """Read a finding's detail and show it."""
+        if self.shown.run is None:
+            return
+        try:
+            detail: RenderableType = views.finding_detail(
+                query.finding_detail(self.shown.run, finding_id)
+            )
+        except QisDebugError as error:
+            detail = Text(str(error), style="yellow")
+        self.call_from_thread(self.query_one("#detail", Static).update, detail)
+
+    @on(OptionList.OptionSelected, "#finding-list")
+    def _finding_chosen(self, event: OptionList.OptionSelected) -> None:
+        """Select the finding picked in the list."""
+        if self.shown.overview is None:
+            return
+        finding = next((f for f in self.shown.overview.findings if f.id == event.option.id), None)
+        if finding is not None:
+            self._select_finding(finding)
+
+    @on(SourceView.Picked)
+    def _line_picked(self, event: SourceView.Picked) -> None:
+        """Move the cursor to what the clicked line added."""
+        self._resolve_line(f"{event.file}:{event.line}")
+
+    @work(thread=True, exclusive=True, group="line")
+    def _resolve_line(self, at: str) -> None:
+        """Find what ``at`` added and move the cursor to the end of it."""
+        if self.shown.run is None:
+            return
+        try:
+            found = query.ops_at(self.shown.run, at, 1)
+        except QisDebugError as error:
+            self.call_from_thread(self._say, str(error))
+            return
+        if found.chosen is not None:
+            self.call_from_thread(self._move_to, found.chosen.program, found.chosen.op_end + 1)
+
+    def action_move(self, move: stepping.Move) -> None:
+        """Move the cursor with one of the stepping keys."""
+        if self.shown.cursor is None:
+            return
+        view = self.shown.views.get(self.shown.cursor.program)
+        if view is None:
+            return
+        upto = stepping.moved(view.ops, view.groups, self.shown.cursor.upto, move)
+        self._move_to(self.shown.cursor.program, upto)
+
+    def action_finding(self, direction: int) -> None:
+        """Select the next (or previous) finding."""
+        if self.shown.overview is None or not self.shown.overview.findings:
+            return
+        findings = self.shown.overview.findings
+        index = self.shown.finding_index(self.shown.selected.id if self.shown.selected else None)
+        self._select_finding(findings[(index + direction) % len(findings)])
+        self.action_tab("findings")
+
+    def action_program(self, direction: int) -> None:
+        """Move the cursor to the end of the next (or previous) circuit."""
+        if self.shown.overview is None:
+            return
+        circuits = [p for p in self.shown.overview.programs if p.ops > 0]
+        if not circuits:
+            return
+        current = self.shown.cursor.program if self.shown.cursor else None
+        index = next((i for i, p in enumerate(circuits) if p.id == current), -1)
+        chosen = circuits[(index + direction) % len(circuits)]
+        self._move_to(chosen.id, chosen.ops)
+
+    def action_fold(self) -> None:
+        """Fold (or unfold) the function group the cursor is in."""
+        if self.shown.cursor is None:
+            return
+        view = self.shown.views.get(self.shown.cursor.program)
+        if view is None:
+            return
+        index = max(self.shown.cursor.upto - 1, 0)
+        number = next(
+            (n for n, s in enumerate(diagram.segments(view)) if s.op_start <= index <= s.op_end),
+            None,
+        )
+        if number is None:
+            return
+        folded = self.shown.folded.setdefault(self.shown.cursor.program, set())
+        folded.symmetric_difference_update({number})
+        self._draw_circuit()
+
+    def action_tab(self, tab: str) -> None:
+        """Show one of the left-hand tabs."""
+        self.query_one("#tabs", TabbedContent).active = tab
+
+    def action_release(self) -> None:
+        """Take focus off the lists so the arrow keys move the cursor again."""
+        self.set_focus(None)
+
+    def action_rerun(self) -> None:
+        """Run the script again and switch to the new run."""
+        if self.shown.overview is None or self.busy:
+            return
+        if not self.shown.overview.can_rerun:
+            self._say(f"Cannot rerun: {self.shown.overview.rerun_refused}")
+            return
+        self.busy = True
+        self._show_banner()
+        self._rerun_script()
+
+    @work(thread=True, exclusive=True, group="rerun")
+    def _rerun_script(self) -> None:
+        """Rerun in a child process, then open the new run."""
+        message = None
+        try:
+            if self.shown.run is not None:
+                self.path, code = viewer.rerun(self.path, self.shown.run, self.runner)
+                message = f"The script exited {code}." if code else None
+        except QisDebugError as error:
+            message = str(error)
+        self.busy = False
+        self.call_from_thread(self._say, message)
+        self.call_from_thread(self._load)
+
+    def action_open_newer(self) -> None:
+        """Open the newest run of this script recorded since this one."""
+        if self.shown.newer:
+            self._open_run(self.shown.newer[0].id)
+
+    def _open_run(self, ref: str) -> None:
+        """Switch to another run in the same directory."""
+        try:
+            self.path = query.resolve_run(ref, self.path.parent)
+        except QisDebugError as error:
+            self._say(str(error))
+            return
+        self.shown.newer = []
+        self._say(None)
+        self._load()
+
+    def _poll_runs(self) -> None:
+        """Look for newer runs of the same script."""
+        if self.shown.run is not None:
+            self._find_newer(self.shown.run)
+
+    @work(thread=True, exclusive=True, group="watch")
+    def _find_newer(self, run: Run) -> None:
+        """List newer runs of ``run``'s script and update the banner."""
+        newer = viewer.newer_runs(self.path, run)
+        if [r.id for r in newer] != [r.id for r in self.shown.newer]:
+            self.shown.newer = newer
+            self.call_from_thread(self._show_banner)
+
+    @work(thread=True, exclusive=True, group="runs")
+    def _list_runs(self) -> None:
+        """Fill the runs tab."""
+        found = query.runs(self.path.parent)
+        options = [Option(views.run_label(r, Path(r.path) == self.path), id=r.id) for r in found]
+        self.call_from_thread(self._fill_runs, options)
+
+    def _fill_runs(self, options: list[Option]) -> None:
+        """Replace the runs tab's entries."""
+        runs = self.query_one("#run-list", RunsList)
+        runs.clear_options()
+        runs.add_options(options)
+
+    @on(OptionList.OptionSelected, "#run-list")
+    def _run_chosen(self, event: OptionList.OptionSelected) -> None:
+        """Open the run picked in the runs tab."""
+        if event.option.id is not None and event.option.id != query.run_id(self.path):
+            self._open_run(event.option.id)
+
+    @on(RunsList.Compare)
+    def _compare_runs(self, event: RunsList.Compare) -> None:
+        """Compare the open run with the highlighted one."""
+        self._read_comparison(event.run_id)
+
+    @work(thread=True, exclusive=True, group="compare")
+    def _read_comparison(self, other: str) -> None:
+        """Compare this run (as a) with ``other`` (as b) and show the result."""
+        if self.shown.run is None:
+            return
+        try:
+            other_path, other_run = query.load(other, self.path.parent)
+            diff = query.compare(
+                self.shown.run, other_run, query.run_id(self.path), query.run_id(other_path)
+            )
+        except QisDebugError as error:
+            self.call_from_thread(self._say, str(error))
+            return
+        self.shown.diff = diff
+        text = views.comparison(diff)
+        if any(p.first_divergent_op is not None for p in diff.programs):
+            text.append("\nj moves the cursor to the first difference", style="dim")
+        self.call_from_thread(self.query_one("#comparison", Static).update, text)
+
+    def action_jump(self) -> None:
+        """Move the cursor to the first instruction that differs in the last comparison."""
+        if self.shown.diff is None:
+            return
+        diverged = [p for p in self.shown.diff.programs if p.first_divergent_op is not None]
+        entry = diverged[0] if diverged else None
+        if entry is not None and entry.first_divergent_op is not None:
+            self._move_to(entry.program_a, entry.first_divergent_op + 1)
+
+    def on_resize(self, _event: Resize) -> None:
+        """Fit the circuit to the new width."""
+        self.call_after_refresh(self._draw_circuit)

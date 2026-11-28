@@ -32,9 +32,10 @@ wrong. 1.0 keeps the recording and changes what you get from it.
 ## Quick start
 
 ```bash
-pip install --pre "qisdebug[gui]"
-qisdebug run script.py            # or: QISDEBUG=1 python script.py
-qisdebug show --gui               # the newest run, in a window
+pip install --pre "qisdebug[gui]"     # or "qisdebug[tui]" for a terminal without a display
+qisdebug run --gui script.py          # record it, then open the findings in a window
+qisdebug run --tui script.py          # the same view, in the terminal
+qisdebug run script.py                # just the verdict, as text
 ```
 
 Real output from `qisdebug run buggy.py` on one of the bundled bug patterns
@@ -105,11 +106,11 @@ PROBLEM  D1  bug_1.py:36  assert_state 'phase kickback' failed: fidelity with th
                           0.2134 (needs at least 0.999999)
 ```
 
-or with expected states at a few lines, which `qisdebug check` narrows down
-to the first line where the circuit departs from them:
+or with expected states at a few lines, which `--expect` narrows down to
+the first line where the circuit departs from them:
 
 ```bash
-qisdebug check --expect examples/phase_estimation_expectations.json
+qisdebug run --expect examples/phase_estimation_expectations.json examples/phase_estimation_bug.py
 ```
 
 ```text
@@ -126,18 +127,26 @@ your code. `#1` names the first turn of the loop on that line.
 
 ![The qisdebug window on examples/bug_1.py: the failed assertion, the source with the cursor's line highlighted, the circuit up to the cursor and the state after it](https://raw.githubusercontent.com/kriss-u/QisDebug/main/docs/images/qisdebug-window.png)
 
-- `qisdebug show --gui` opens a window with three panes that follow one
-  cursor: the findings, your source, and the circuit with the state after
-  the cursor. Click a finding, a source line or a gate to move the cursor;
-  the arrow keys step by instruction (left, right) or by source line (up,
-  down), and `[` `]` by function. The state pane shows probabilities with the
-  bit order labelled, the amplitudes, Bloch spheres and Qiskit's own drawing.
+- **The window**, `qisdebug run --gui script.py` (or `qisdebug show --gui`
+  for an earlier run), has three panes that follow one cursor: the
+  findings, your source, and the circuit with the state after the cursor.
+  Click a finding, a source line or a gate to move the cursor; the arrow
+  keys step by instruction (left, right) or by source line (up, down), and
+  `[` `]` by function. The state pane shows probabilities with the bit order
+  labelled, the amplitudes, Bloch spheres and Qiskit's own drawing.
   **Rerun** runs the script again and switches to the new run. The window
-  uses your operating system's own web view (pywebview); no HTML file or
-  browser tab is involved.
-- `qisdebug show` prints the verdict; `--finding R1-1` one finding with its
-  evidence, source, circuit and state; `--at file.py:16` the same for any
-  line. Every command takes `--json`.
+  opens at once and fills in when the checks finish. It uses your operating
+  system's own web view (pywebview); no HTML file or browser tab is
+  involved.
+- **The terminal view**, `qisdebug run --tui script.py` (or `qisdebug show
+  --tui`), is the same three panes and keys for machines without a display,
+  such as an SSH session or a container. The circuit is drawn in text and
+  the state as bars and a table; `n` jumps to the next finding, `p` to the
+  next circuit, `r` reruns, and Tab moves into the findings or runs list.
+- **Text reports**: `qisdebug show` prints the verdict; `--finding R1-1` one
+  finding with its evidence, source, circuit and state; `--at file.py:16` the
+  same for any line. Every command takes `--json`. These are for scripts,
+  CI and agents; the two views above need none of them.
 - `qisdebug runs` lists recorded runs, and `qisdebug diff RUN_A RUN_B` names
   the first instruction that differs between two runs, with the line on each
   side.
@@ -166,12 +175,14 @@ switch to turn this off.
 ```bash
 pip install --pre qisdebug           # recording, checks, CLI, assertions, pytest plugin
 pip install --pre "qisdebug[gui]"    # the window
+pip install --pre "qisdebug[tui]"    # the terminal view
 pip install --pre "qisdebug[all]"    # every extra
 ```
 
 | Extra | Adds |
 | --- | --- |
 | `gui` | the window (`pywebview`, `pygments`, `matplotlib`, `pylatexenc`) |
+| `tui` | the terminal view (`textual`) |
 | `mcp` | the `qisdebug-mcp` server for coding agents |
 | `pretty` | colour in terminal output (`rich`) |
 | `aer` | Qiskit Aer, for scripts that use it |

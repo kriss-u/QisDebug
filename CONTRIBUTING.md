@@ -26,17 +26,24 @@ changes. A contribution should name the stage and the files it implements.
   scripts.
 - Qiskit types stay in `qisdebug.qiskit`, the adapter. `qisdebug.core`
   imports only the standard library, numpy and pydantic. The CLI
-  (`qisdebug.cli`), the window (`qisdebug.gui`) and the MCP server
-  (`qisdebug.mcp`) never import the adapter, Qiskit or each other; the CLI
-  opens the window by starting `python -m qisdebug.gui`, not by importing it.
+  (`qisdebug.cli`), the window (`qisdebug.gui`), the terminal view
+  (`qisdebug.tui`) and the MCP server (`qisdebug.mcp`) never import the
+  adapter, Qiskit or each other; the CLI opens the window and the terminal
+  view by starting `python -m qisdebug.gui` or `python -m qisdebug.tui`, not
+  by importing them.
   Only `qisdebug.mcp.server` imports the MCP SDK. `lint-imports` enforces all
   of this, and CI imports `core` with no Qiskit installed.
-- The surfaces only read run files through `qisdebug.core.query`. Findings,
-  states and comparisons are computed there or in the checks, never in a
-  surface. `tests/test_parity.py` checks that every corpus finding reads the
-  same in the CLI text, the CLI JSON, the window's bridge and the MCP
-  `get_finding` reply. A new field a surface shows goes into `core.query`
-  first, and into all three surfaces.
+- The surfaces only read run files through `qisdebug.core.query` (and the
+  two interactive ones through `qisdebug.core.viewer` for the overview,
+  newer runs and rerun). Findings, states and comparisons are computed there
+  or in the checks, never in a surface. `tests/test_parity.py` checks that
+  every corpus finding reads the same in the CLI text, the CLI JSON, the
+  window's bridge, the terminal view and the MCP `get_finding` reply. A new
+  field a surface shows goes into `core.query` first, and into every surface.
+- Qiskit calls that read a run (simulation, drawing, loading QPY) go through
+  `qisdebug.qiskit.shadow`, which runs them on one long-lived thread: the
+  views call in from short-lived worker threads, and Qiskit crashed the
+  interpreter when loading QPY on a fresh thread.
 
 ## Adding a check: corpus first
 

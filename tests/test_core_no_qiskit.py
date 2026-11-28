@@ -20,13 +20,14 @@ CHILD = textwrap.dedent(
 
     sys.meta_path.insert(0, BlockQiskit())
 
-    from qisdebug.core import assertions, query, runfile, session
+    from qisdebug.core import assertions, query, runfile, session, viewer
     from qisdebug.mcp import tools
     session.start(adapter="fake_adapter", run_dir=sys.argv[1])
     path = session.end()
     run = runfile.read(path)
     assert [op.name for op in run.ops] == ["h"], run.ops
     assert run.manifest.sdk == "fake"
+    assert viewer.overview(path).programs, "the overview reads a run without the SDK"
     assert not [m for m in sys.modules if m == "qiskit" or m.startswith("qiskit.")]
     print("core-ok")
     """

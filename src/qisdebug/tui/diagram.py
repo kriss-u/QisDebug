@@ -1,0 +1,317 @@
+"""A circuit drawn in text from its recorded instructions, around the cursor.
+
+The layout follows the window's: instructions are packed into columns
+within each function group (a run of instructions added by one function),
+never across groups, so a group can be folded into a single block. Each
+column is as early as the qubits it spans allow. Only the columns that fit
+the given width are drawn, chosen so the cursor's column is visible.
+
+Instructions already applied are drawn normally, later ones dimmed, the one
+under the cursor reversed and those a finding points at in red.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from rich.text import Text
+
+from ..core.query import OpView, ProgramView
+
+WIRE = "─"
+LABEL_WIDTH = 12
+ONE_CONTROL = frozenset(
+    {"cx", "cy", "cz", "ch", "cp", "crx", "cry", "crz", "cu", "cu1", "cu3", "csx", "cs",
+     "csdg", "cswap", "cphase", "cnot"}
+)
+TWO_CONTROLS = frozenset({"ccx", "ccz", "rccx", "toffoli"})
+NOT_TARGETS = frozenset({"x", "cnot"})
+FIXED = {"barrier": "░", "reset": "|0⟩", "swap": "×"}
+STYLE_DONE = ""
+STYLE_LATER = "dim"
+STYLE_CURSOR = "reverse bold"
+STYLE_FINDING = "bold red"
+
+
+def _number(value: float | str) -> str:
+    """Return a parameter as text, as a multiple of pi when it is one."""
+    if isinstance(value, str):
+        return value[:8]
+    if value == 0:
+        return "0"
+    ratio = value / math.pi
+    for denominator in (1, 2, 3, 4, 6, 8):
+        numerator = ratio * denominator
+        if abs(numerator - round(numerator)) < 1e-9:
+            top = round(numerator)
+            sign = "-" if top < 0 else ""
+            top = abs(top)
+            head = "π" if top == 1 else f"{top}π"
+            return sign + (head if denominator == 1 else f"{head}/{denominator}")
+    return f"{value:.3g}"
+
+
+def _label(name: str, params: list[float | str]) -> str:
+    """Return a gate's name with its parameters, cut to ``LABEL_WIDTH``."""
+    text = name if not params else f"{name}({','.join(_number(p) for p in params)})"
+    return text if len(text) <= LABEL_WIDTH else text[: LABEL_WIDTH - 1] + "…"
+
+
+def _controls(op: OpView) -> int:
+    """Return how many of ``op``'s leading qubits are controls."""
+    if op.name in ONE_CONTROL:
+        return 1
+    if op.name in TWO_CONTROLS:
+        return 2
+    if op.name.startswith("mc") or (op.name[:1] == "c" and op.name[1:2].isdigit()):
+        return max(len(op.qubits) - 1, 0)
+    return 0
+
+
+def _controlled(op: OpView, controls: int) -> dict[int, str]:
+    """Return a controlled gate's cells: ``■`` on each control, the base gate on the targets."""
+    drawn = {q: "■" for q in op.qubits[:controls]}
+    if op.name.startswith(("mc", "c3", "c4")):
+        base = op.name.lstrip("mc0123456789")
+    elif op.name[:controls] == "c" * controls:
+        base = op.name[controls:]
+    else:
+        base = op.name.lstrip("cm")
+    for q in op.qubits[controls:]:
+        if base in NOT_TARGETS:
+            drawn[q] = "⊕"
+        elif base == "z" and not op.params:
+            drawn[q] = "■"
+        else:
+            drawn[q] = FIXED.get(base) or _label(base, op.params)
+    return drawn
+
+
+def cells(op: OpView) -> dict[int, str]:
+    """Return what ``op`` draws on each qubit it acts on."""
+    if not op.qubits:
+        return {}
+    if op.name == "measure":
+        clbit = f"{op.clbits[0]}" if op.clbits else ""
+        return {op.qubits[0]: f"M{clbit}"}
+    controls = _controls(op)
+    if controls:
+        return _controlled(op, controls)
+    label = FIXED.get(op.name) or _label(op.name, op.params)
+    return {q: label for q in op.qubits}
+
+
+@dataclass
+class Column:
+    """One drawn column: the instructions in it, or one folded function group."""
+
+    ops: list[int] = field(default_factory=list)
+    folded: str | None = None
+    segment: int = 0
+    width: int = 1
+
+
+@dataclass
+class Segment:
+    """A run of instructions added by one function, with its columns."""
+
+    function: str | None
+    op_start: int
+    op_end: int
+
+
+def segments(view: ProgramView) -> list[Segment]:
+    """Return the circuit split by function group, covering every instruction once."""
+    found: list[Segment] = []
+    position = 0
+    for group in sorted(view.groups, key=lambda g: g.op_start):
+        if group.op_start > position:
+            found.append(Segment(None, position, group.op_start - 1))
+        found.append(Segment(group.function, group.op_start, group.op_end))
+        position = group.op_end + 1
+    if position < len(view.ops):
+        found.append(Segment(None, position, len(view.ops) - 1))
+    return found
+
+
+def _span(op: OpView, num_qubits: int) -> range:
+    """Return the rows ``op`` covers, from its lowest to its highest qubit."""
+    if not op.qubits:
+        return range(num_qubits)
+    return range(min(op.qubits), max(op.qubits) + 1)
+
+
+def layout(view: ProgramView, folded: set[int] | None = None) -> list[Column]:
+    """Return the columns of ``view``, with the segments numbered in ``folded`` drawn as one."""
+    columns: list[Column] = []
+    for number, segment in enumerate(segments(view)):
+        indices = list(range(segment.op_start, segment.op_end + 1))
+        if folded and number in folded:
+            name = segment.function or "ops"
+            label = name if len(name) <= LABEL_WIDTH else name[: LABEL_WIDTH - 1] + "…"
+            columns.append(Column(indices, label, number, len(label) + 2))
+            continue
+        columns.extend(_pack(view, indices, number))
+    return columns
+
+
+def _pack(view: ProgramView, indices: list[int], segment: int) -> list[Column]:
+    """Return instructions ``indices`` packed into columns, each as early as its rows allow."""
+    num_qubits = view.program.num_qubits
+    level = [0] * max(num_qubits, 1)
+    packed: list[Column] = []
+    for index in indices:
+        rows = [r for r in _span(view.ops[index], num_qubits) if r < len(level)]
+        at = max((level[r] for r in rows), default=0)
+        while len(packed) <= at:
+            packed.append(Column(segment=segment))
+        packed[at].ops.append(index)
+        for r in rows:
+            level[r] = at + 1
+    for column in packed:
+        column.width = max(
+            (len(text) for i in column.ops for text in cells(view.ops[i]).values()), default=1
+        )
+    return packed
+
+
+def _style(indices: list[int], upto: int, target: tuple[int, int] | None) -> str:
+    """Return the style for instructions ``indices`` given the cursor and a finding's range."""
+    if upto - 1 in indices:
+        return STYLE_CURSOR
+    if target is not None and any(target[0] <= i <= target[1] for i in indices):
+        return STYLE_FINDING
+    return STYLE_DONE if max(indices) < upto else STYLE_LATER
+
+
+def _cursor_column(columns: list[Column], upto: int) -> int:
+    """Return the column holding the instruction under the cursor (-1 before the first)."""
+    return next((c for c, column in enumerate(columns) if upto - 1 in column.ops), -1)
+
+
+def _window(columns: list[Column], focus: int, room: int) -> tuple[int, int]:
+    """Return the ``[start, end)`` columns that fit ``room`` and keep ``focus`` near the middle."""
+    if not columns:
+        return 0, 0
+    focus = min(max(focus, 0), len(columns) - 1)
+    start = end = focus
+    used = columns[focus].width + 1
+    grew = True
+    while grew:
+        grew = False
+        if end + 1 < len(columns) and used + columns[end + 1].width + 1 <= room:
+            end += 1
+            used += columns[end].width + 1
+            grew = True
+        if start > 0 and used + columns[start - 1].width + 1 <= room:
+            start -= 1
+            used += columns[start].width + 1
+            grew = True
+    return start, end + 1
+
+
+def _centre(text: str, width: int, pad: str) -> str:
+    """Return ``text`` centred in ``width`` characters of ``pad``."""
+    left = (width - len(text)) // 2
+    return pad * left + text + pad * (width - len(text) - left)
+
+
+def _draw_column(
+    view: ProgramView, column: Column, rows: list[Text], style: str
+) -> None:
+    """Append ``column`` to the qubit and connector rows."""
+    num_qubits = view.program.num_qubits
+    width = column.width
+    marks: dict[int, str] = {}
+    links: set[int] = set()
+    if column.folded is not None:
+        touched = sorted({q for i in column.ops for q in view.ops[i].qubits}) or [0]
+        for q in range(touched[0], touched[-1] + 1):
+            marks[q] = column.folded if q == touched[0] else "▒" * (width - 2)
+        links.update(range(touched[0], touched[-1]))
+        boxed = True
+    else:
+        for index in column.ops:
+            op = view.ops[index]
+            drawn = cells(op)
+            marks.update(drawn)
+            if len(op.qubits) > 1 and op.name != "barrier":
+                links.update(range(min(op.qubits), max(op.qubits)))
+        boxed = False
+    for q in range(num_qubits):
+        if q in marks:
+            body = f"[{marks[q]}]" if boxed else marks[q]
+            rows[2 * q].append(_centre(body, width, WIRE), style=style)
+        elif q - 1 in links and q in links:
+            rows[2 * q].append(_centre("┼", width, WIRE), style=style)
+        else:
+            rows[2 * q].append(WIRE * width, style=STYLE_LATER if style == STYLE_LATER else "")
+        rows[2 * q].append(WIRE, style=STYLE_LATER if style == STYLE_LATER else "")
+        if q < num_qubits - 1:
+            rows[2 * q + 1].append(_centre("│" if q in links else " ", width, " "), style=style)
+            rows[2 * q + 1].append(" ")
+
+
+def _segment_spans(columns: list[Column]) -> list[tuple[int, int]]:
+    """Return ``(segment, width)`` for each run of neighbouring columns from one segment."""
+    spans: list[tuple[int, int]] = []
+    for column in columns:
+        if spans and spans[-1][0] == column.segment:
+            spans[-1] = (column.segment, spans[-1][1] + column.width + 1)
+        else:
+            spans.append((column.segment, column.width + 1))
+    return spans
+
+
+def draw(
+    view: ProgramView,
+    upto: int,
+    width: int,
+    target: tuple[int, int] | None = None,
+    folded: set[int] | None = None,
+) -> list[Text]:
+    """Return the circuit as text rows that fit ``width``, with the cursor's column in view.
+
+    The first row names the function group of each part, the second marks the
+    cursor's column with ``▼``, then each qubit has a wire row followed by a
+    connector row.
+    """
+    columns = layout(view, folded)
+    prefix = len(f"q{max(view.program.num_qubits - 1, 0)} ")
+    focus = _cursor_column(columns, upto)
+    start, end = _window(columns, max(focus, 0), max(width - prefix - 4, 8))
+    rows = _wires(view.program.num_qubits, prefix)
+    marker = Text(" " * (prefix + 2), style="bold")
+    for position in range(start, end):
+        column = columns[position]
+        marker.append(_centre("▼" if position == focus else " ", column.width, " ") + " ")
+        _draw_column(view, column, rows, _style(column.ops, upto, target))
+    head = _titles(segments(view), columns, start, end, prefix)
+    return [head, marker, *rows]
+
+
+def _wires(num_qubits: int, prefix: int) -> list[Text]:
+    """Return the empty qubit and connector rows, each qubit row starting with its name."""
+    rows = [Text() for _ in range(max(2 * num_qubits - 1, 0))]
+    for q in range(num_qubits):
+        rows[2 * q].append(f"q{q} ".rjust(prefix) + "  ", style="bold")
+        if q < num_qubits - 1:
+            rows[2 * q + 1].append(" " * (prefix + 2))
+    return rows
+
+
+def _titles(names: list[Segment], columns: list[Column], start: int, end: int, prefix: int) -> Text:
+    """Return the row naming each visible function group, with how many columns are hidden."""
+    head = Text(" " * prefix)
+    head.append("◀ " if start > 0 else "  ", style="dim")
+    for number, span in _segment_spans(columns[start:end]):
+        title = names[number].function or ""
+        if len(title) > span - 1:
+            title = title[: max(span - 2, 0)] + "…" if span > 2 else ""
+        head.append(_centre(title, span - 1, " ") + " ", style="dim")
+    if end < len(columns):
+        head.append(f" ▶ {len(columns) - end} more", style="dim")
+    if start > 0:
+        head.append(f"  ({start} columns before)", style="dim")
+    return head

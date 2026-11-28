@@ -6,35 +6,26 @@ showing, so a reload or a second window reads the same thing. Errors a
 reader can cause (an unknown finding, a point that does not resolve) come
 back as ``{"error": message}`` instead of a rejected promise.
 
-``rerun`` runs the recorded script again with ``qisdebug run`` in a child
-process, in the directory it first ran in, and switches the window to the
-new run file.
+``overview`` returns at once, even while the run is still being analysed,
+so the window can open with "analysing"; ``analyse`` waits for the analysis
+and returns the finished overview. ``rerun`` runs the recorded script again
+(see ``core.viewer``) and switches the window to the new run file.
 """
 
 from __future__ import annotations
 
 import base64
 import functools
-import subprocess
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..core import query
+from ..core import query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Run
-from ..core.runfile import SUFFIX
 from . import highlight, images
 
 Payload = dict[str, Any]
-Runner = Callable[[list[str], Path], int]
-
-
-def _run_child(command: list[str], cwd: Path) -> int:
-    """Run ``command`` in ``cwd`` with its output discarded and return its exit code."""
-    completed = subprocess.run(command, cwd=cwd, capture_output=True, check=False)
-    return completed.returncode
 
 
 def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
@@ -53,7 +44,7 @@ def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
 class Bridge:
     """The object pywebview exposes to the page as ``window.pywebview.api``."""
 
-    def __init__(self, run_path: Path, runner: Runner = _run_child) -> None:
+    def __init__(self, run_path: Path, runner: viewer.Runner = viewer.run_child) -> None:
         self._path = run_path
         self._runner = runner
 
@@ -63,42 +54,12 @@ class Bridge:
     @_reported
     def overview(self) -> Payload:
         """Return the run's manifest, verdict, findings, coverage, circuits and source files."""
-        run = self._run()
-        problems = sum(f.severity == "problem" for f in run.findings)
-        executed = {item.program for e in run.executions for item in e.items}
-        lengths: dict[str, int] = {}
-        files: list[str] = []
-        for op in run.ops:
-            lengths[op.program] = lengths.get(op.program, 0) + 1
-            if op.at is not None and op.at.file not in files:
-                files.append(op.at.file)
-        reason = _rerun_refusal(run)
-        return {
-            "run_id": query.run_id(self._path),
-            "path": str(self._path),
-            "script": run.manifest.script,
-            "started": run.manifest.started,
-            "started_by": run.manifest.started_by,
-            "analysis": run.manifest.analysis.model_dump(mode="json"),
-            "problems": problems,
-            "warnings": len(run.findings) - problems,
-            "findings": [f.model_dump(mode="json") for f in query.findings(run)],
-            "coverage": query.coverage(run).model_dump(mode="json"),
-            "programs": [
-                {
-                    "id": p.id,
-                    "name": p.name,
-                    "num_qubits": p.num_qubits,
-                    "num_clbits": p.num_clbits,
-                    "ops": lengths.get(p.id, 0),
-                    "executed": p.id in executed,
-                }
-                for p in run.programs
-            ],
-            "files": files,
-            "can_rerun": reason is None,
-            "rerun_refused": reason,
-        }
+        return viewer.overview(self._path).model_dump(mode="json")
+
+    @_reported
+    def analyse(self) -> Payload:
+        """Wait for the run's analysis (doing it here if no one else is); return the overview."""
+        return viewer.analysed_overview(self._path).model_dump(mode="json")
 
     @_reported
     def finding(self, finding_id: str) -> Payload:
@@ -158,13 +119,7 @@ class Bridge:
     @_reported
     def watch_runs(self) -> Payload:
         """Return runs of the same script recorded after the one the window shows."""
-        run = self._run()
-        newer = [
-            r
-            for r in query.runs(self._path.parent)
-            if r.started > run.manifest.started
-            and (r.script, r.cwd) == (run.manifest.script, run.manifest.cwd)
-        ]
+        newer = viewer.newer_runs(self._path, runfile.read(self._path))
         return {"newer": [r.model_dump(mode="json") for r in newer]}
 
     @_reported
@@ -185,36 +140,5 @@ class Bridge:
     @_reported
     def rerun(self) -> Payload:
         """Run the recorded script again and switch the window to the new run."""
-        run = self._run()
-        reason = _rerun_refusal(run)
-        if reason is not None or run.manifest.script is None:
-            raise QisDebugError(reason or "the run has no script")
-        directory = self._path.parent
-        before = {path.name for path in directory.glob(f"*{SUFFIX}")}
-        command = [
-            sys.executable,
-            "-m",
-            "qisdebug",
-            "run",
-            "--dir",
-            str(directory),
-            run.manifest.script,
-            *run.manifest.argv,
-        ]
-        code = self._runner(command, Path(run.manifest.cwd))
-        new = [p for p in directory.glob(f"*{SUFFIX}") if p.name not in before]
-        if not new:
-            raise QisDebugError(f"the rerun exited {code} without writing a run file")
-        self._path = max(new, key=lambda p: p.stat().st_mtime)
+        self._path, code = viewer.rerun(self._path, self._run(), self._runner)
         return self.overview() | {"exit_code": code}
-
-
-def _rerun_refusal(run: Run) -> str | None:
-    """Return why ``run`` cannot be run again from the window, or None if it can."""
-    if run.manifest.script is None:
-        return "the run was not recorded from a script"
-    if any("[REDACTED" in arg for arg in run.manifest.argv):
-        return "the script's arguments held a secret, which the run file does not keep"
-    if not (Path(run.manifest.cwd) / run.manifest.script).exists():
-        return f"{run.manifest.script} is not in {run.manifest.cwd} any more"
-    return None

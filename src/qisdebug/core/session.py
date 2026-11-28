@@ -226,7 +226,7 @@ def _failed_assertions(path: Path, config: Config) -> AssertionFailedError | Non
 
     run = analyze(path, config=config)
     print(f"qisdebug: recorded and analysed -> {path}", file=sys.stderr)
-    failed = [f for f in run.findings if f.rule == "D1"]
+    failed = [f for f in run.findings if f.rule == "E1"]
     if not failed:
         return None
     return AssertionFailedError(

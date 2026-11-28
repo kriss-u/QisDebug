@@ -1,6 +1,9 @@
 """Reading and writing ``.qdrun`` files.
 
 A run file is one gzip-compressed JSON document holding a :class:`~.model.Run`.
+Files of the previous schema are upgraded when read: schema 1 named checks
+R1-R9, A1, A2, C1 and D1 and put findings in tiers A-D; schema 2 names them
+by group (S structure, P pipeline, C results, E expectations).
 Writes go to a temporary name in the same directory and are then renamed, so
 a reader never sees half a file; :func:`replace` uses the same mechanism to
 update a run with its findings. Every write passes through redaction.
@@ -23,6 +26,11 @@ from .redact import Redactor
 
 SUFFIX = ".qdrun"
 READABLE_SCHEMAS = frozenset({SCHEMA_VERSION, SCHEMA_VERSION - 1} - {0})
+SCHEMA_1_RULES = {
+    "R1": "S1", "R2": "S2", "R3": "S3", "R4": "S4", "R5": "S5", "R6": "S6", "R7": "S7",
+    "R8": "P1", "R9": "P2", "A1": "P3", "A2": "P4", "C1": "C1", "D1": "E1",
+}
+SCHEMA_1_TIERS = {"A": "pipeline", "B": "structure", "C": "results", "D": "expectations"}
 GENERATED_FIELDS = frozenset(
     {"sha256", "circuit_b64", "input_b64", "output_b64", "reference_b64"}
 )
@@ -66,6 +74,26 @@ def read_raw(path: Path) -> dict[str, Any]:
     return document
 
 
+def _upgrade_schema_1(document: dict[str, Any]) -> dict[str, Any]:
+    """Return a schema 1 run document with schema 2's check ids and finding groups."""
+
+    def renamed(rule: str) -> str:
+        return SCHEMA_1_RULES.get(rule, rule)
+
+    findings = []
+    for finding in document.get("findings", []):
+        upgraded = dict(finding)
+        old_rule = str(upgraded.get("rule", ""))
+        upgraded["rule"] = renamed(old_rule)
+        number = str(upgraded.get("id", "")).rpartition("-")[2]
+        upgraded["id"] = f"{upgraded['rule']}-{number}" if number else upgraded["rule"]
+        upgraded["group"] = SCHEMA_1_TIERS.get(str(upgraded.pop("tier", "B")), "structure")
+        findings.append(upgraded)
+    coverage = dict(document.get("coverage", {}))
+    coverage["checks"] = {renamed(k): v for k, v in coverage.get("checks", {}).items()}
+    return {**document, "schema": SCHEMA_VERSION, "findings": findings, "coverage": coverage}
+
+
 def read(path: Path) -> Run:
     """Read and validate the run at ``path``."""
     document = read_raw(path)
@@ -74,6 +102,8 @@ def read(path: Path) -> Run:
         newer = isinstance(schema, int) and schema > SCHEMA_VERSION
         hint = "upgrade qisdebug to read it" if newer else "this release cannot read it"
         raise RunSchemaError(f"{path} uses run schema {schema!r}; {hint}")
+    if schema == 1:
+        document = _upgrade_schema_1(document)
     try:
         return Run.model_validate(document)
     except ValidationError as error:

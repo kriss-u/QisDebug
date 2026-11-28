@@ -261,9 +261,9 @@ The analyzer claims a run by atomically creating `<run>.analyzing` (exclusive cr
 
 | Group | Checks | Needs |
 | --- | --- | --- |
-| Structure (tier B) | R1 unused circuit result, R2 `measure_all` over existing clbits, R3 gate after final measurement, R4 clbit overwritten before read, R5 measured qubit never acted on, R6 positional `assign_parameters` order mismatch | ops, lineage, executions |
-| Pipeline (tier A) | R8 executed version older than latest, R9 transpile target differs from execution backend, A1 impossible outcome on an ideal backend, then a G-test of counts against exact probabilities (alpha 1e-3, Holm correction across executions) | lineage, executions, shadow simulation |
-| Layout (tier B, adapter) | R7 Estimator observable without `apply_layout` | the transpile layout, observable width |
+| Structure (tier B) | S1 unused circuit result, S2 `measure_all` over existing clbits, S3 gate after final measurement, S4 clbit overwritten before read, S5 measured qubit never acted on, S6 positional `assign_parameters` order mismatch | ops, lineage, executions |
+| Pipeline (tier A) | P1 executed version older than latest, P2 transpile target differs from execution backend, P3 impossible outcome on an ideal backend, then a G-test of counts against exact probabilities (alpha 1e-3, Holm correction across executions) | lineage, executions, shadow simulation |
+| Layout (tier B, adapter) | S7 Estimator observable without `apply_layout` | the transpile layout, observable width |
 | Reads (tier C) | C1 counts key with ideal probability about 0 while its bit-reversed key holds the mass | reads, shadow simulation |
 | Expectations (tier D) | recorded assertions, and baseline comparison when `--baseline` is given | assertions, a second run |
 
@@ -497,7 +497,7 @@ class Adapter(Protocol):
     def simulate(self, run: Run, program_id: str, upto_op: int | None) -> Amplitudes   # numpy array + qubit labels
     def exact_distribution(self, run: Run, execution_id: str) -> dict[str, float] | Skip
     def equivalent(self, a: object, b: object, budget: Budget) -> bool | Skip
-    def checks(self) -> list[Check]                  # SDK-specific checks (R7, R9, transpile equivalence)
+    def checks(self) -> list[Check]                  # SDK-specific checks (S7, P2, transpile equivalence)
 ```
 
 **Check (`qisdebug/core/checks/__init__.py`):**
@@ -555,16 +555,16 @@ Environment overrides are `QISDEBUG_DIR`, `QISDEBUG_INCLUDE` and `QISDEBUG_EXCLU
 | --- | --- | --- |
 | `CLAUDE.md` | Modify | Rewrite to the 1.0 design: one session per process, three ways to start, findings first, the run file as the only interface between processes, findings parity in place of "both frontends", no HTML output, no live pause, the `core`/adapter import rule. The current text describes 0.2 and would steer contributors wrong. |
 | `bench/patterns/README.md` | Create | Explains the corpus format, the rule that patterns target Qiskit 2.x, and that the corpus is not shipped in the wheel. |
-| `bench/patterns/p01_compose_not_inplace/{buggy.py,fixed.py,expected.json}` | Create | P1, rule R1. `expected.json` names the rule, file and line that must fire on `buggy.py` and requires no problem findings on `fixed.py`. |
-| `bench/patterns/p02_positional_parameters/…` | Create | P2, R6. |
-| `bench/patterns/p03_measure_all_existing_clbits/…` | Create | P3, R2. |
+| `bench/patterns/p01_compose_not_inplace/{buggy.py,fixed.py,expected.json}` | Create | P1, rule S1. `expected.json` names the rule, file and line that must fire on `buggy.py` and requires no problem findings on `fixed.py`. |
+| `bench/patterns/p02_positional_parameters/…` | Create | P2, S6. |
+| `bench/patterns/p03_measure_all_existing_clbits/…` | Create | P3, S2. |
 | `bench/patterns/p04_bit_order_read/…` | Create | P4, C1. |
-| `bench/patterns/p05_untouched_measured_qubit/…` | Create | P5, R5. |
-| `bench/patterns/p06_gate_after_measure/…` | Create | P6, R3. |
-| `bench/patterns/p07_clbit_overwritten/…` | Create | P7, R4. |
-| `bench/patterns/p08_stale_transpiled_circuit/…` | Create | P8, R8. |
-| `bench/patterns/p09_target_mismatch/…` | Create | P9, R9. |
-| `bench/patterns/p10_estimator_layout/…` | Create | P10, R7. |
+| `bench/patterns/p05_untouched_measured_qubit/…` | Create | P5, S5. |
+| `bench/patterns/p06_gate_after_measure/…` | Create | P6, S3. |
+| `bench/patterns/p07_clbit_overwritten/…` | Create | P7, S4. |
+| `bench/patterns/p08_stale_transpiled_circuit/…` | Create | P8, P1. |
+| `bench/patterns/p09_target_mismatch/…` | Create | P9, P2. |
+| `bench/patterns/p10_estimator_layout/…` | Create | P10, S7. |
 | `bench/patterns/p11_qpe_crz_vs_cp/{buggy.py,fixed.py,_qpe.py,expected.json,expectations.json}` | Create | P11, from `examples/bug_1.py`. No rule fires on it. `expectations.json` holds the states an agent or `qisdebug check` would supply (computed from `fixed.py` with `Statevector`), and `expected.json` names the first one that must fail. The expectations live in a file rather than an `assert_state` call so the script runs before stage 3a; assertions are tested in stage 3a. |
 | `bench/patterns/p12_swapped_control/…` | Create | P12, tier D, same form as P11. |
 | `bench/patterns/p13_iqft_missing_swaps/…` | Create | P13, tier D, same form as P11. |
@@ -657,13 +657,13 @@ Stage 1 landed with these differences from the table above. Each is either a dec
 | `src/qisdebug/core/budget.py` | Create | Memory sizing from available memory (read with `os.sysconf` on POSIX and `GlobalMemoryStatusEx` through `ctypes` on Windows, so no new dependency), `max_sim_memory`, `analysis_timeout`, and `fits(statevector_qubits=…)` / `fits(operator_qubits=…)`. |
 | `src/qisdebug/core/analyzer.py` | Create | `analyze(path, *, force=False)`: claim `<run>.analyzing` with an exclusive create, set the state to `running`, run every registered check and adapter check under the budget, write findings and coverage with `runfile.replace`, set `done` or `failed`, and remove the claim. `ensure_analyzed(path)` is the reader fallback (wait for a live claim, otherwise analyse). `spawn_detached(path)` starts the platform-specific detached process. |
 | `src/qisdebug/core/checks/__init__.py` | Create | The check registry, `CheckContext` and `Skip`. |
-| `src/qisdebug/core/checks/structure.py` | Create | R1 to R6, each one function returning findings with source locations. |
-| `src/qisdebug/core/checks/pipeline.py` | Create | R8 (executed version older than latest), A1 (impossible outcome on an ideal backend), and the G-test of counts against exact probabilities, using `adapter.exact_distribution`. |
+| `src/qisdebug/core/checks/structure.py` | Create | S1 to S6, each one function returning findings with source locations. |
+| `src/qisdebug/core/checks/pipeline.py` | Create | P1 (executed version older than latest), P3 (impossible outcome on an ideal backend), and the G-test of counts against exact probabilities, using `adapter.exact_distribution`. |
 | `src/qisdebug/core/checks/reads.py` | Create | C1, using reads and exact probabilities. |
 | `src/qisdebug/core/stats.py` | Create | The G-test, the Holm correction, and impossible-outcome detection at a 1e-12 cutoff. |
 | `src/qisdebug/core/compare.py` | Create | Moved from `_analysis.py`: `compare_statevector` (fixed so a global phase difference counts as a match when fidelity is 1), `compare_counts`, and the gate-alignment diff used later for baselines. |
 | `src/qisdebug/qiskit/shadow.py` | Create | Rebuild a prefix or an executed version, remove idle wires and final measurements, then simulate with `Statevector`, or with Aer when installed and wider, inside the budget. Rebuild count keys per register in Qiskit's order. |
-| `src/qisdebug/qiskit/checks.py` | Create | R7 (observable without `apply_layout`) and R9 (transpile target differs from execution backend). |
+| `src/qisdebug/qiskit/checks.py` | Create | S7 (observable without `apply_layout`) and P2 (transpile target differs from execution backend). |
 | `src/qisdebug/cli/main.py` | Modify | Add `analyze RUN [--force]` and `show RUN` (summary and `--json`). Readers call `ensure_analyzed`. |
 | `tests/test_budget.py` | Create | Memory sizing, overrides, and `skipped: too large` with the GB figure. |
 | `tests/test_analyzer.py` | Create | Claim exclusivity, a dead-process claim taken over, reader fallback after a killed detached analyzer, `--force`, the `failed` state with a scrubbed error, and atomic replace while a reader holds the old copy. |
@@ -675,12 +675,12 @@ Stage 1 landed with these differences from the table above. Each is either a dec
 
 #### Stage 2 as built (2026-11-27)
 
-All 29 corpus cases pass: each buggy pattern gets exactly its expected rule, severity and line, every fixed pattern is clean (no warnings either), n01 and n02 report A1 as skipped for the stated reasons, and the tier D patterns produce nothing without expectations. Differences from the table above:
+All 29 corpus cases pass: each buggy pattern gets exactly its expected rule, severity and line, every fixed pattern is clean (no warnings either), n01 and n02 report P3 as skipped for the stated reasons, and the tier D patterns produce nothing without expectations. Differences from the table above:
 
-- **Run model additions** (schema 1, unreleased): `ExecItem.source_version` (the transpile source's op count when the run was submitted), `ExecItem.observables_layout_applied`, `Transpile.input_b64`, `Manifest.adapter`. R8 needs the first: comparing with the source's final version would flag the legitimate loop "transpile, run, extend, transpile, run". R7 needs the second: an unmapped observable cannot be told from a hand-mapped one by its contents, so the hook tags observables returned by `SparsePauliOp.apply_layout` / `SparseObservable.apply_layout`.
-- **A1 compares with the built circuit.** For a transpiled circuit the reference distribution is the circuit as it was when transpiled (`input_b64`), not the executed circuit, which on an ideal backend would always agree with itself. A2 (G-test) is reported by the same check and shares its coverage entry.
-- **R5 is narrow** to keep false positives down: it fires only when the qubits measured on the same line as the untouched one were all set by one shared line, the shape of a loop one short. Measuring an untouched ancilla on its own is not flagged.
-- **R9 compares targets, not names**, and reports a problem only when the executed circuit uses qubit pairs or gates the backend lacks; targets that merely differ are a warning.
+- **Run model additions** (schema 1, unreleased): `ExecItem.source_version` (the transpile source's op count when the run was submitted), `ExecItem.observables_layout_applied`, `Transpile.input_b64`, `Manifest.adapter`. P1 needs the first: comparing with the source's final version would flag the legitimate loop "transpile, run, extend, transpile, run". S7 needs the second: an unmapped observable cannot be told from a hand-mapped one by its contents, so the hook tags observables returned by `SparsePauliOp.apply_layout` / `SparseObservable.apply_layout`.
+- **P3 compares with the built circuit.** For a transpiled circuit the reference distribution is the circuit as it was when transpiled (`input_b64`), not the executed circuit, which on an ideal backend would always agree with itself. P4 (G-test) is reported by the same check and shares its coverage entry.
+- **S5 is narrow** to keep false positives down: it fires only when the qubits measured on the same line as the untouched one were all set by one shared line, the shape of a loop one short. Measuring an untouched ancilla on its own is not flagged.
+- **P2 compares targets, not names**, and reports a problem only when the executed circuit uses qubit pairs or gates the backend lacks; targets that merely differ are a warning.
 - **Check types live in `core/checks/base.py`**, so rule modules don't import the registry that imports them.
 - **`QISDEBUG_ANALYZE`**: `background` (default, the detached analyzer), `parent` (`qisdebug run`), `off` (no automatic analysis; readers analyse on demand; used by the test suite).
 - **The G-test's chi-square tail** is computed with the regularized incomplete gamma function in pure Python, so the core needs no scipy.
@@ -709,7 +709,7 @@ All 29 corpus cases pass: each buggy pattern gets exactly its expected rule, sev
 
 Expectations localize every tier D pattern: `qisdebug check` names `first_failing` exactly as each `expected.json` says (p11 `buggy.py:20`, p12 `buggy.py:8`, p13 `buggy.py:27`), and every fixed script passes all its points (`tests/test_corpus.py::test_expectations_localize_tier_d`). Differences from the table above:
 
-- **Assertions snapshot the circuit.** `Assertion` gains `circuit_b64` (the circuit's QPY bytes when the call ran) and `reference_b64` (for `assert_equivalent`), so the analyzer evaluates exactly what the assertion saw; `expected` holds `[re, im]` pairs or probabilities and is no longer a string. `assert_distribution` takes `atol` (default 1e-3, total variation). A failed assertion is finding **D1** (tier D, problem). A malformed assertion (a non-circuit, a vector whose length is not a power of two) is recorded as a recording error in coverage instead of raising, so code behaves the same with and without recording.
+- **Assertions snapshot the circuit.** `Assertion` gains `circuit_b64` (the circuit's QPY bytes when the call ran) and `reference_b64` (for `assert_equivalent`), so the analyzer evaluates exactly what the assertion saw; `expected` holds `[re, im]` pairs or probabilities and is no longer a string. `assert_distribution` takes `atol` (default 1e-3, total variation). A failed assertion is finding **E1** (tier D, problem). A malformed assertion (a non-circuit, a vector whose length is not a power of two) is recorded as a recording error in coverage instead of raising, so code behaves the same with and without recording.
 - **`raise_on_assert` raises from `end()`.** Analysis normally never runs in the user's process; with `raise_on_assert` set and assertions recorded, `end()` analyses in-process and raises `AssertionFailedError` (a `QisDebugError` and an `AssertionError`). A session ended by the exit handler can only print that exception.
 - **Points (`core/locate.py`).** `file:line`, `file:line#k` and `circuit:op` resolve to a program prefix. Ops gain `call` (one number per hook call), so each turn of a loop on one line is its own hit; ops added inside a helper called once from the line form one hit. Without `#k`, the line's last hit is used. A prefix is simulated from recorded bytes that hold it (an assertion snapshot, an executed or transpiled copy, or a copy or binding made late enough), else rebuilt from the recorded ops when they are all standard gates.
 - **Adapter protocol.** `simulate(run, program_id, upto_op)` became `prefix_state(circuit_b64, upto, budget)`, joined by `prefix_distribution`, `circuit_length`, `rebuild`, `track`, `serialize`, `load_circuit_file`, and `equivalent(a, b, budget, upto)`. Circuits still cross the boundary only as bytes or op lists.
@@ -772,7 +772,7 @@ The window opens on a run, follows one cursor across the three panes, steps by i
 - **Extras.** `gui = pywebview, pygments, matplotlib, pylatexenc` (Qiskit's matplotlib drawer needs pylatexenc). `dev` gains rich, pygments, matplotlib, pylatexenc and pywebview, the last except on Windows, where pywebview pulls pythonnet, which lags new Python releases.
 - **Files.** `_frontends/` and the 0.2 tests were already deleted with the 0.2 code; `tests/test_cli.py` is new rather than rewritten. `docs/conf.py` needed no change. New: `docs/images/qisdebug-window.png` (rendered from the window's DOM with headless Chrome, since screen capture was unavailable), `examples/phase_estimation_expectations.json`, and `tests/test_gui_window.py`, which drives the real window through `evaluate_js` and runs only with `QISDEBUG_TEST_GUI=1`, since it needs a display.
 - **Examples** use `BasicSimulator` so they run on a plain install; `teleport_noisy_hardware.py` uses `GenericBackendV2` with noise instead of `qiskit-ibm-runtime`'s `FakeManilaV2`. `bug_1_fixed.py` keeps the same `assert_state` as `bug_1.py`, so the walkthrough shows it pass.
-- **Known gaps.** In a notebook, a finding's location is the kernel's temporary file for the cell, deleted when the kernel stops, so its source excerpt is unavailable afterwards. A1 and A2 have no corpus pattern that makes them fire, only unit tests of their statistics. The page's JavaScript is tested only by the opt-in window test.
+- **Known gaps.** In a notebook, a finding's location is the kernel's temporary file for the cell, deleted when the kernel stops, so its source excerpt is unavailable afterwards. P3 and P4 have no corpus pattern that makes them fire, only unit tests of their statistics. The page's JavaScript is tested only by the opt-in window test.
 
 ### Stage 3c: terminal view and one-command viewing (pre-release `1.0.0b1`)
 
@@ -788,9 +788,9 @@ Added after stage 3b, when testing showed that a person without a display had on
 | `src/qisdebug/tui/views.py` | Create | Each pane's text from query models, testable without a terminal. |
 | `src/qisdebug/gui/bridge.py`, `assets/app.js` | Modify | The bridge delegates to `core.viewer`; `overview()` no longer waits for analysis and a new `analyse()` does, so the window opens at once with "Analysing the run…" and fills in (CUJ 1 as written). The Coverage tab printed recording errors from a field that does not exist (`error`; it is `message`). |
 | `src/qisdebug/cli/main.py` | Modify | `show --tui`; `run --gui`/`--tui` open the view on the new run while it is analysed, then print the verdict; `run --expect FILE` evaluates expectations in the same command (in `--json` as `expectations`; failures count for `--fail-on-findings`). `--gui` with no display (Linux without `DISPLAY`/`WAYLAND_DISPLAY`, macOS over SSH without one) says to use `--tui`. `doctor` lists textual. |
-| `src/qisdebug/qiskit/shadow.py`, `checks.py` | Modify | Every shadow function runs on one long-lived thread. With the viewers calling from short-lived worker threads, Qiskit 2.6.2 crashed the interpreter in `qpy.load` (inside its Rust allocator) on a new thread once earlier threads that had used it were gone; it did not reproduce in a plain thread loop, so the fix keeps all of qisdebug's reader-side Qiskit work on a single thread instead of depending on the trigger. R9's circuit load goes through `shadow` for the same reason. |
+| `src/qisdebug/qiskit/shadow.py`, `checks.py` | Modify | Every shadow function runs on one long-lived thread. With the viewers calling from short-lived worker threads, Qiskit 2.6.2 crashed the interpreter in `qpy.load` (inside its Rust allocator) on a new thread once earlier threads that had used it were gone; it did not reproduce in a plain thread loop, so the fix keeps all of qisdebug's reader-side Qiskit work on a single thread instead of depending on the trigger. P2's circuit load goes through `shadow` for the same reason. |
 | `pyproject.toml` | Modify | `tui = ["textual>=1.0"]`, in `all` and `dev`. A sixth import contract keeps `qisdebug.tui` away from the adapter, Qiskit, the MCP SDK and the other surfaces; the others forbid `qisdebug.tui`, and core and the CLI forbid `textual`. |
-| `tests/test_tui.py` | Create | Stepping, cells, packing and folding, the window kept around the cursor, and the real app through Textual's `run_test` (no terminal needed, so it runs in CI): opens on R1 at `buggy.py:16`, keys step, runs tab compares and opens, a run nobody analysed opens and fills in, rerun switches. |
+| `tests/test_tui.py` | Create | Stepping, cells, packing and folding, the window kept around the cursor, and the real app through Textual's `run_test` (no terminal needed, so it runs in CI): opens on S1 at `buggy.py:16`, keys step, runs tab compares and opens, a run nobody analysed opens and fills in, rerun switches. |
 | `tests/test_parity.py` | Modify | The terminal view is a fifth surface: its finding entries and Coverage tab match the CLI for every corpus pattern. |
 | `tests/test_cli.py`, `tests/test_gui_window.py` | Modify | The new flags and the display check; the window test also opens an unanalysed run. |
 
@@ -800,7 +800,9 @@ Fixed after first use: Rerun (in both views, from stage 3b) ran `python -m qisde
 
 Both views let the user resize the panes: drag bars between the three panes and between the circuit and the state (`tui/panes.py`; in the window a `Splitter` with pointer capture, double-click to reset), and in the terminal view `<` `>` and `-` `+` for the side panes, `0` to reset. A side pane grows until the middle and the other side are at their minimum widths, taking room from the other side first.
 
-↑ ↓ go to the previous or next clickable line of the open file (a line that added instructions to any circuit, or a finding's line), in file order, exactly as a click on it would, switching circuits as needed; with none left that way the source scrolls. ← → and `[` `]` still step within the cursor's circuit. A finding's line may add nothing to its circuit (a lost `compose`, a positional `assign_parameters`, a `counts` lookup), so `core.query.finding_position` places each finding after the instructions it names, at the version a derived circuit was read from (the lineage record at the finding's line), or after the whole circuit, and `ProgramView.stops` lists them; selecting or reaching a finding puts the cursor there, with an optional `line` so the source shows the finding's line (R1 used to open an empty derived circuit). `qisdebug.start(view="tui"|"gui")`, `Config.view` and `QISDEBUG_VIEW` open the run in that view when recording ends, so plain `python script.py` shows it; `core.viewer.open_view` (moved from the CLI with `has_display`) starts the view without `QISDEBUG_*` in its environment, and `qisdebug run`'s child (`QISDEBUG_ANALYZE=parent`) and the SIGTERM path never open one. `examples/plain_python.py` shows it.
+↑ ↓ go to the previous or next clickable line of the open file (a line that added instructions to any circuit, or a finding's line), in file order, exactly as a click on it would, switching circuits as needed; with none left that way the source scrolls. ← → and `[` `]` still step within the cursor's circuit. A finding's line may add nothing to its circuit (a lost `compose`, a positional `assign_parameters`, a `counts` lookup), so `core.query.finding_position` places each finding after the instructions it names, at the version a derived circuit was read from (the lineage record at the finding's line), or after the whole circuit, and `ProgramView.stops` lists them; selecting or reaching a finding puts the cursor there, with an optional `line` so the source shows the finding's line (S1 used to open an empty derived circuit). `qisdebug.start(view="tui"|"gui")`, `Config.view` and `QISDEBUG_VIEW` open the run in that view when recording ends, so plain `python script.py` shows it; `core.viewer.open_view` (moved from the CLI with `has_display`) starts the view without `QISDEBUG_*` in its environment, and `qisdebug run`'s child (`QISDEBUG_ANALYZE=parent`) and the SIGTERM path never open one. `examples/plain_python.py` shows it.
+
+**Check groups and ids.** Tiers A–D are replaced by four named groups that every surface lists findings and coverage under, and each check's id starts with its group's letter: S1–S7 Circuit structure (were R1–R7), P1–P4 What ran (were R8, R9, A1, A2), C1 Reading results, E1 Your expectations (was D1). `Finding.tier` becomes `Finding.group`; the run schema is 2, and schema 1 files are upgraded when read (ids, groups and coverage keys). Findings are ordered by group (groups holding a problem first, then structure, what ran, results, expectations), problems first within a group, and numbered in that order. `core.viewer.grouped_checks` gives both views the Coverage tab's grouping. Elsewhere in this document, "tier A/B/C/D" means the P/S/C/E groups.
 
 Known gaps: a circuit composed into another and never run on its own may have no recorded bytes at some prefixes, so its state shows "no recorded circuit bytes hold this point" in both views.
 

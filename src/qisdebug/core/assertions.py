@@ -8,7 +8,7 @@ While recording, each call snapshots the circuit as it is at that moment
 (its program, how many instructions it holds, and its bytes) together with
 the expectation and the source line. Nothing is simulated in the user's
 process: the analyzer evaluates the snapshot and reports a failed assertion
-as a ``D1`` finding. An assertion never raises in the user's program unless
+as a ``E1`` finding. An assertion never raises in the user's program unless
 ``Config.raise_on_assert`` is set, and then only from :func:`qisdebug.end`.
 
 A malformed expectation is recorded as a recording error in the run's

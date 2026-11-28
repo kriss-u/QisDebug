@@ -134,14 +134,14 @@ def _drive(run: Path) -> Seen:
 
 @pytest.mark.parametrize("analysed", [True, False], ids=["analysed", "unanalysed"])
 def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
-    """The p01 run opens on its R1 finding (after analysing it if needed); keys step; Compare."""
+    """The p01 run opens on its S1 finding (after analysing it if needed); keys step; Compare."""
     runs = tmp_path / "runs"
     buggy = record_script("buggy.py", CORPUS / "p01_compose_not_inplace", runs)
     record_script("fixed.py", CORPUS / "p01_compose_not_inplace", runs)
     if not analysed:
         buggy = unanalysed_copy(buggy, buggy.with_name("2000-01-01T00-00-00-000-buggy.qdrun"))
     seen = _drive(buggy)
-    assert seen.findings == ["R1"]
+    assert seen.findings == ["S1"]
     assert seen.finding_line == "16"
     assert seen.shaded == ["16"]
     assert "added gates" in seen.legend and "problem" in seen.legend
@@ -153,4 +153,4 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert "after 1 of 2 instructions" in seen.right
     assert seen.scrolled > 0
     assert "measures or resets" in seen.state
-    assert "Finding gone: R1 buggy.py:16" in (seen.compare or "")
+    assert "Finding gone: S1 buggy.py:16" in (seen.compare or "")

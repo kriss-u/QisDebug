@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TextIO
 
 from ..core.checks.expectations import ExpectationReport
-from ..core.model import Finding, Run
+from ..core.model import GROUP_TITLES, Finding, Run
 from ..core.query import (
     FindingDetail,
     OpsAt,
@@ -42,6 +42,7 @@ COLOURS = (
     (r"(?m)^\s*>.*$", "bold"),
     (r"[\w./\\-]+\.py:\d+(#\d+)?", "cyan"),
     (r"\b[A-Z]\d+-\d+\b", "magenta"),
+    (r"(?m)^(?:Circuit structure|What ran|Reading results|Your expectations)$", "bold"),
 )
 
 
@@ -109,17 +110,24 @@ def _headline(run: Run, checked: int) -> list[str]:
 
 
 def _finding_lines(run: Run, top: int, width: int) -> list[str]:
+    """Return the first ``top`` findings, under a heading for each group they fall in."""
     shown = run.findings[:top]
     location_width = max((len(_location(f)) for f in shown), default=0)
     labels = {"problem": "PROBLEM", "warning": "WARNING"}
-    return [
-        _wrap(
-            f"{labels[f.severity]:<8} {f.rule:<3} {_location(f):<{location_width}}  ",
-            f.message,
-            width,
+    lines: list[str] = []
+    group = None
+    for f in shown:
+        if f.group != group:
+            group = f.group
+            lines.append(GROUP_TITLES[group])
+        lines.append(
+            _wrap(
+                f"{labels[f.severity]:<8} {f.rule:<3} {_location(f):<{location_width}}  ",
+                f.message,
+                width,
+            )
         )
-        for f in shown
-    ]
+    return lines
 
 
 def _coverage_lines(run: Run) -> list[str]:
@@ -186,8 +194,8 @@ def finding_detail(detail: FindingDetail) -> str:
     """Return one finding with evidence, source, call path, circuit and state."""
     finding = detail.finding
     lines = [
-        f"{finding.id}  {finding.severity.upper()}  {finding.rule} (tier {finding.tier})  "
-        f"{_location(finding)}",
+        f"{finding.id}  {finding.severity.upper()}  {finding.rule} "
+        f"({GROUP_TITLES[finding.group]})  {_location(finding)}",
         f"  {finding.message}",
     ]
     if finding.evidence:

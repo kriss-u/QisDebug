@@ -7,7 +7,7 @@ Needs qiskit-aer (``pip install "qisdebug[aer]"``). Run with::
 The circuit is assembled from two subcircuits with ``compose`` and uses
 mid-circuit measurement with classically conditioned corrections, and it
 runs on a noisy backend. qisdebug does not guess what a noisy run should
-have produced: the verdict ends with ``skipped  A1  noisy or non-ideal
+have produced: the verdict ends with ``skipped  P3  noisy or non-ideal
 backend``, so "no problems" is never read as "checked and correct".
 """
 

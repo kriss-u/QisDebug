@@ -8,7 +8,7 @@ not::
 
     qisdebug run examples/bug_1.py
 
-prints a D1 problem at the assertion's line, with the fidelity between the
+prints an E1 problem at the assertion's line, with the fidelity between the
 expected and the actual state. Without a recording session the assertion
 costs one check and does nothing, so it can stay in the code.
 ``bug_1_fixed.py`` is the corrected version; its assertion passes.

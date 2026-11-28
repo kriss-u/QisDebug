@@ -36,7 +36,7 @@ def test_analyze_writes_findings_and_state(run_dir: Path) -> None:
     assert qisdebug.load_run(path).manifest.analysis.state == "pending"
     run = analyzer.analyze(path)
     assert run.manifest.analysis.state == "done"
-    assert set(run.coverage.checks) >= {"R1", "R3", "R8", "A1", "C1", "R7", "R9"}
+    assert set(run.coverage.checks) >= {"S1", "S3", "P1", "P3", "C1", "S7", "P2"}
     assert qisdebug.load_run(path).manifest.analysis.state == "done"
     assert not list(run_dir.glob("*.analyzing"))
 

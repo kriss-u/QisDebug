@@ -1,7 +1,7 @@
 {
   "id": "n02",
   "title": "Intentional mid-circuit measure and reset (false-positive guard)",
-  "tier": "B",
+  "group": "structure",
   "symptom": "Clbit 1 always reads 1; clbit 0 is random. Gates after the first measurement are intended.",
   "symptom_kind": "none",
   "requires": [],
@@ -11,7 +11,7 @@
     "allow": [],
     "require_skips": [
       {
-        "check": "A1",
+        "check": "P3",
         "reason_contains": "dynamic"
       }
     ]

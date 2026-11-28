@@ -14,6 +14,7 @@ from qisdebug import __version__
 from qisdebug.cli import main as cli
 from qisdebug.cli import render
 from qisdebug.core import viewer
+from qisdebug.core.model import SCHEMA_VERSION
 
 P01 = CORPUS / "p01_compose_not_inplace"
 
@@ -42,7 +43,7 @@ def test_run_exit_codes(tmp_path: Path) -> None:
     runs = str(tmp_path / "runs")
     buggy = run_cli(["run", "--fail-on-findings", "--dir", runs, "buggy.py"], cwd=P01)
     assert buggy.returncode == cli.EXIT_FINDINGS, buggy.stderr
-    assert "PROBLEM  R1  buggy.py:16" in buggy.stderr
+    assert "PROBLEM  S1  buggy.py:16" in buggy.stderr
     fixed = run_cli(["run", "--fail-on-findings", "--dir", runs, "fixed.py"], cwd=P01)
     assert fixed.returncode == 0, fixed.stderr
     failing = tmp_path / "fails.py"
@@ -54,12 +55,12 @@ def test_run_exit_codes(tmp_path: Path) -> None:
 def test_show_text_and_json(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """show prints the verdict; --json the summary with findings and coverage."""
     code, out, _ = _main(capsys, "show", str(p01_run))
-    assert code == 0 and "1 problem(s)" in out and "PROBLEM  R1  buggy.py:16" in out
+    assert code == 0 and "1 problem(s)" in out and "PROBLEM  S1  buggy.py:16" in out
     code, out, _ = _main(capsys, "show", str(p01_run), "--json")
     summary = json.loads(out)
     assert code == 0 and summary["run_id"] == p01_run.stem
-    assert [f["id"] for f in summary["findings"]] == ["R1-1"]
-    assert summary["coverage"]["checks"]["R1"] == "problem"
+    assert [f["id"] for f in summary["findings"]] == ["S1-1"]
+    assert summary["coverage"]["checks"]["S1"] == "problem"
 
 
 def test_show_gui_needs_the_extra(
@@ -179,9 +180,9 @@ def test_view_flags_after_the_script(
 def test_analyze_and_dump(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """analyze --force runs the checks again; dump prints the run file as JSON."""
     code, out, _ = _main(capsys, "analyze", str(p01_run), "--force")
-    assert code == 0 and "R1" in out
+    assert code == 0 and "S1" in out
     code, out, _ = _main(capsys, "dump", str(p01_run))
-    assert code == 0 and json.loads(out)["schema"] == 1
+    assert code == 0 and json.loads(out)["schema"] == SCHEMA_VERSION
 
 
 def test_unknown_run_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -209,7 +210,7 @@ class _Terminal(io.StringIO):
 def test_colour_only_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     """emit colours text on a terminal, and never in a pipe or with NO_COLOR."""
     pytest.importorskip("rich")
-    text = "PROBLEM  R1  buggy.py:16  compose() returned a new circuit"
+    text = "PROBLEM  S1  buggy.py:16  compose() returned a new circuit"
     plain = io.StringIO()
     render.emit(text, plain)
     assert plain.getvalue() == text + "\n"

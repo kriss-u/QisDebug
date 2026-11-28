@@ -10,7 +10,7 @@ to only record (then ``qisdebug show`` prints the findings).
 The search is for ``|q1 q0> = |01>`` and should find it every time. It has
 two bugs, and the view shows them one at a time:
 
-1. R1 (problem): the diffuser is composed without ``inplace=True``, so the
+1. S1 (problem): the diffuser is composed without ``inplace=True``, so the
    circuit that runs never gets it, and every outcome is equally likely.
 2. Fix it (``grover.compose(diffuser(), inplace=True)``), press ``r`` in the
    view to run the script again, and C1 (problem) appears: the marked item

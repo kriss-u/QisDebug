@@ -25,29 +25,15 @@ from ..model import (
     Run,
     Severity,
     SourceLoc,
-    Tier,
     Transpile,
+    group_of,
 )
 
 if TYPE_CHECKING:
     from ..adapter import Adapter
 
 ALIGNED_DERIVATIONS = frozenset({"copy", "assign_parameters"})
-RULE_TIERS: dict[str, Tier] = {
-    "R1": "B",
-    "R2": "B",
-    "R3": "B",
-    "R4": "B",
-    "R5": "B",
-    "R6": "B",
-    "R7": "B",
-    "R8": "A",
-    "R9": "A",
-    "A1": "A",
-    "A2": "A",
-    "C1": "C",
-    "D1": "D",
-}
+
 Evidence = float | int | str | bool | None | list[str]
 
 
@@ -68,7 +54,7 @@ def make_finding(
         id="",
         rule=rule,
         severity=severity,
-        tier=RULE_TIERS.get(rule, "B"),
+        group=group_of(rule),
         message=message,
         at=at,
         related=detail.related,

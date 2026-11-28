@@ -1,8 +1,8 @@
 """Checks that need Qiskit semantics: layouts and targets.
 
-* **R7** an Estimator observable not mapped with ``apply_layout`` after a
+* **S7** an Estimator observable not mapped with ``apply_layout`` after a
   transpile that moved qubits (problem)
-* **R9** a circuit transpiled for one target and run on a backend with
+* **P2** a circuit transpiled for one target and run on a backend with
   another: it uses qubit pairs or gates the backend does not have (problem),
   or the two targets simply differ (warning). Backends are compared by their
   coupling maps and basis gates, never by name, because device-like backends
@@ -31,7 +31,7 @@ def _moved(layout: Layout | None, width: int) -> bool:
 
 
 def unmapped_observable(context: CheckContext) -> CheckResult:
-    """R7: an observable passed unmapped to a transpiled circuit whose qubits moved."""
+    """S7: an observable passed unmapped to a transpiled circuit whose qubits moved."""
     result = CheckResult()
     for execution in context.run.executions:
         if execution.kind != "estimator":
@@ -57,7 +57,7 @@ def unmapped_observable(context: CheckContext) -> CheckResult:
                 target=FindingTarget(program=item.program or "", stage="transpiled"),
                 evidence={"initial_layout": [str(i) for i in layout.initial] if layout else []},
             )
-            result.findings.append(make_finding("R7", "problem", message, execution.at, detail))
+            result.findings.append(make_finding("S7", "problem", message, execution.at, detail))
     return result
 
 
@@ -73,7 +73,7 @@ def _undirected(target: Target) -> set[frozenset[int]] | None:
 
 
 def target_mismatch(context: CheckContext) -> CheckResult:
-    """R9: what was transpiled for and what it ran on disagree."""
+    """P2: what was transpiled for and what it ran on disagree."""
     result = CheckResult()
     for execution in context.run.executions:
         backend_target = execution.backend.target
@@ -126,7 +126,7 @@ def _mismatch(
             "missing_pairs": [str(p) for p in missing_pairs],
             "missing_gates": missing_gates,
         }
-        return make_finding("R9", "problem", message, execution.at, detail)
+        return make_finding("P2", "problem", message, execution.at, detail)
     source = transpile.target
     if source is None:
         return None
@@ -136,8 +136,8 @@ def _mismatch(
             "the circuit was transpiled for a target whose coupling map or basis differs "
             "from the backend it ran on"
         )
-        return make_finding("R9", "warning", message, execution.at, detail)
+        return make_finding("P2", "warning", message, execution.at, detail)
     return None
 
 
-CHECKS = [("R7", unmapped_observable), ("R9", target_mismatch)]
+CHECKS = [("S7", unmapped_observable), ("P2", target_mismatch)]

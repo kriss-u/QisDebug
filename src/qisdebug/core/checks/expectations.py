@@ -1,10 +1,10 @@
-"""Expectations check (tier D): what the user or an agent says the circuit should do.
+"""Expectations check (E1, group "Your expectations"): what the circuit should do.
 
 Two inputs, one evaluator:
 
 * **Recorded assertions** (``assert_state``, ``assert_distribution``,
   ``assert_equivalent``) are evaluated on the circuit snapshot each one took.
-  A failed assertion is a **D1** finding at the assertion's line.
+  A failed assertion is an **E1** finding at the assertion's line.
 * **Supplied expectations** (``qisdebug check RUN --expect FILE``, the MCP
   ``check_expectation`` tool) name points as ``file:line`` and are evaluated
   on the recorded circuit after that line. They produce a report, not
@@ -271,7 +271,7 @@ def _assertion_message(assertion: Assertion, measured: _Measured) -> str:
 
 
 def recorded_assertions(context: CheckContext) -> CheckResult:
-    """D1: an ``assert_*`` call whose expectation the circuit did not meet."""
+    """E1: an ``assert_*`` call whose expectation the circuit did not meet."""
     result = CheckResult()
     for assertion in context.run.assertions:
         measured = _assertion_outcome(context.adapter, assertion, context.budget)
@@ -303,11 +303,11 @@ def recorded_assertions(context: CheckContext) -> CheckResult:
             evidence=evidence,
         )
         message = _assertion_message(assertion, measured)
-        result.findings.append(make_finding("D1", "problem", message, assertion.at, detail))
+        result.findings.append(make_finding("E1", "problem", message, assertion.at, detail))
     return result
 
 
-CHECKS = [("D1", recorded_assertions)]
+CHECKS = [("E1", recorded_assertions)]
 
 
 def evaluate(

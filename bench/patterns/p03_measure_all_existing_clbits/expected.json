@@ -1,7 +1,7 @@
 {
   "id": "p03",
   "title": "measure_all() on a circuit that already has classical bits adds a second register",
-  "tier": "B",
+  "group": "structure",
   "symptom": "Buggy keys look like '00 00', so the lookups miss and it prints agree=0.00; fixed prints agree=1.00.",
   "requires": [],
   "symptom_kind": "differs",
@@ -9,7 +9,7 @@
     "script": "buggy.py",
     "expect": [
       {
-        "rule": "R2",
+        "rule": "S2",
         "severity": "warning",
         "file": "buggy.py",
         "line": 9,

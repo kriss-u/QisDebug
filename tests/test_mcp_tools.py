@@ -41,7 +41,7 @@ def test_run_returns_ranked_findings_and_output(workspace: tools.Workspace) -> N
     assert reply["timed_out"] is False and reply["exit_code"] == 0
     assert reply["verdict"] == {"problems": 1, "warnings": 0}
     (finding,) = reply["findings"]
-    assert finding["rule"] == "R1" and finding["at"] == "p01.py:16"
+    assert finding["rule"] == "S1" and finding["at"] == "p01.py:16"
     assert any("'00'" in line for line in reply["stdout_tail"])
     assert _size(reply) <= query.MAX_RESPONSE_BYTES
 
@@ -86,8 +86,8 @@ def test_drill_down_tools(workspace: tools.Workspace) -> None:
     listed = tools.list_runs(workspace, limit=2)["runs"]
     assert [r["run_id"] for r in listed] == [bell, fixed]
 
-    detail = tools.get_finding(workspace, buggy, "R1-1")
-    assert detail["finding"]["rule"] == "R1"
+    detail = tools.get_finding(workspace, buggy, "S1-1")
+    assert detail["finding"]["rule"] == "S1"
     assert any(line["marked"] for line in detail["source"]["lines"])
 
     view = tools.inspect(workspace, bell, "p12.py:8", top_k=100)
@@ -110,14 +110,14 @@ def test_drill_down_tools(workspace: tools.Workspace) -> None:
 
     diff = tools.diff_runs(workspace, buggy, fixed)
     assert diff["programs"][0]["at_a"] == "p01.py:17"
-    assert "no run" in tools.get_finding(workspace, "missing", "R1-1")["error"]
+    assert "no run" in tools.get_finding(workspace, "missing", "S1-1")["error"]
 
 
 def test_run_with_baseline_includes_the_diff(workspace: tools.Workspace) -> None:
     """run(baseline=...) compares the new run with the baseline run."""
     baseline = tools.run(workspace, "p01.py")["run_id"]
     reply = tools.run(workspace, "p01_fixed.py", baseline=baseline)
-    assert reply["baseline_diff"]["findings_only_in_a"] == ["R1 p01.py:16"]
+    assert reply["baseline_diff"]["findings_only_in_a"] == ["S1 p01.py:16"]
 
 
 def test_server_registers_six_tools(workspace: tools.Workspace) -> None:

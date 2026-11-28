@@ -234,8 +234,19 @@ main > * { min-width: 0; min-height: 0; }
 .left { display: flex; flex-direction: column; background: var(--bg); }
 .left-body { overflow: auto; flex: 1; padding: 10px; }
 
-/* Findings */
+/* Findings, listed under their group's heading */
 .findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.group-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 6px 2px 0;
+}
+.findings .group-heading:first-child { margin-top: 0; }
+.coverage .group-heading { margin: 14px 2px 6px; }
+.coverage .group-heading:first-child { margin-top: 0; }
 .finding {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -284,7 +295,6 @@ main > * { min-width: 0; min-height: 0; }
 .coverage tr.problem td:last-child { color: var(--problem); }
 .coverage tr.warning td:last-child { color: var(--warning); }
 .coverage tr.skipped td:last-child { color: var(--muted); }
-.coverage h4:first-of-type { margin-top: 14px; }
 .coverage ul { padding-left: 18px; }
 
 /* Runs and comparisons */

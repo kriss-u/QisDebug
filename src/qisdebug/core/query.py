@@ -290,7 +290,7 @@ def coverage(run: Run) -> Coverage:
 
 
 def finding_by_id(run: Run, finding_id: str | int) -> Finding:
-    """Return a finding by id (``R1-1``) or by its 1-based position in the list."""
+    """Return a finding by id (``S1-1``) or by its 1-based position in the list."""
     text = str(finding_id)
     for finding in run.findings:
         if finding.id == text:

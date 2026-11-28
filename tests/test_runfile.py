@@ -10,7 +10,7 @@ import pytest
 
 from qisdebug.core import runfile
 from qisdebug.core.errors import RunNotFoundError, RunSchemaError
-from qisdebug.core.model import Manifest, Op, Program, Run, SourceLoc
+from qisdebug.core.model import SCHEMA_VERSION, Manifest, Op, Program, Run, SourceLoc
 from qisdebug.core.redact import Redactor
 
 
@@ -68,5 +68,24 @@ def test_dump_is_valid_json_and_latest_finds_the_newest(tmp_path: Path) -> None:
     second = runfile.write(_run(), tmp_path / "2.qdrun", Redactor())
     first.touch()
     second.touch()
-    assert json.loads(runfile.dump_json(first))["schema"] == 1
+    assert json.loads(runfile.dump_json(first))["schema"] == SCHEMA_VERSION
     assert runfile.latest(tmp_path) == second
+
+
+def test_schema_1_files_are_upgraded_on_read(tmp_path: Path) -> None:
+    """A schema 1 run (R/A/D ids, tiers) reads back with group ids and groups."""
+    document = _run().model_dump(mode="json", by_alias=True)
+    document["schema"] = 1
+    document["findings"] = [
+        {"id": "R8-1", "rule": "R8", "severity": "problem", "tier": "A", "message": "stale"},
+        {"id": "D1-2", "rule": "D1", "severity": "problem", "tier": "D", "message": "failed"},
+    ]
+    document["coverage"]["checks"] = {"R1": "ok", "A1": "skipped: noisy", "C1": "ok"}
+    path = tmp_path / "old.qdrun"
+    path.write_bytes(gzip.compress(json.dumps(document).encode("utf-8")))
+    run = runfile.read(path)
+    assert [(f.id, f.rule, f.group) for f in run.findings] == [
+        ("P1-1", "P1", "pipeline"),
+        ("E1-2", "E1", "expectations"),
+    ]
+    assert run.coverage.checks == {"S1": "ok", "P3": "skipped: noisy", "C1": "ok"}

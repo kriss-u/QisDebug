@@ -1,7 +1,7 @@
 {
   "id": "p05",
   "title": "Off-by-one loop leaves a measured qubit without any gate",
-  "tier": "B",
+  "group": "structure",
   "symptom": "Buggy prints 4 distinct outcomes; fixed prints 8.",
   "requires": [],
   "symptom_kind": "differs",
@@ -9,7 +9,7 @@
     "script": "buggy.py",
     "expect": [
       {
-        "rule": "R5",
+        "rule": "S5",
         "severity": "warning",
         "file": "buggy.py",
         "line": 10,

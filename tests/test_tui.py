@@ -142,7 +142,7 @@ def _options(widget: OptionList) -> list[str]:
 
 
 def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
-    """The p01 run opens on R1 with its line marked; the keys move the cursor like the window's."""
+    """The p01 run opens on S1 with its line marked; the keys move the cursor like the window's."""
     app = QisDebugApp(runs["buggy"])
     seen: dict[str, str] = {}
 
@@ -171,7 +171,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
 
     _drive(app, steps)
     assert "1 problem, 0 warnings" in seen["top"]
-    assert "PROBLEM  R1  buggy.py:16" in seen["findings"]
+    assert "PROBLEM  S1  buggy.py:16" in seen["findings"]
     assert seen["finding_line"] == "16"
     assert seen["severities"] == "{16: 'problem'}"
     assert "after 0 of 2 instructions" in seen["home"]
@@ -179,7 +179,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     assert "at buggy.py:16, which added nothing" in seen["down"]
     assert "after 1 of 2 instructions" in seen["right"]
     stops = query.program(query.load(runs["buggy"])[1], app_program(runs["buggy"])).stops
-    assert [(s.finding, s.at, s.upto) for s in stops] == [("R1-1", "buggy.py:16", 0)]
+    assert [(s.finding, s.at, s.upto) for s in stops] == [("S1-1", "buggy.py:16", 0)]
     assert "after 2 of 2 instructions" in seen["end"]
     assert "measures or resets" in seen["state"]
     assert "M0" in seen["circuit"] and "M1" in seen["circuit"]
@@ -206,7 +206,7 @@ def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
         seen["top"] = _text(app, "#top")
 
     _drive(app, steps)
-    assert "Finding gone: R1 buggy.py:16" in seen["comparison"]
+    assert "Finding gone: S1 buggy.py:16" in seen["comparison"]
     assert fixed in seen["top"] and "0 problems" in seen["top"]
 
 
@@ -364,7 +364,7 @@ def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
             seen.append((app.path.name, [f.id for f in overview.findings]))
 
     _drive(app, steps)
-    assert [ids for _, ids in seen] == [["R1-1"], ["R1-1"]]
+    assert [ids for _, ids in seen] == [["S1-1"], ["S1-1"]]
     assert len({name for name, _ in seen} | {original.name}) == 3
 
 

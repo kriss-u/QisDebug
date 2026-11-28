@@ -35,8 +35,8 @@ def test_overview_lists_findings_circuits_and_files(runs: dict[str, Path]) -> No
     """overview: verdict counts, findings, coverage, the circuits with op counts, source files."""
     view = Bridge(runs["p01"]).overview()
     assert (view["problems"], view["warnings"]) == (1, 0)
-    assert [f["id"] for f in view["findings"]] == ["R1-1"]
-    assert view["coverage"]["checks"]["R1"] == "problem"
+    assert [f["id"] for f in view["findings"]] == ["S1-1"]
+    assert view["coverage"]["checks"]["S1"] == "problem"
     assert view["files"] == ["buggy.py"]
     assert {p["ops"] for p in view["programs"]} >= {2}
     assert view["can_rerun"] and view["rerun_refused"] is None
@@ -90,9 +90,9 @@ def test_source_is_scrubbed_escaped_and_limited_to_recorded_files(tmp_path: Path
 def test_errors_come_back_as_payloads(runs: dict[str, Path]) -> None:
     """A bad finding id or point is an error payload, not an exception in the page."""
     api = Bridge(runs["p01"])
-    assert "no finding" in api.finding("R9-9")["error"]
+    assert "no finding" in api.finding("P2-9")["error"]
     assert "not file:line" in api.ops_at("nonsense")["error"]
-    assert api.finding("R1-1")["source"]["line"] == 16
+    assert api.finding("S1-1")["source"]["line"] == 16
 
 
 def test_runs_watch_open_and_compare(runs: dict[str, Path]) -> None:
@@ -102,7 +102,7 @@ def test_runs_watch_open_and_compare(runs: dict[str, Path]) -> None:
     assert {r["id"] for r in listed["runs"]} == {query.run_id(p) for p in runs.values()}
     assert api.watch_runs() == {"newer": []}
     diff = api.compare(query.run_id(runs["p01_fixed"]))
-    assert diff["findings_only_in_a"] == ["R1 buggy.py:16"]
+    assert diff["findings_only_in_a"] == ["S1 buggy.py:16"]
     opened = api.open_run(query.run_id(runs["p13"]))
     assert opened["run_id"] == query.run_id(runs["p13"])
     assert "no run" in api.open_run("missing")["error"]

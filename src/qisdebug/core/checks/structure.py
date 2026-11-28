@@ -1,18 +1,20 @@
-"""Structure rules (tier B): circuit shapes that are almost always mistakes.
+"""Structure rules (S1-S6, group "Circuit structure"): shapes that are almost always mistakes.
+
+S7 is in the Qiskit adapter, since it needs Qiskit's layout semantics.
 
 Each rule reads only the recorded ops, lineage and executions, and needs facts
 a static linter can't see reliably: qubit and clbit indices after loops and
 broadcasting, which circuit actually ran, and the parameter objects behind a
 binding.
 
-* **R1** a circuit returned by ``compose``/``copy``/``assign_parameters``/
+* **S1** a circuit returned by ``compose``/``copy``/``assign_parameters``/
   ``inverse``/``power`` is never used (problem)
-* **R2** ``measure_all()`` on a circuit that already had classical bits (warning)
-* **R3** a gate after a qubit's final measurement (warning)
-* **R4** a classical bit written twice with no read in between (warning)
-* **R5** a measured qubit no gate touched, while the qubits measured with it
+* **S2** ``measure_all()`` on a circuit that already had classical bits (warning)
+* **S3** a gate after a qubit's final measurement (warning)
+* **S4** a classical bit written twice with no read in between (warning)
+* **S5** a measured qubit no gate touched, while the qubits measured with it
   were all touched by one line, as a loop one short would leave it (warning)
-* **R6** positional ``assign_parameters`` where creation order differs from
+* **S6** positional ``assign_parameters`` where creation order differs from
   the alphabetical order Qiskit binds in (warning)
 """
 
@@ -55,7 +57,7 @@ def _measured_programs(index: RunIndex) -> Iterable[tuple[str, list[Op]]]:
 
 
 def unused_result(context: CheckContext) -> CheckResult:
-    """R1: a derived circuit that is never run, transpiled, composed, derived from or extended."""
+    """S1: a derived circuit that is never run, transpiled, composed, derived from or extended."""
     run = context.run
     used = {item.program for e in run.executions for item in e.items}
     used |= {t.input for t in run.transpiles}
@@ -74,12 +76,12 @@ def unused_result(context: CheckContext) -> CheckResult:
             target=FindingTarget(program=edge.parent, stage="built"),
             evidence={"via": edge.via},
         )
-        result.findings.append(make_finding("R1", "problem", DERIVING[edge.via], edge.at, detail))
+        result.findings.append(make_finding("S1", "problem", DERIVING[edge.via], edge.at, detail))
     return result
 
 
 def measure_all_over_existing(context: CheckContext) -> CheckResult:
-    """R2: measure_all() added a second classical register to a circuit that already had one."""
+    """S2: measure_all() added a second classical register to a circuit that already had one."""
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
         program = context.index.programs.get(program_id)
@@ -110,12 +112,12 @@ def measure_all_over_existing(context: CheckContext) -> CheckResult:
             ),
             evidence={"existing_registers": [r.name for r in others]},
         )
-        result.findings.append(make_finding("R2", "warning", message, at, detail))
+        result.findings.append(make_finding("S2", "warning", message, at, detail))
     return result
 
 
 def gate_after_final_measure(context: CheckContext) -> CheckResult:
-    """R3: a gate on a qubit after that qubit's last measurement cannot affect the counts."""
+    """S3: a gate on a qubit after that qubit's last measurement cannot affect the counts."""
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
         result.examined += 1
@@ -138,13 +140,13 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
                     target=FindingTarget(program=program_id, op_start=op.index, op_end=op.index),
                     evidence={"qubit": late[0]},
                 )
-                result.findings.append(make_finding("R3", "warning", message, op.at, detail))
+                result.findings.append(make_finding("S3", "warning", message, op.at, detail))
                 break
     return result
 
 
 def clbit_overwritten(context: CheckContext) -> CheckResult:
-    """R4: a classical bit written by a second measurement before anything read the first."""
+    """S4: a classical bit written by a second measurement before anything read the first."""
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
         result.examined += 1
@@ -167,7 +169,7 @@ def clbit_overwritten(context: CheckContext) -> CheckResult:
                             evidence={"clbit": clbit},
                         )
                         result.findings.append(
-                            make_finding("R4", "warning", message, op.at, detail)
+                            make_finding("S4", "warning", message, op.at, detail)
                         )
                     pending[clbit] = op
             else:
@@ -194,7 +196,7 @@ def _gate_lines_and_measures(
 
 
 def untouched_measured_qubit(context: CheckContext) -> CheckResult:
-    """R5: a measured qubit left out of a gate layer every other measured qubit got."""
+    """S5: a measured qubit left out of a gate layer every other measured qubit got."""
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
         result.examined += 1
@@ -221,12 +223,12 @@ def untouched_measured_qubit(context: CheckContext) -> CheckResult:
                 ),
                 evidence={"qubit": missing[0]},
             )
-            result.findings.append(make_finding("R5", "warning", message, group[0].at, detail))
+            result.findings.append(make_finding("S5", "warning", message, group[0].at, detail))
     return result
 
 
 def positional_binding(context: CheckContext) -> CheckResult:
-    """R6: positional binding whose order differs from the order the parameters were created."""
+    """S6: positional binding whose order differs from the order the parameters were created."""
     result = CheckResult()
     for edge in context.run.lineage:
         if (
@@ -249,7 +251,7 @@ def positional_binding(context: CheckContext) -> CheckResult:
             target=FindingTarget(program=edge.parent, stage="built"),
             evidence={"binding_order": order, "creation_order": created},
         )
-        result.findings.append(make_finding("R6", "warning", message, edge.at, detail))
+        result.findings.append(make_finding("S6", "warning", message, edge.at, detail))
     return result
 
 
@@ -266,10 +268,10 @@ def _creation_order(ops: list[Op], names: list[str]) -> list[str]:
 
 
 CHECKS = [
-    ("R1", unused_result),
-    ("R2", measure_all_over_existing),
-    ("R3", gate_after_final_measure),
-    ("R4", clbit_overwritten),
-    ("R5", untouched_measured_qubit),
-    ("R6", positional_binding),
+    ("S1", unused_result),
+    ("S2", measure_all_over_existing),
+    ("S3", gate_after_final_measure),
+    ("S4", clbit_overwritten),
+    ("S5", untouched_measured_qubit),
+    ("S6", positional_binding),
 ]

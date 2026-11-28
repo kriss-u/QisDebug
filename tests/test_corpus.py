@@ -66,7 +66,7 @@ def _check_skips(summary: dict[str, object], required: list[dict[str, str]]) -> 
         assert status.startswith("skipped") and skip["reason_contains"] in status, status
 
 
-TIER_D = [
+EXPECTATIONS_PATTERNS = [
     (directory, role)
     for directory, role in CASES
     if "with_expectations" in json.loads((directory / "expected.json").read_text("utf-8"))[role]
@@ -84,8 +84,10 @@ def _expectations_for(directory: Path, role: str, script: str) -> dict[str, obje
     return data
 
 
-@pytest.mark.parametrize(("directory", "role"), TIER_D, ids=lambda v: getattr(v, "name", v))
-def test_expectations_localize_tier_d(directory: Path, role: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("directory", "role"), EXPECTATIONS_PATTERNS, ids=lambda v: getattr(v, "name", v)
+)
+def test_expectations_localize_the_bug(directory: Path, role: str, tmp_path: Path) -> None:
     """``qisdebug check`` names the expected first failing line; the fixed script passes."""
     spec = json.loads((directory / "expected.json").read_text(encoding="utf-8"))[role]
     runs = tmp_path / "runs"

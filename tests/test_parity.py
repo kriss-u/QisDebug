@@ -20,6 +20,7 @@ from _helpers import CORPUS, run_cli
 from textual.widgets import OptionList, Static
 
 from qisdebug.cli import main as cli
+from qisdebug.core.model import GROUP_TITLES
 from qisdebug.gui.bridge import Bridge
 from qisdebug.mcp import tools
 from qisdebug.tui.app import QisDebugApp
@@ -96,7 +97,7 @@ def _check_finding(
     location = f"{finding['at']['file']}:{finding['at']['line']}" if finding["at"] else "-"
     assert head == (
         f"{number}  {finding['severity'].upper()}  {finding['rule']} "
-        f"(tier {finding['tier']})  {location}"
+        f"({GROUP_TITLES[finding['group']]})  {location}"
     )
 
 
@@ -115,6 +116,7 @@ def _terminal_view(path: Path) -> tuple[list[str], str]:
             entries = [
                 str(listed.get_option_at_index(i).prompt).splitlines()[0]
                 for i in range(listed.option_count)
+                if not listed.get_option_at_index(i).disabled
             ]
             seen = (entries, str(app.query_one("#coverage-text", Static).render()))
 

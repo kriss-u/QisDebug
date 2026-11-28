@@ -15,7 +15,6 @@ the line that built the original gate, not the line that made the copy.
 from __future__ import annotations
 
 from .base import (
-    RULE_TIERS,
     Check,
     CheckContext,
     CheckResult,
@@ -23,10 +22,9 @@ from .base import (
     RunIndex,
     make_finding,
 )
-from ..model import Finding
+from ..model import GROUP_ORDER, Finding
 
 __all__ = [
-    "RULE_TIERS",
     "Check",
     "CheckContext",
     "CheckResult",
@@ -79,6 +77,12 @@ def _status(result: CheckResult) -> str:
 
 
 def _ordered(findings: list[Finding]) -> list[Finding]:
+    """Return ``findings`` without duplicates, in the order every surface lists them.
+
+    Grouped (structure, what ran, reading results, expectations), with any
+    group that holds a problem first; within a group, problems first, then
+    by location.
+    """
     unique: dict[tuple[str, str, int], Finding] = {}
     for finding in findings:
         key = (
@@ -87,9 +91,12 @@ def _ordered(findings: list[Finding]) -> list[Finding]:
             finding.at.line if finding.at else 0,
         )
         unique.setdefault(key, finding)
+    troubled = {f.group for f in unique.values() if f.severity == "problem"}
     return sorted(
         unique.values(),
         key=lambda f: (
+            f.group not in troubled,
+            GROUP_ORDER.index(f.group),
             f.severity != "problem",
             f.at.file if f.at else "",
             f.at.line if f.at else 0,

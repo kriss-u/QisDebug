@@ -25,7 +25,7 @@ maintained library, not a demo.
 
 The `rewrite/1.0` branch has removed the 0.2 implementation and is building
 1.0 in stages. Stages 0 (pattern corpus), 1 (recording core), 2 (shadow
-simulation, analyzer, rules R1-R9, A1, A2, C1), 3a (assertions and D1,
+simulation, analyzer, rules S1-P2, P3, P4, C1), 3a (assertions and E1,
 `core.query`, `qisdebug check`/`runs`/`diff`/`show --finding`/`--at`, the
 6-tool MCP server, the skill, `pytest --qisdebug`), 3b (the pywebview
 window, `show --gui`, colour through `rich`, findings parity tests, ported
@@ -98,10 +98,12 @@ edges.
 ### Checks and findings
 
 Checks are plain functions in a registry, returning findings or a skip
-reason. They come in four tiers: A, pipeline integrity (built vs executed,
-impossible outcomes, transpile equivalence); B, structure rules that need
-run-time facts; C, the user's own result lookups (bit order); D, expectations
-from assertions, a baseline run, or an agent. Every check ends as `ok`,
+reason. They come in four groups, and a check's id starts with its group's
+letter: S, circuit structure (rules that need run-time facts); P, what ran
+(built vs executed, impossible outcomes, transpile equivalence); C, reading
+results (the user's own result lookups, bit order); E, your expectations
+(assertions, a baseline run, or an agent). Every surface lists findings and
+coverage under these group names. Every check ends as `ok`,
 `problem` or `skipped (reason)`. There are no silent gaps. If nothing could
 be checked, the verdict says so, never "no problems".
 

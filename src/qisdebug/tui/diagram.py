@@ -218,39 +218,52 @@ def _centre(text: str, width: int, pad: str) -> str:
     return pad * left + text + pad * (width - len(text) - left)
 
 
-def _draw_column(
-    view: ProgramView, column: Column, rows: list[Text], style: str
-) -> None:
-    """Append ``column`` to the qubit and connector rows."""
-    num_qubits = view.program.num_qubits
-    width = column.width
+def _put(row: Text, glyph: str, width: int, pad: str, styles: tuple[str, str]) -> None:
+    """Append ``glyph`` centred in ``width`` cells of ``pad``, styled ``styles[0]``.
+
+    The padding gets ``styles[1]`` (the plain wire's), so a highlighted gate
+    in a wide column stays the size of its label instead of filling it.
+    """
+    left = (width - len(glyph)) // 2
+    row.append(pad * left, style=styles[1])
+    row.append(glyph, style=styles[0])
+    row.append(pad * (width - len(glyph) - left), style=styles[1])
+
+
+def _column_cells(view: ProgramView, column: Column) -> tuple[dict[int, str], set[int], bool]:
+    """Return what ``column`` draws per qubit, the rows its links cross, and if it is folded."""
     marks: dict[int, str] = {}
     links: set[int] = set()
     if column.folded is not None:
         touched = sorted({q for i in column.ops for q in view.ops[i].qubits}) or [0]
         for q in range(touched[0], touched[-1] + 1):
-            marks[q] = column.folded if q == touched[0] else "▒" * (width - 2)
+            marks[q] = column.folded if q == touched[0] else "▒" * (column.width - 2)
         links.update(range(touched[0], touched[-1]))
-        boxed = True
-    else:
-        for index in column.ops:
-            op = view.ops[index]
-            drawn = cells(op)
-            marks.update(drawn)
-            if len(op.qubits) > 1 and op.name != "barrier":
-                links.update(range(min(op.qubits), max(op.qubits)))
-        boxed = False
-    for q in range(num_qubits):
+        return marks, links, True
+    for index in column.ops:
+        op = view.ops[index]
+        marks.update(cells(op))
+        if len(op.qubits) > 1 and op.name != "barrier":
+            links.update(range(min(op.qubits), max(op.qubits)))
+    return marks, links, False
+
+
+def _draw_column(view: ProgramView, column: Column, rows: list[Text], style: str) -> None:
+    """Append ``column`` to the qubit and connector rows."""
+    width = column.width
+    marks, links, boxed = _column_cells(view, column)
+    wire = STYLE_LATER if style == STYLE_LATER else ""
+    link = style.replace("reverse", "").strip()
+    for q in range(view.program.num_qubits):
         if q in marks:
-            body = f"[{marks[q]}]" if boxed else marks[q]
-            rows[2 * q].append(_centre(body, width, WIRE), style=style)
+            _put(rows[2 * q], f"[{marks[q]}]" if boxed else marks[q], width, WIRE, (style, wire))
         elif q - 1 in links and q in links:
-            rows[2 * q].append(_centre("┼", width, WIRE), style=style)
+            _put(rows[2 * q], "┼", width, WIRE, (link, wire))
         else:
-            rows[2 * q].append(WIRE * width, style=STYLE_LATER if style == STYLE_LATER else "")
-        rows[2 * q].append(WIRE, style=STYLE_LATER if style == STYLE_LATER else "")
-        if q < num_qubits - 1:
-            rows[2 * q + 1].append(_centre("│" if q in links else " ", width, " "), style=style)
+            rows[2 * q].append(WIRE * width, style=wire)
+        rows[2 * q].append(WIRE, style=wire)
+        if q < view.program.num_qubits - 1:
+            _put(rows[2 * q + 1], "│" if q in links else " ", width, " ", (link, ""))
             rows[2 * q + 1].append(" ")
 
 

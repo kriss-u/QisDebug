@@ -1,5 +1,7 @@
 # QisDebug 1.0: Rewrite as a Bug-Localizing Debugger
 
+> **Check ids were renamed after this brief** (stage 3c): R1–R7 are now S1–S7, R8 and R9 are P1 and P2, A1 and A2 are P3 and P4, C1 is unchanged and D1 is E1; tiers A–D are now the groups What ran (P), Circuit structure (S), Reading results (C) and Your expectations (E). This brief keeps the old ids as written.
+
 **Author:** Krishna Upadhyay
 **Date:** 2026-11-27
 **Document type:** Brainstorm brief (multi-lens review of a feature concept)

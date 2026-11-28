@@ -1,7 +1,7 @@
 {
   "id": "p08",
   "title": "Gates added after transpile() never reach the executed circuit",
-  "tier": "A",
+  "group": "pipeline",
   "symptom": "Buggy prints <ZZ>=0.00; fixed prints <ZZ>=1.00.",
   "requires": [],
   "symptom_kind": "differs",
@@ -9,7 +9,7 @@
     "script": "buggy.py",
     "expect": [
       {
-        "rule": "R8",
+        "rule": "P1",
         "severity": "problem",
         "file": "buggy.py",
         "line": 11,

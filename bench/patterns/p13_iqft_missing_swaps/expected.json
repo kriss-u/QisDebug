@@ -1,7 +1,7 @@
 {
   "id": "p13",
   "title": "Hand-written inverse QFT missing its swaps",
-  "tier": "D",
+  "group": "expectations",
   "symptom": "",
   "requires": [],
   "symptom_kind": "differs",

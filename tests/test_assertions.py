@@ -1,4 +1,4 @@
-"""assert_state / assert_distribution / assert_equivalent: free when idle, D1 when they fail."""
+"""assert_state / assert_distribution / assert_equivalent: free when idle, E1 when they fail."""
 
 from __future__ import annotations
 
@@ -64,13 +64,13 @@ def test_passing_assertions_produce_no_finding() -> None:
         qisdebug.assert_equivalent(qc, _bell())
 
     run = record_and_analyze(body)
-    assert [f.rule for f in run.findings if f.rule == "D1"] == []
-    assert run.coverage.checks["D1"] == "ok"
+    assert [f.rule for f in run.findings if f.rule == "E1"] == []
+    assert run.coverage.checks["E1"] == "ok"
     assert len(run.assertions) == 3
 
 
 def test_failing_assertion_is_a_d1_problem_at_its_line() -> None:
-    """A wrong expectation becomes a D1 problem pointing at the assertion's line."""
+    """A wrong expectation becomes an E1 problem pointing at the assertion's line."""
 
     def body() -> None:
         qc = QuantumCircuit(2)
@@ -79,8 +79,8 @@ def test_failing_assertion_is_a_d1_problem_at_its_line() -> None:
         qisdebug.assert_state(qc, {"00": HALF, "11": HALF}, label="bell")
 
     run = record_and_analyze(body)
-    (finding,) = [f for f in run.findings if f.rule == "D1"]
-    assert finding.severity == "problem" and finding.tier == "D"
+    (finding,) = [f for f in run.findings if f.rule == "E1"]
+    assert finding.severity == "problem" and finding.group == "expectations"
     assert "bell" in finding.message and "fidelity" in finding.message
     assert finding.at is not None and finding.at.function.endswith("body")
     assert finding.evidence["fidelity"] == pytest.approx(0.25)
@@ -97,7 +97,7 @@ def test_failing_distribution_and_equivalence() -> None:
         qisdebug.assert_equivalent(qc, other)
 
     run = record_and_analyze(body)
-    messages = sorted(f.message for f in run.findings if f.rule == "D1")
+    messages = sorted(f.message for f in run.findings if f.rule == "E1")
     assert len(messages) == 2
     assert "total variation distance 0.5000" in messages[0]
     assert "unitaries differ" in messages[1]
@@ -113,7 +113,7 @@ def test_snapshot_sees_the_circuit_as_it_was() -> None:
         qc.x(0)
 
     run = record_and_analyze(body)
-    assert not [f for f in run.findings if f.rule == "D1"]
+    assert not [f for f in run.findings if f.rule == "E1"]
 
 
 def test_malformed_expectation_is_a_coverage_gap_not_an_exception() -> None:

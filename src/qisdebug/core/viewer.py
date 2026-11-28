@@ -25,7 +25,15 @@ from pydantic import BaseModel, Field
 
 from . import analyzer, query, runfile
 from .errors import ExtraMissingError, QisDebugError
-from .model import AnalysisState, Coverage, Finding, Run
+from .model import (
+    GROUP_ORDER,
+    GROUP_TITLES,
+    AnalysisState,
+    Coverage,
+    Finding,
+    Run,
+    group_of,
+)
 
 Runner = Callable[[list[str], Path], int]
 View = Literal["gui", "tui"]
@@ -42,6 +50,24 @@ class ProgramSummary(BaseModel):
     executed: bool
 
 
+class CheckGroup(BaseModel):
+    """One group of checks, titled, with each check's coverage status, for the Coverage tab."""
+
+    group: str
+    title: str
+    checks: list[tuple[str, str]] = Field(default_factory=list)
+
+
+def grouped_checks(coverage: Coverage) -> list[CheckGroup]:
+    """Return the coverage statuses grouped (structure, what ran, results, expectations)."""
+    found = []
+    for group in GROUP_ORDER:
+        checks = sorted((rule, s) for rule, s in coverage.checks.items() if group_of(rule) == group)
+        if checks:
+            found.append(CheckGroup(group=group, title=GROUP_TITLES[group], checks=checks))
+    return found
+
+
 class Overview(BaseModel):
     """Everything a surface shows before the user picks anything."""
 
@@ -55,6 +81,8 @@ class Overview(BaseModel):
     warnings: int = 0
     findings: list[Finding] = Field(default_factory=list)
     coverage: Coverage
+    checks_by_group: list[CheckGroup] = Field(default_factory=list)
+    group_titles: dict[str, str] = Field(default_factory=lambda: dict(GROUP_TITLES))
     programs: list[ProgramSummary] = Field(default_factory=list)
     files: list[str] = Field(default_factory=list)
     can_rerun: bool = False
@@ -140,6 +168,7 @@ def summarize(path: Path, run: Run) -> Overview:
         warnings=len(run.findings) - problems,
         findings=query.findings(run),
         coverage=query.coverage(run),
+        checks_by_group=grouped_checks(query.coverage(run)),
         programs=[
             ProgramSummary(
                 id=p.id,

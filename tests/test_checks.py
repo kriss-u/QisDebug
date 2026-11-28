@@ -33,7 +33,7 @@ def test_clean_bell_circuit_has_no_findings() -> None:
 
 
 def test_retranspiling_after_extending_is_not_stale() -> None:
-    """R8 stays quiet when a circuit is extended and transpiled again before the second run."""
+    """P1 stays quiet when a circuit is extended and transpiled again before the second run."""
 
     def body() -> None:
         qc = QuantumCircuit(2, 2)
@@ -46,11 +46,11 @@ def test_retranspiling_after_extending_is_not_stale() -> None:
         qc2.measure([0, 1], [0, 1])
         _run(transpile(qc2, SIM, seed_transpiler=1))
 
-    assert "R8" not in [rule for rule, _ in rules(record_and_analyze(body))]
+    assert "P1" not in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
 def test_unused_copy_is_r1_but_used_copy_is_not() -> None:
-    """R1 fires for a discarded copy and not for one that runs."""
+    """S1 fires for a discarded copy and not for one that runs."""
 
     def body() -> None:
         qc = QuantumCircuit(1, 1)
@@ -60,11 +60,11 @@ def test_unused_copy_is_r1_but_used_copy_is_not() -> None:
         used = qc.copy()
         _run(used)
 
-    assert rules(record_and_analyze(body)).count(("R1", "problem")) == 1
+    assert rules(record_and_analyze(body)).count(("S1", "problem")) == 1
 
 
 def test_single_parameter_binding_is_not_r6() -> None:
-    """R6 needs two or more parameters; a single positional value is unambiguous."""
+    """S6 needs two or more parameters; a single positional value is unambiguous."""
     theta = Parameter("theta")
 
     def body() -> None:
@@ -73,11 +73,11 @@ def test_single_parameter_binding_is_not_r6() -> None:
         qc.measure(0, 0)
         _run(qc.assign_parameters([np.pi]))
 
-    assert "R6" not in [rule for rule, _ in rules(record_and_analyze(body))]
+    assert "S6" not in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
 def test_ancilla_measured_alone_is_not_r5() -> None:
-    """R5 stays quiet unless the qubits measured with an untouched one share one setting line."""
+    """S5 stays quiet unless the qubits measured with an untouched one share one setting line."""
 
     def body() -> None:
         qc = QuantumCircuit(2, 2)
@@ -85,7 +85,7 @@ def test_ancilla_measured_alone_is_not_r5() -> None:
         qc.measure([0, 1], [0, 1])
         _run(qc)
 
-    assert "R5" not in [rule for rule, _ in rules(record_and_analyze(body))]
+    assert "S5" not in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
 def test_correct_bit_order_read_is_not_c1() -> None:

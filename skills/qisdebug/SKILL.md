@@ -30,7 +30,7 @@ The JSON ends the output (the script's own prints come first). Read:
 ## 2. A finding names a line: open it, fix it, confirm
 
 ```bash
-qisdebug show RUN_ID --finding R1-1 --json
+qisdebug show RUN_ID --finding S1-1 --json
 ```
 
 This gives the evidence, the source lines around `at` (the marked line is

@@ -39,7 +39,7 @@ def test_passes():
 def test_failing_test_report_lists_run_and_findings(
     pytester: pytest.Pytester, tmp_path: Path
 ) -> None:
-    """Each test gets a run file named after it; the failure shows R1 at its line."""
+    """Each test gets a run file named after it; the failure shows S1 at its line."""
     pytester.makepyfile(test_circuits=TESTS)
     runs = tmp_path / "plugin-runs"
     result = pytester.runpytest_subprocess(
@@ -54,7 +54,7 @@ def test_failing_test_report_lists_run_and_findings(
             "test_circuits.py:17: AssertionError",
             "*- qisdebug -*",
             "run file: *test_bell_counts.qdrun",
-            "R1-1 R1 test_circuits.py:14: compose() returned a new circuit*",
+            "S1-1 S1 test_circuits.py:14: compose() returned a new circuit*",
             "*= qisdebug =*",
             "*test_circuits.py::test_bell_counts: 1 problem(s)*",
         ]

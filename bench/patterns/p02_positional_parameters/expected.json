@@ -1,7 +1,7 @@
 {
   "id": "p02",
   "title": "assign_parameters with a list binds in alphabetical order, not creation order",
-  "tier": "B",
+  "group": "structure",
   "symptom": "Buggy binds alpha=pi, theta=0 and prints only '0'; fixed prints only '1'.",
   "requires": [],
   "symptom_kind": "differs",
@@ -9,7 +9,7 @@
     "script": "buggy.py",
     "expect": [
       {
-        "rule": "R6",
+        "rule": "S6",
         "severity": "warning",
         "file": "buggy.py",
         "line": 14,

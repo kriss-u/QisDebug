@@ -1,14 +1,14 @@
-"""Pipeline checks (tier A): what ran differs from what was built.
+"""Pipeline checks (group "What ran", P1-P4): what ran differs from what was built.
 
-* **R8** gates were added to a circuit after it was transpiled, and the
+* **P1** gates were added to a circuit after it was transpiled, and the
   transpiled copy, without them, is what ran (problem)
-* **A1** an ideal backend returned an outcome the circuit you built cannot
+* **P3** an ideal backend returned an outcome the circuit you built cannot
   produce (problem). For a transpiled circuit the reference is the circuit as
   it was when transpiled, so a transpiler or layout fault shows here.
-* **A2** the counts are far less likely than shot noise allows under the
+* **P4** the counts are far less likely than shot noise allows under the
   exact distribution (G-test, alpha 1e-3, Holm-corrected; warning)
 
-A1 and A2 skip noisy and non-ideal backends: their outputs always differ
+P3 and P4 skip noisy and non-ideal backends: their outputs always differ
 from ideal, so any threshold would be a hidden expectation.
 """
 
@@ -23,7 +23,7 @@ MAX_LISTED = 4
 
 
 def stale_transpile(context: CheckContext) -> CheckResult:
-    """R8: the executed transpiled circuit is missing gates added to its source afterwards."""
+    """P1: the executed transpiled circuit is missing gates added to its source afterwards."""
     result = CheckResult()
     index = context.index
     for execution in context.run.executions:
@@ -57,7 +57,7 @@ def stale_transpile(context: CheckContext) -> CheckResult:
                     "source_ops": item.source_version,
                 },
             )
-            result.findings.append(make_finding("R8", "problem", message, execution.at, detail))
+            result.findings.append(make_finding("P1", "problem", message, execution.at, detail))
     return result
 
 
@@ -86,7 +86,7 @@ def _impossible(
         evidence={"impossible": impossible, "shots": sum(counts.values())},
     )
     message = f"the backend returned outcomes the built circuit cannot produce: {shown}"
-    return make_finding("A1", "problem", message, execution.at, detail)
+    return make_finding("P3", "problem", message, execution.at, detail)
 
 
 def _unlikely(execution: Execution, item: ExecItem, statistic: float, p_value: float) -> Finding:
@@ -99,11 +99,11 @@ def _unlikely(execution: Execution, item: ExecItem, statistic: float, p_value: f
         "sampled counts are very unlikely under the exact distribution "
         f"(G = {statistic:.1f}, p = {p_value:.1e})"
     )
-    return make_finding("A2", "warning", message, execution.at, detail)
+    return make_finding("P4", "warning", message, execution.at, detail)
 
 
 def sampled_counts(context: CheckContext) -> CheckResult:
-    """A1 and A2 together: impossible outcomes, then a G-test for the rest."""
+    """P3 and P4 together: impossible outcomes, then a G-test for the rest."""
     result = CheckResult()
     tested: list[tuple[Execution, ExecItem, float, float]] = []
     for execution, _, item in context.index.measured_items():
@@ -128,4 +128,4 @@ def sampled_counts(context: CheckContext) -> CheckResult:
     return result
 
 
-CHECKS = [("R8", stale_transpile), ("A1", sampled_counts)]
+CHECKS = [("P1", stale_transpile), ("P3", sampled_counts)]

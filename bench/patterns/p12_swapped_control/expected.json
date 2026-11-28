@@ -1,7 +1,7 @@
 {
   "id": "p12",
   "title": "cx with control and target swapped",
-  "tier": "D",
+  "group": "expectations",
   "symptom": "Buggy prints '00' and '01'; fixed prints '00' and '11'.",
   "requires": [],
   "symptom_kind": "differs",

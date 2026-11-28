@@ -1,4 +1,4 @@
-"""Reads check (tier C): a counts lookup that looks like a bit-order mistake.
+"""Reads check (group "Reading results", C1): a counts lookup that looks like a bit-order mistake.
 
 **C1** fires when the user's code reads a counts key whose exact probability
 is about zero while the same key with its bits reversed (within each

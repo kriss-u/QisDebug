@@ -1,7 +1,7 @@
 {
   "id": "p10",
   "title": "Estimator observable not mapped with apply_layout after transpiling",
-  "tier": "B",
+  "group": "structure",
   "symptom": "Buggy measures physical qubit 0 (virtual qubit 1) and prints <Z0>=1.00; fixed prints <Z0>=-1.00.",
   "requires": [],
   "symptom_kind": "differs",
@@ -9,7 +9,7 @@
     "script": "buggy.py",
     "expect": [
       {
-        "rule": "R7",
+        "rule": "S7",
         "severity": "problem",
         "file": "buggy.py",
         "line": 13,

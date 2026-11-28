@@ -113,17 +113,18 @@ function FindingCard({ finding, selected, detail, onSelect, onSource }) {
     </li>`;
 }
 
-function Coverage({ coverage }) {
-  const checks = Object.entries(coverage.checks).sort();
+function Coverage({ coverage, groups }) {
   const gaps = Object.entries(coverage.hooks).filter(([, attached]) => !attached);
   return html`
     <div class="coverage">
-      <table>
-        <tbody>
-          ${checks.map(([rule, status]) => html`
-            <tr class=${status.split(":")[0]}><td>${rule}</td><td>${status}</td></tr>`)}
-        </tbody>
-      </table>
+      ${groups.map((group) => html`
+        <h4 class="group-heading">${group.title}</h4>
+        <table>
+          <tbody>
+            ${group.checks.map(([rule, status]) => html`
+              <tr class=${status.split(":")[0]}><td>${rule}</td><td>${status}</td></tr>`)}
+          </tbody>
+        </table>`)}
       ${gaps.length > 0 && html`<p class="warn">Hook layers not attached: ${gaps.map(([n]) => n).join(", ")}</p>`}
       ${coverage.hook_errors.length > 0 && html`
         <h4>Recording errors</h4>
@@ -453,10 +454,12 @@ function App({ api }) {
                 : Object.values(ov.coverage.checks).some((s) => !s.startsWith("skipped"))
                 ? "No problems found by the checks that ran. Skipped checks are listed under Coverage."
                 : "Nothing could be checked; see Coverage for why."}</p>`
-            : html`<ul class="findings">${ov.findings.map((f) => html`
+            : html`<ul class="findings">${ov.findings.map((f, i) => html`
+                ${(i === 0 || ov.findings[i - 1].group !== f.group) && html`
+                  <li class="group-heading">${ov.group_titles[f.group] || f.group}</li>`}
                 <${FindingCard} finding=${f} selected=${f.id === selected} detail=${f.id === selected ? detail : null}
                                 onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }} />`)}</ul>`)}
-          ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} />`}
+          ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} />`}
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff} />`}
         </div>
       </aside>

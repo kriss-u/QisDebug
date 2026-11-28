@@ -1,7 +1,7 @@
 {
   "id": "p04",
   "title": "Reading a counts key in big-endian order when Qiskit's keys are little-endian",
-  "tier": "C",
+  "group": "results",
   "symptom": "Buggy prints 0.00; fixed prints 1.00.",
   "requires": [],
   "symptom_kind": "differs",

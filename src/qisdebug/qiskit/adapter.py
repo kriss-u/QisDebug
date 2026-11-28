@@ -84,7 +84,7 @@ class QiskitAdapter:
         return shadow.exact_distribution(circuit_b64, parameter_values, budget)
 
     def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
-        """Return the Qiskit-specific checks (R7, R9)."""
+        """Return the Qiskit-specific checks (S7, P2)."""
         return list(checks.CHECKS)
 
     def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:

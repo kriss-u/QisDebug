@@ -96,7 +96,7 @@ jobs:
           assert 16 in {op["at"]["line"] for op in run["ops"]}
           shown = json.load(open("/tmp/show.json"))
           found = [(f["rule"], f["at"]["line"]) for f in shown["findings"]]
-          assert ("R1", 16) in found, found
+          assert ("S1", 16) in found, found
           print("bare install ok:", len(run["ops"]), "ops, findings", found)
           PY
 

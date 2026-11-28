@@ -1,7 +1,7 @@
 {
   "id": "p11",
   "title": "QPE kickback uses crz where cp is needed",
-  "tier": "D",
+  "group": "expectations",
   "symptom": "",
   "symptom_kind": "differs",
   "requires": [],

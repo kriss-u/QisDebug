@@ -33,7 +33,7 @@ from textual.message import Message
 from textual.scroll_view import ScrollView
 from textual.strip import Strip
 from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane
-from textual.widgets.option_list import Option
+from textual.widgets.option_list import Option, OptionDoesNotExist
 
 from ..core import query, runfile, viewer
 from ..core.errors import QisDebugError
@@ -337,13 +337,19 @@ class QisDebugApp(App[None]):
         findings = self.query_one("#finding-list", OptionList)
         findings.clear_options()
         if overview.findings:
-            findings.add_options(
-                [Option(views.finding_label(f), id=f.id) for f in overview.findings]
-            )
+            options: list[Option] = []
+            previous = None
+            for finding in overview.findings:
+                if finding.group != previous:
+                    previous = finding.group
+                    options.append(Option(views.group_heading(finding.group), disabled=True))
+                options.append(Option(views.finding_label(finding), id=finding.id))
+            findings.add_options(options)
             self.query_one("#detail", Static).update("")
         else:
             self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
-        self.query_one("#coverage-text", Static).update(views.coverage(overview.coverage))
+        coverage = views.coverage(overview.coverage, overview.checks_by_group)
+        self.query_one("#coverage-text", Static).update(coverage)
         self.query_one("#comparison", Static).update(RUNS_HINT)
         self._list_runs()
         self._show_banner()
@@ -512,9 +518,12 @@ class QisDebugApp(App[None]):
         if finding.at is not None:
             self._show_source(finding.at.file, focus=finding.at.line)
         findings = self.query_one("#finding-list", OptionList)
-        index = self.shown.finding_index(finding.id)
-        if index >= 0 and findings.highlighted != index:
-            findings.highlighted = index
+        try:
+            row = findings.get_option_index(finding.id)
+        except OptionDoesNotExist:
+            row = None
+        if row is not None and findings.highlighted != row:
+            findings.highlighted = row
 
     @work(thread=True, exclusive=True, group="detail")
     def _read_detail(self, finding_id: str) -> None:

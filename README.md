@@ -43,7 +43,7 @@ Real output from `qisdebug run buggy.py` on one of the bundled bug patterns
 
 ```text
 qisdebug: 3 circuits recorded, 12 checks run, 1 problem(s), 0 warning(s)
-PROBLEM  R1  buggy.py:16  compose() returned a new circuit that is never used; the circuit it was
+PROBLEM  S1  buggy.py:16  compose() returned a new circuit that is never used; the circuit it was
                           called on is unchanged
 run file -> .qisdebug/runs/2026-11-28T07-57-26-897-buggy.qdrun
 ```
@@ -90,7 +90,7 @@ The checks then look for:
 - **Your expectations**: assertions in your code, and expected states written
   by you or a coding agent.
 
-A check that could not run says why (`skipped A1 noisy or non-ideal
+A check that could not run says why (`skipped P3 noisy or non-ideal
 backend`) instead of passing silently. The
 [rule catalogue](https://qisdebug.readthedocs.io/en/latest/rules.html) lists
 every rule, the fact it needs and its known false positives.
@@ -106,7 +106,7 @@ qisdebug.assert_state(qc, expected, label="phase kickback")
 ```
 
 ```text
-PROBLEM  D1  bug_1.py:36  assert_state 'phase kickback' failed: fidelity with the expected state is
+PROBLEM  E1  bug_1.py:36  assert_state 'phase kickback' failed: fidelity with the expected state is
                           0.2134 (needs at least 0.999999)
 ```
 
@@ -148,7 +148,7 @@ your code. `#1` names the first turn of the loop on that line.
   such as an SSH session or a container. The circuit is drawn in text and
   the state as bars and a table; `n` jumps to the next finding, `p` to the
   next circuit, `r` reruns, and Tab moves into the findings or runs list.
-- **Text reports**: `qisdebug show` prints the verdict; `--finding R1-1` one
+- **Text reports**: `qisdebug show` prints the verdict; `--finding S1-1` one
   finding with its evidence, source, circuit and state; `--at file.py:16` the
   same for any line. Every command takes `--json`. These are for scripts,
   CI and agents; the two views above need none of them.

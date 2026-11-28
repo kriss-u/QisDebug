@@ -75,14 +75,14 @@ missing its Bell pair. Plain `qisdebug run` prints the same verdict:
 
 ```text
 qisdebug: 3 circuits recorded, 12 checks run, 1 problem(s), 0 warning(s)
-PROBLEM  R1  buggy.py:16  compose() returned a new circuit that is never used; the circuit it was
+PROBLEM  S1  buggy.py:16  compose() returned a new circuit that is never used; the circuit it was
                           called on is unchanged
 ```
 
 `compose()` returns a new circuit unless `inplace=True`, so `qc` never got
 the pair. For an earlier run, `qisdebug show --gui` (or `--tui`) opens the
 newest one. Scripts and agents can get the same details as text:
-`qisdebug show --finding R1-1` prints the finding with its evidence, the
+`qisdebug show --finding S1-1` prints the finding with its evidence, the
 source around line 16 with that line marked, the circuit around the
 instruction and the state there.
 
@@ -233,7 +233,7 @@ comparing 2026-11-28T07-57-26-897-buggy -> 2026-11-28T07-57-27-935-fixed
   circuit circuit-47 (matched by execution order): size +2, depth +2
     first different op 0: measure at buggy.py:17 -> h at fixed.py:16
     counts total variation: 0.5020
-  finding gone: R1 buggy.py:16
+  finding gone: S1 buggy.py:16
 ```
 
 A run is named by its path, its id (the file name without `.qdrun`) or a
@@ -252,7 +252,7 @@ qisdebug.assert_equivalent(qc, reference)
 ```
 
 While recording, an assertion snapshots the circuit as it is at that line;
-a failed one becomes a **D1** finding there, with the fidelity or distance.
+a failed one becomes an **E1** finding there, with the fidelity or distance.
 When nothing is recording, each call is one check and returns: nothing is
 imported, patched or written, so the assertions can stay in production
 code. A malformed assertion (not a circuit, a vector of the wrong length) is

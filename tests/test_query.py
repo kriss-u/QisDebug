@@ -176,13 +176,13 @@ def test_resolve_run_by_path_id_prefix_and_latest(corpus_runs: dict[str, Path]) 
 def test_finding_detail_has_scrubbed_source(corpus_runs: dict[str, Path]) -> None:
     """get_finding's payload: the finding, the marked line, and the excerpt around it."""
     _, run = query.load(corpus_runs["p01"])
-    detail = query.finding_detail(run, "R1-1")
+    detail = query.finding_detail(run, "S1-1")
     assert detail.source is not None
     marked = [line for line in detail.source.lines if line.marked]
     assert [line.text for line in marked] == ["qc.compose(bell_pair())"]
-    assert query.finding_detail(run, 1).finding.id == "R1-1"
+    assert query.finding_detail(run, 1).finding.id == "S1-1"
     with pytest.raises(QisDebugError, match="no finding"):
-        query.finding_by_id(run, "R9-9")
+        query.finding_by_id(run, "P2-9")
 
 
 def test_source_marks_files_changed_since_the_run(
@@ -213,7 +213,7 @@ def test_compare_finds_first_divergent_op(corpus_runs: dict[str, Path]) -> None:
     assert entry.first_divergent_op == 0
     assert entry.at_a == "buggy.py:17" and entry.at_b == "fixed.py:16"
     assert entry.counts_total_variation == pytest.approx(0.5, abs=0.05)
-    assert diff.findings_only_in_a == ["R1 buggy.py:16"]
+    assert diff.findings_only_in_a == ["S1 buggy.py:16"]
     assert not query.compare(buggy, buggy).programs
 
 
@@ -221,7 +221,7 @@ def test_cli_query_commands(corpus_runs: dict[str, Path], tmp_path: Path) -> Non
     """show --finding / --at, check, runs and diff in text and JSON."""
     p01, p12 = corpus_runs["p01"], corpus_runs["p12"]
     cwd = CORPUS / "p01_compose_not_inplace"
-    finding = run_cli(["show", str(p01), "--finding", "R1-1"], cwd=cwd)
+    finding = run_cli(["show", str(p01), "--finding", "S1-1"], cwd=cwd)
     assert finding.returncode == 0 and ">   16  qc.compose(bell_pair())" in finding.stdout
     at = json.loads(run_cli(["show", str(p12), "--at", "buggy.py:8", "--json"], cwd=cwd).stdout)
     assert at["chosen"]["ops"][0]["name"] == "cx"
@@ -237,7 +237,7 @@ def test_cli_query_commands(corpus_runs: dict[str, Path], tmp_path: Path) -> Non
     assert [r["id"] for r in json.loads(listed.stdout)] == [query.run_id(p12)]
     diff = run_cli(["diff", str(p01), str(corpus_runs["p01_fixed"])], cwd=cwd)
     assert "first different op 0: measure at buggy.py:17 -> h at fixed.py:16" in diff.stdout
-    missing = run_cli(["show", str(p01), "--finding", "R9-9"], cwd=cwd)
+    missing = run_cli(["show", str(p01), "--finding", "P2-9"], cwd=cwd)
     assert missing.returncode == 2 and "no finding" in missing.stderr
     bad = tmp_path / "bad.json"
     bad.write_text('{"expectations": [{"at": "x.py:1"}]}', encoding="utf-8")

@@ -1,7 +1,7 @@
 {
   "id": "p01",
   "title": "compose() without inplace=True drops the subroutine",
-  "tier": "B",
+  "group": "structure",
   "symptom": "Buggy prints only '00'; fixed prints roughly equal '00' and '11'.",
   "requires": [],
   "symptom_kind": "differs",
@@ -9,7 +9,7 @@
     "script": "buggy.py",
     "expect": [
       {
-        "rule": "R1",
+        "rule": "S1",
         "severity": "problem",
         "file": "buggy.py",
         "line": 16,
@@ -17,7 +17,7 @@
       }
     ],
     "allow": [
-      "R5"
+      "S5"
     ]
   },
   "fixed": {

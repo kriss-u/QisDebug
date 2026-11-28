@@ -81,7 +81,7 @@ def install(resolve: Callable[[str, str], Any]) -> tuple[bool, list[str]]:
 
 
 def _apply_layout_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
-    """Mark observables produced by ``apply_layout`` so check R7 can tell mapped from unmapped."""
+    """Mark observables produced by ``apply_layout`` so check S7 can tell mapped from unmapped."""
 
     @functools.wraps(original)
     def apply_layout(self: Any, *args: Any, **kwargs: Any) -> Any:

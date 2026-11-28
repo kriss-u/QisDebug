@@ -3,7 +3,7 @@
 These tests need no QisDebug code. They check the corpus itself: every
 ``expected.json`` parses, every expected line still holds the code it names,
 every script runs, buggy and fixed scripts behave differently where the
-pattern says they do, and tier D expectations pass and fail where stated.
+pattern says they do, and expectations patterns pass and fail where stated.
 The checks that QisDebug reports the expected findings come with the
 analyzer in stage 2.
 """
@@ -50,7 +50,7 @@ class RequiredSkip(BaseModel):
 
 
 class WithExpectations(BaseModel):
-    """How a tier D script behaves when given its expectations file."""
+    """How an expectations-group script behaves when given its expectations file."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -77,7 +77,7 @@ class Pattern(BaseModel):
 
     id: str
     title: str
-    tier: Literal["A", "B", "C", "D"]
+    group: Literal["structure", "pipeline", "results", "expectations"]
     symptom: str
     symptom_kind: Literal["differs", "none"]
     requires: list[str]
@@ -185,9 +185,9 @@ def test_expected_json_is_consistent(directory: Path) -> None:
             lines = (directory / finding.file).read_text(encoding="utf-8").splitlines()
             assert finding.line_contains in lines[finding.line - 1]
         if script.with_expectations is not None:
-            assert pattern.tier == "D"
+            assert pattern.group == "expectations"
             assert (directory / script.with_expectations.file).is_file()
-    if pattern.tier == "D":
+    if pattern.group == "expectations":
         assert all(not script.expect for script in pattern.scripts())
 
 
@@ -207,10 +207,10 @@ def test_scripts_run_and_show_their_symptom(directory: Path) -> None:
 
 @pytest.mark.parametrize(
     "directory",
-    [path for path in PATTERN_DIRS if load_pattern(path).tier == "D"],
+    [path for path in PATTERN_DIRS if load_pattern(path).group == "expectations"],
     ids=lambda path: path.name,
 )
-def test_tier_d_expectations_localize_the_bug(directory: Path) -> None:
+def test_expectations_localize_the_bug(directory: Path) -> None:
     """On buggy.py the first failing expectation is the stated one; on fixed.py all pass."""
     pattern = load_pattern(directory)
     expectations = ExpectationsFile.model_validate_json(

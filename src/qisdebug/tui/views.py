@@ -9,9 +9,9 @@ from __future__ import annotations
 from rich.table import Table
 from rich.text import Text
 
-from ..core.model import Coverage, Finding, SourceLoc
+from ..core.model import GROUP_TITLES, Coverage, Finding, SourceLoc
 from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
-from ..core.viewer import Overview
+from ..core.viewer import CheckGroup, Overview
 
 BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
@@ -59,6 +59,11 @@ def legend() -> Text:
     return text
 
 
+def group_heading(group: str) -> Text:
+    """Return the heading the findings list shows above a group's findings."""
+    return Text(GROUP_TITLES[group].upper(), style="bold dim")
+
+
 def finding_label(finding: Finding) -> Text:
     """Return a finding as its list entry: severity, rule, location, then the message."""
     text = Text()
@@ -83,7 +88,7 @@ def finding_detail(detail: FindingDetail) -> Text:
     finding = detail.finding
     text = Text()
     text.append(f"{finding.id}  ", style="bold")
-    text.append(f"tier {finding.tier}\n", style="dim")
+    text.append(f"{GROUP_TITLES[finding.group]}\n", style="dim")
     for key, value in finding.evidence.items():
         if value is None or value == []:
             continue
@@ -101,13 +106,15 @@ def finding_detail(detail: FindingDetail) -> Text:
     return text
 
 
-def coverage(cover: Coverage) -> Text:
-    """Return every check's status, then hook layers not attached and recording errors."""
+def coverage(cover: Coverage, groups: list[CheckGroup]) -> Text:
+    """Return every check's status under its group, then hook layers not attached and errors."""
     text = Text()
     styles = {"ok": "green", "problem": "red", "warning": "yellow", "skipped": "dim"}
-    for rule, outcome in sorted(cover.checks.items()):
-        text.append(f"{rule:<4} ", style="bold")
-        text.append(f"{outcome}\n", style=styles.get(outcome.split(":")[0], ""))
+    for group in groups:
+        text.append(f"{group.title}\n", style="bold")
+        for rule, outcome in group.checks:
+            text.append(f"  {rule:<4} ", style="bold")
+            text.append(f"{outcome}\n", style=styles.get(outcome.split(":")[0], ""))
     if not cover.checks:
         text.append("No checks have run yet.\n", style="dim")
     gaps = [name for name, attached in cover.hooks.items() if not attached]

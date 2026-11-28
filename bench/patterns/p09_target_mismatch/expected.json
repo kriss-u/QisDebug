@@ -1,15 +1,15 @@
 {
   "id": "p09",
   "title": "Circuit transpiled for one backend and run on another",
-  "tier": "A",
-  "symptom": "No visible difference on a simulator, which ignores the coupling map; the transpiled circuit uses qubit pair (1, 0), which other_device does not couple, so real hardware would reject or reroute it. Both fake backends report the same name (generic_backend_3q), so R9 must compare coupling map and basis, not names.",
+  "group": "pipeline",
+  "symptom": "No visible difference on a simulator, which ignores the coupling map; the transpiled circuit uses qubit pair (1, 0), which other_device does not couple, so real hardware would reject or reroute it. Both fake backends report the same name (generic_backend_3q), so P2 must compare coupling map and basis, not names.",
   "requires": [],
   "symptom_kind": "none",
   "buggy": {
     "script": "buggy.py",
     "expect": [
       {
-        "rule": "R9",
+        "rule": "P2",
         "severity": "problem",
         "file": "buggy.py",
         "line": 14,

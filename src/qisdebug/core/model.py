@@ -13,10 +13,28 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 Severity = Literal["problem", "warning"]
-Tier = Literal["A", "B", "C", "D"]
+Group = Literal["structure", "pipeline", "results", "expectations"]
+GROUP_TITLES: dict[str, str] = {
+    "structure": "Circuit structure",
+    "pipeline": "What ran",
+    "results": "Reading results",
+    "expectations": "Your expectations",
+}
+GROUP_ORDER: tuple[str, ...] = tuple(GROUP_TITLES)
+GROUP_LETTERS: dict[str, Group] = {
+    "S": "structure",
+    "P": "pipeline",
+    "C": "results",
+    "E": "expectations",
+}
+
+
+def group_of(rule: str) -> Group:
+    """Return the group a check belongs to, from the first letter of its id (S, P, C, E)."""
+    return GROUP_LETTERS.get(rule[:1], "structure")
 Stage = Literal["built", "transpiled", "executed"]
 LineageVia = Literal["copy", "assign_parameters", "compose", "inverse", "power", "transpile"]
 ParamValue = float | str
@@ -268,7 +286,7 @@ class Finding(_Model):
     id: str
     rule: str
     severity: Severity
-    tier: Tier
+    group: Group
     message: str
     evidence: dict[str, float | int | str | bool | None | list[str]] = Field(default_factory=dict)
     at: SourceLoc | None = None

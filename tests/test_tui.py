@@ -421,6 +421,41 @@ def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> No
     assert swept == {0: "ry(theta (4 values))"}
 
 
+def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path]) -> None:
+    """Clicks and picks hand the arrows back to the cursor; only Tab gives them to a list.
+
+    Clicking a finding, a tab header, or picking a coverage line must leave
+    the arrow keys stepping the cursor, and the key line says who has them.
+    """
+    app = QisDebugApp(runs["buggy"])
+    seen: list[tuple[str | None, str]] = []
+
+    def note() -> None:
+        seen.append((app.focused.id if app.focused else None, _text(app, "#keys")))
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.click("#finding-list", offset=(5, 2))
+        await _settle(app, pilot)
+        note()
+        await pilot.click("#tabs Tab#--content-tab-coverage")
+        await _settle(app, pilot)
+        note()
+        await pilot.press("tab")
+        await _settle(app, pilot)
+        note()
+        listed = app.query_one("#coverage-list", OptionList)
+        listed.highlighted = listed.get_option_index("check:S1")
+        await pilot.press("enter")
+        listed.highlighted = listed.get_option_index("at:S1|buggy.py:16")
+        await pilot.press("enter")
+        await _settle(app, pilot)
+        note()
+
+    _drive(app, steps)
+    assert [focus for focus, _ in seen] == [None, None, "coverage-list", None]
+    assert "keys: cursor" in seen[0][1] and "keys: Coverage list" in seen[2][1]
+
+
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
     """r with the real runner records the script again, finds the same findings, and repeats."""
     directory = tmp_path / "runs"

@@ -32,7 +32,8 @@ from textual.geometry import Size
 from textual.message import Message
 from textual.scroll_view import ScrollView
 from textual.strip import Strip
-from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane
+from textual.widget import Widget
+from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
 from ..core import query, runfile, viewer
@@ -53,6 +54,7 @@ CURSOR_LINE = Style(bgcolor="#234a7d", bold=True)
 SHOWN_LINE = Style(bgcolor="#33373d")
 CURSOR_MARK = "▶ "
 RUNS_HINT = "Highlight a run: Enter opens it, c compares."
+KEY_OWNERS = {"finding-list": "Findings", "coverage-list": "Coverage", "run-list": "Runs"}
 
 
 class Marks(BaseModel):
@@ -308,13 +310,28 @@ class QisDebugApp(App[None]):
                 yield panes.Divider("circuit")
                 with Pane(id="state-box"):
                     yield Static("", id="state")
-        yield Static("No circuit selected", id="status")
+        with Horizontal(id="statusbar"):
+            yield Static("No circuit selected", id="status")
+            yield Static("", id="keys")
         yield Footer()
 
     def on_mount(self) -> None:
-        """Read the run, then keep an eye out for newer runs of the same script."""
+        """Read the run, then keep an eye out for newer runs of the same script.
+
+        The tab bars never take the keyboard (their ← → would switch tabs
+        instead of stepping); tabs switch with 1 2 3 or a click. The key line
+        in the status bar follows whichever list, if any, has the keyboard.
+        """
+        for tabs in self.query(Tabs):
+            tabs.can_focus = False
+        self.watch(self.screen, "focused", self._keys_moved)
         self._load()
         self.set_interval(WATCH_SECONDS, self._poll_runs)
+
+    def _keys_moved(self, focused: Widget | None) -> None:
+        """Say in the status bar where the arrow keys go now."""
+        owner = KEY_OWNERS.get(focused.id or "") if focused is not None else None
+        self.query_one("#keys", Static).update(views.keys_line(owner))
 
     @work(thread=True, exclusive=True, group="load")
     def _load(self) -> None:
@@ -544,6 +561,7 @@ class QisDebugApp(App[None]):
         finding = next((f for f in self.shown.overview.findings if f.id == event.option.id), None)
         if finding is not None:
             self._select_finding(finding)
+            self.set_focus(None)
 
     @on(SourceView.Picked)
     def _line_picked(self, event: SourceView.Picked) -> None:
@@ -561,7 +579,11 @@ class QisDebugApp(App[None]):
 
     @on(CoveragePane.GoTo)
     def _coverage_go_to(self, event: CoveragePane.GoTo) -> None:
-        """Show a line a check examined: move the cursor there if it built gates, else shade it."""
+        """Show a line a check examined: move the cursor there if it built gates, else shade it.
+
+        The arrow keys go back to the cursor, so they step on from that line.
+        """
+        self.set_focus(None)
         self._show_source(event.file, focus=event.line)
         source = self.query_one("#source", SourceView)
         if event.line in source.clickable():
@@ -746,6 +768,7 @@ class QisDebugApp(App[None]):
     def _run_chosen(self, event: OptionList.OptionSelected) -> None:
         """Open the run picked in the runs tab."""
         if event.option.id is not None and event.option.id != query.run_id(self.path):
+            self.set_focus(None)
             self._open_run(event.option.id)
 
     @on(RunsList.Compare)

@@ -29,6 +29,19 @@ def _short(value: object) -> str:
     return text if len(text) <= 160 else text[:157] + "…"
 
 
+def keys_line(owner: str | None) -> Text:
+    """Return where the arrow keys go: the cursor, or the list that has the keyboard."""
+    if owner is None:
+        text = Text("keys: ", style="dim")
+        text.append("cursor", style="bold cyan")
+        text.append("  ↑ ↓ line · ← → instruction · Tab enters a list", style="dim")
+        return text
+    text = Text("keys: ", style="dim")
+    text.append(f"{owner} list", style="bold yellow")
+    text.append("  ↑ ↓ pick · Enter goes there · Esc back to the cursor", style="dim")
+    return text
+
+
 def header(overview: Overview) -> Text:
     """Return the top bar: run id, script, verdict and analysis state."""
     text = Text()

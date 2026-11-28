@@ -45,6 +45,20 @@ def header(overview: Overview) -> Text:
     return text
 
 
+def legend() -> Text:
+    """Return the key to the source pane's marks, in the colours the pane uses."""
+    text = Text()
+    text.append("●", style="cyan")
+    text.append(" added gates  ", style="dim")
+    text.append("■", style="#c04040")
+    text.append(" problem  ", style="dim")
+    text.append("■", style="#b08a20")
+    text.append(" warning  ", style="dim")
+    text.append("▶", style="bold cyan")
+    text.append(" cursor", style="dim")
+    return text
+
+
 def finding_label(finding: Finding) -> Text:
     """Return a finding as its list entry: severity, rule, location, then the message."""
     text = Text()

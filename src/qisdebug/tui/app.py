@@ -65,8 +65,24 @@ class Marks(BaseModel):
     cursor: int | None = None
 
 
+class Pane(VerticalScroll):
+    """A scrolling pane that never takes the keyboard, so the arrow keys keep moving the cursor.
+
+    The mouse wheel still scrolls it.
+    """
+
+    can_focus = False
+
+
 class SourceView(ScrollView):
-    """A source file with a gutter, drawn a line at a time so long files stay fast."""
+    """A source file with a gutter, drawn a line at a time so long files stay fast.
+
+    It never takes the keyboard (the arrow keys move the cursor, not the
+    view); the mouse wheel scrolls it and a click on a marked line moves the
+    cursor there.
+    """
+
+    can_focus = False
 
     class Picked(Message):
         """A line that added instructions was clicked."""
@@ -259,14 +275,14 @@ class QisDebugApp(App[None]):
                 with TabbedContent(id="tabs"):
                     with TabPane("Findings", id="findings"):
                         yield OptionList(id="finding-list")
-                        with VerticalScroll(id="detail-box"):
+                        with Pane(id="detail-box"):
                             yield Static("", id="detail")
                     with TabPane("Coverage", id="coverage"):
-                        with VerticalScroll():
+                        with Pane():
                             yield Static("", id="coverage-text")
                     with TabPane("Runs", id="runs"):
                         yield RunsList(id="run-list")
-                        with VerticalScroll(id="comparison-box"):
+                        with Pane(id="comparison-box"):
                             yield Static(RUNS_HINT, id="comparison")
             yield panes.Divider("left")
             with Vertical(id="middle"):
@@ -277,7 +293,7 @@ class QisDebugApp(App[None]):
                 yield Static("", id="circuit-head")
                 yield Static("", id="circuit")
                 yield panes.Divider("circuit")
-                with VerticalScroll(id="state-box"):
+                with Pane(id="state-box"):
                     yield Static("", id="state")
         yield Static("No circuit selected", id="status")
         yield Footer()
@@ -440,6 +456,8 @@ class QisDebugApp(App[None]):
                 source.show(file, excerpt)
             except QisDebugError as error:
                 source.show(file, None, str(error))
+            head.append("   ")
+            head.append_text(views.legend())
             self.query_one("#source-head", Static).update(head)
         self._mark_source(focus)
 

@@ -62,6 +62,7 @@ def drive(window):
     footer = "document.querySelector('footer').innerText"
     out["findings"] = window.evaluate_js("[...document.querySelectorAll('.finding .rule')].map(e => e.innerText)")
     out["finding_line"] = window.evaluate_js("document.querySelector('.line.finding-line')?.dataset.line")
+    out["legend"] = window.evaluate_js("document.querySelector('.legend').innerText")
     out["shaded"] = window.evaluate_js("[...document.querySelectorAll('.line.finding-problem')].map(e => e.dataset.line)")
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
     press(window, "Home")
@@ -94,6 +95,7 @@ class Seen(BaseModel):
     findings: list[str]
     finding_line: str | None
     shaded: list[str]
+    legend: str
     resized: list[float]
     gates: int
     home: str
@@ -128,6 +130,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.findings == ["R1"]
     assert seen.finding_line == "16"
     assert seen.shaded == ["16"]
+    assert "added gates" in seen.legend and "problem" in seen.legend
     before, dragged, reset = seen.resized
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2

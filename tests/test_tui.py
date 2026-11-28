@@ -272,6 +272,28 @@ def test_pane_sizes_stay_within_limits() -> None:
     assert panes.nudged(30, -20, 160) == panes.MIN_WIDTH
 
 
+def test_clicking_a_pane_leaves_the_arrows_on_the_cursor(runs: dict[str, Path]) -> None:
+    """Panes never take the keyboard, so after clicking one, the arrow keys still step."""
+    app = QisDebugApp(runs["buggy"])
+    steps_seen: list[tuple[str | None, int, int]] = []
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("home")
+        for selector in ("#source", "#state-box", "#detail-box"):
+            await pilot.click(selector, offset=(5, 2))
+            await _settle(app, pilot)
+            before = app.shown.cursor.upto if app.shown.cursor else -1
+            await pilot.press("right")
+            await _settle(app, pilot)
+            after = app.shown.cursor.upto if app.shown.cursor else -1
+            steps_seen.append((app.focused.id if app.focused else None, before, after))
+            await pilot.press("home")
+
+    _drive(app, steps)
+    assert steps_seen == [(None, 0, 1)] * 3
+    assert "added gates" in views.legend().plain and "cursor" in views.legend().plain
+
+
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
     """r with the real runner records the script again, finds the same findings, and repeats."""
     directory = tmp_path / "runs"

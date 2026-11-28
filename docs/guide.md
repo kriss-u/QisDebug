@@ -81,9 +81,13 @@ many of its instructions have been applied.
 - **Findings** (left): click a finding to move the cursor to it. The
   Coverage tab lists every check as `ok`, `problem` or `skipped: reason`.
   The Runs tab opens or compares other runs in the same directory.
-- **Source** (middle): your file, with a dot beside every line that added
-  instructions. Click such a line to move the cursor to it; hover over it to
-  highlight its gates.
+- **Source** (middle): your file. A dot beside a line means the line added
+  instructions (gates or measurements) to a circuit while the script ran;
+  it is recorded, not guessed, so a line inside a loop has one and a line
+  that only creates a circuit does not. Click such a line to move the cursor
+  to it; hover over it to highlight its gates. Lines with a finding are
+  shaded red (problem) or amber (warning), the selected one more strongly;
+  a legend in the pane's header says so.
 - **Circuit and state** (right): the circuit as recorded, drawn from the
   run, with gates after the cursor faded and the finding's gates outlined.
   Click a gate to move the cursor after it. When a circuit was built by
@@ -92,7 +96,8 @@ many of its instructions have been applied.
   probabilities with the qubit order labelled, amplitudes, Bloch spheres and
   Qiskit's own drawing.
 
-Keys: left and right step one instruction, up and down one source line, `[`
+Keys (wherever you last clicked): left and right step one instruction, up
+and down to the previous or next line that added instructions, `[`
 and `]` one function, Home and End to either end. **Rerun** runs the script
 again with `qisdebug run` and switches to the new run; when a newer run of
 the same script appears in the directory, a banner offers to open it. The

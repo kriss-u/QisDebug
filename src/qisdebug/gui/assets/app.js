@@ -203,6 +203,12 @@ function Source({ api, file, focus, findingLine, findingLines, cursorLine, onLin
   return html`
     <section class="source">
       <div class="source-head"><code>${file}</code>
+        <span class="legend">
+          <span class="dot">●</span> added gates
+          <span class="swatch problem" /> problem
+          <span class="swatch warning" /> warning
+          <span class="swatch cursor" /> cursor
+        </span>
         ${text.changed_since_run && html`<span class="warn">changed since the run was recorded</span>`}
         ${text.missing && html`<span class="warn">not readable now</span>`}
       </div>
@@ -436,7 +442,10 @@ function App({ api }) {
       <${Splitter} onDrag=${dragRight} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <section class="right">
         <div class="circuit-head">
-          <select onChange=${(e) => moveTo(e.target.value, programs.find((p) => p.id === e.target.value).ops)}>
+          <select onChange=${(e) => {
+                    moveTo(e.target.value, programs.find((p) => p.id === e.target.value).ops);
+                    e.target.blur();
+                  }}>
             ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.executed ? ", executed" : ""})</option>`)}
           </select>
         </div>

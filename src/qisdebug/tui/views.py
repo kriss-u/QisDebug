@@ -57,11 +57,11 @@ def keys_line(owner: str | None) -> Text:
 
 
 def header(overview: Overview) -> Text:
-    """Return the top bar: run id, script, verdict and analysis state."""
+    """Return the top bar: the name, the run's script and start time, then its verdict."""
     text = Text()
-    text.append("qisdebug  ", style="bold")
-    text.append(when_text(overview.started), style="cyan")
-    text.append(f"  {overview.script or '(no script)'}  ")
+    text.append("QisDebug  ", style="dim")
+    text.append(overview.script or "(no script)", style="bold")
+    text.append(f"  {when_text(overview.started)}   ", style="cyan")
     if overview.analysing:
         text.append("analysing…", style="yellow")
     elif overview.analysis.state == "failed":

@@ -83,16 +83,20 @@ function stepFunction(groups, upto, direction) {
   return groups[g - 1].op_end + 1;
 }
 
+// The run's script and when it started on the left; its verdict and Rerun on
+// the right. The window's title bar carries the name QisDebug.
 function Header({ ov, busy, onRerun }) {
+  const analysing = ov.analysis.state === "pending" || ov.analysis.state === "running";
   return html`
     <header>
-      <strong>qisdebug</strong>
-      <span class="run-id" title=${`${ov.run_id}\n${ov.path}`}>${whenText(ov.started)}</span>
-      <span class="muted">${ov.script || "(no script)"}</span>
-      <span class=${`verdict ${ov.problems ? "bad" : "good"}`}>
-        ${ov.problems} problem${ov.problems === 1 ? "" : "s"}, ${ov.warnings} warning${ov.warnings === 1 ? "" : "s"}
+      <span class="run-title" title=${`${ov.run_id}\n${ov.path}`}>
+        <span class="run-script">${ov.script || "(no script)"}</span>
+        <span class="run-when">${whenText(ov.started)}</span>
       </span>
       <span class="spacer" />
+      ${analysing
+        ? html`<span class="pill">Analysing…</span>`
+        : html`<span class="run-verdict"><${Verdict} analysis=${ov.analysis.state} problems=${ov.problems} warnings=${ov.warnings} /></span>`}
       <button disabled=${busy || !ov.can_rerun} title=${ov.rerun_refused || "run the script again with qisdebug run"}
               onClick=${onRerun}>${busy ? "Running…" : "Rerun"}</button>
     </header>`;

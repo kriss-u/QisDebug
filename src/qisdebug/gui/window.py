@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from ..core import query
 from .bridge import Bridge
 
 ASSETS = Path(__file__).resolve().parent / "assets"
@@ -19,7 +18,7 @@ def show(run_path: Path) -> None:
     import webview
 
     webview.create_window(
-        f"qisdebug: {query.run_id(run_path)}",
+        "QisDebug",
         url=str(ASSETS / "index.html"),
         js_api=Bridge(run_path),
         width=1440,

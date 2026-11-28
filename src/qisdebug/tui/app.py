@@ -247,7 +247,7 @@ class Shown(BaseModel):
 class QisDebugApp(App[None]):
     """The terminal view of one run."""
 
-    TITLE = "qisdebug"
+    TITLE = "QisDebug"
     CSS_PATH = "app.tcss"
     AUTO_FOCUS = None
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -295,7 +295,7 @@ class QisDebugApp(App[None]):
 
     def compose(self) -> ComposeResult:
         """Lay out the top bar, the banner, the three panes and the footer."""
-        yield Static("qisdebug: reading the run…", id="top")
+        yield Static("QisDebug: reading the run…", id="top")
         yield Static("", id="banner")
         with Horizontal(id="main"):
             with Vertical(id="left"):

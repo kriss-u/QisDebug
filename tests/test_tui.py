@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from _helpers import CORPUS, record_script, unanalysed_copy
+from textual.geometry import Region
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
 
@@ -22,7 +23,7 @@ from qisdebug.core import query, viewer
 from qisdebug.core.model import Program
 from qisdebug.core.query import OpGroup, OpView, ProgramView
 from qisdebug.tui import app as app_module
-from qisdebug.tui import cursor, diagram, views
+from qisdebug.tui import cursor, diagram, panes, views
 from qisdebug.tui.app import QisDebugApp, SourceView
 
 Steps = Callable[[Pilot[None]], Awaitable[None]]
@@ -229,6 +230,46 @@ def test_rerun_switches_to_the_new_run(runs: dict[str, Path], tmp_path: Path) ->
 
     _drive(app, steps)
     assert app.path == newer
+
+
+def test_panes_resize_by_key_and_drag_and_reset(runs: dict[str, Path]) -> None:
+    """< > and - + resize the side panes, dragging a divider resizes, 0 puts them back."""
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, tuple[int, int]] = {}
+
+    def widths() -> tuple[int, int]:
+        return app.query_one("#left").region.width, app.query_one("#right").region.width
+
+    async def steps(pilot: Pilot[None]) -> None:
+        seen["start"] = widths()
+        await pilot.press("greater_than_sign", "greater_than_sign", "minus")
+        await _settle(app, pilot)
+        seen["keys"] = widths()
+        divider = app.query(panes.Divider).first()
+        await pilot.mouse_down(divider)
+        await pilot.hover(divider, offset=(-10, 0))
+        await pilot.mouse_up(divider, offset=(-10, 0))
+        await _settle(app, pilot)
+        seen["dragged"] = widths()
+        await pilot.press("0")
+        await _settle(app, pilot)
+        seen["reset"] = widths()
+
+    _drive(app, steps)
+    start, keys = seen["start"], seen["keys"]
+    assert keys == (start[0] + 8, start[1] - 4)
+    assert seen["dragged"][0] < keys[0]
+    assert seen["reset"] == start
+
+
+def test_pane_sizes_stay_within_limits() -> None:
+    """No drag or key makes a pane narrower than the minimum or crowds out the others."""
+    pane = Region(0, 0, 50, 30)
+    assert panes.width_left_of(pane, 160, 2) == panes.MIN_WIDTH
+    assert panes.width_left_of(pane, 160, 150) == 160 - 2 * panes.MIN_WIDTH
+    assert panes.width_right_of(Region(100, 0, 60, 30), 160, 120) == 39
+    assert panes.height_above(Region(0, 10, 50, 5), 30, 11) == panes.MIN_HEIGHT
+    assert panes.nudged(30, -20, 160) == panes.MIN_WIDTH
 
 
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:

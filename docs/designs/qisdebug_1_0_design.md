@@ -798,6 +798,8 @@ Fixed after first use: Rerun (in both views, from stage 3b) ran `python -m qisde
 
 `qisdebug run`'s own options may also follow the script (`qisdebug run script.py --tui`): a second argparse parser over the same option definitions, with abbreviations off, reads them from the script's arguments up to a `--`, and everything after `--` goes to the script unchanged. The window now shades every finding's source line by severity, like the terminal view, and drops a cursor move whose circuit arrives after a newer overview (it had moved the cursor back to the first circuit when the analysis of an unanalysed run finished).
 
+Both views let the user resize the panes: drag bars between the three panes and between the circuit and the state (`tui/panes.py`; in the window a `Splitter` with pointer capture, double-click to reset), and in the terminal view `<` `>` and `-` `+` for the side panes, `0` to reset. A side pane grows until the middle and the other side are at their minimum widths, taking room from the other side first.
+
 Known gaps: a circuit composed into another and never run on its own may have no recorded bytes at some prefixes, so its state shows "no recorded circuit bytes hold this point" in both views.
 
 ### Stage 4: baseline diff and transpile equivalence (release `1.0.0`)

@@ -97,7 +97,8 @@ and `]` one function, Home and End to either end. **Rerun** runs the script
 again with `qisdebug run` and switches to the new run; when a newer run of
 the same script appears in the directory, a banner offers to open it. The
 window opens before the checks finish ("Analysing the run…") and fills in
-when they do.
+when they do. Drag the bars between the panes (and the one between the
+circuit and the state) to resize them; double-click a bar to reset it.
 
 ### The terminal view
 
@@ -122,6 +123,9 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   and previous circuit, `r` reruns, `o` opens a newer run, `1` `2` `3` switch
   the left tabs, `q` quits. The mouse works too: click a finding, a tab or a
   marked source line.
+- Resize the panes by dragging the bars between them with the mouse
+  (including the one between the circuit and the state), or with `<` `>`
+  (the left pane) and `-` `+` (the right pane); `0` resets them.
 - The arrow keys move the cursor until you Tab into the findings or runs
   list, where they pick an entry: Enter opens it, and in the runs list `c`
   compares it with the open run (then `j` moves the cursor to the first

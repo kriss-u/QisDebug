@@ -40,7 +40,7 @@ from ..core.errors import QisDebugError
 from ..core.model import Finding, Run
 from ..core.query import ProgramView, RunDiff, SourceExcerpt, StateView
 from . import cursor as stepping
-from . import diagram, views
+from . import diagram, panes, views
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
@@ -232,6 +232,11 @@ class QisDebugApp(App[None]):
         Binding("1", "tab('findings')", "tabs", show=False),
         Binding("2", "tab('coverage')", "coverage", show=False),
         Binding("3", "tab('runs')", "runs", show=False),
+        Binding("less_than_sign", "resize('left', -4)", "resize", key_display="< > - +"),
+        Binding("greater_than_sign", "resize('left', 4)", "wider left pane", show=False),
+        Binding("minus", "resize('right', -4)", "narrower right pane", show=False),
+        Binding("plus,equals_sign", "resize('right', 4)", "wider right pane", show=False),
+        Binding("0", "reset_panes", "reset pane sizes", show=False),
         Binding("tab", "focus_next", "lists", show=True),
         Binding("escape", "release", "cursor keys", show=False),
         Binding("q", "quit", "quit"),
@@ -263,12 +268,15 @@ class QisDebugApp(App[None]):
                         yield RunsList(id="run-list")
                         with VerticalScroll(id="comparison-box"):
                             yield Static(RUNS_HINT, id="comparison")
+            yield panes.Divider("left")
             with Vertical(id="middle"):
                 yield Static("", id="source-head")
                 yield SourceView(widget_id="source")
+            yield panes.Divider("right")
             with Vertical(id="right"):
                 yield Static("", id="circuit-head")
                 yield Static("", id="circuit")
+                yield panes.Divider("circuit")
                 with VerticalScroll(id="state-box"):
                     yield Static("", id="state")
         yield Static("No circuit selected", id="status")
@@ -672,6 +680,38 @@ class QisDebugApp(App[None]):
         entry = diverged[0] if diverged else None
         if entry is not None and entry.first_divergent_op is not None:
             self._move_to(entry.program_a, entry.first_divergent_op + 1)
+
+    @on(panes.Divider.Dragged)
+    def _divider_dragged(self, event: panes.Divider.Dragged) -> None:
+        """Resize the panes on either side of a dragged divider."""
+        screen = self.screen.size
+        if event.edge == "left":
+            left = self.query_one("#left")
+            left.styles.width = panes.width_left_of(left.region, screen.width, event.x)
+        elif event.edge == "right":
+            right = self.query_one("#right")
+            right.styles.width = panes.width_right_of(right.region, screen.width, event.x)
+        else:
+            circuit = self.query_one("#circuit")
+            column = self.query_one("#right").region.height
+            circuit.styles.max_height = None
+            circuit.styles.height = panes.height_above(circuit.region, column, event.y)
+        self.call_after_refresh(self._draw_circuit)
+
+    def action_resize(self, edge: panes.Edge, step: int) -> None:
+        """Make the left or right pane ``step`` columns wider (narrower when negative)."""
+        pane = self.query_one(f"#{edge}")
+        pane.styles.width = panes.nudged(pane.region.width, step, self.screen.size.width)
+        self.call_after_refresh(self._draw_circuit)
+
+    def action_reset_panes(self) -> None:
+        """Put every pane back to its starting size."""
+        for selector in ("#left", "#right", "#circuit"):
+            pane = self.query_one(selector)
+            for rule in ("width", "height", "max_height"):
+                pane.styles.inline.clear_rule(rule)
+            pane.refresh(layout=True)
+        self.call_after_refresh(self._draw_circuit)
 
     def on_resize(self, _event: Resize) -> None:
         """Fit the circuit to the new width."""

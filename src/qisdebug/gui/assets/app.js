@@ -35,6 +35,32 @@ function severities(findings, file) {
   return lines;
 }
 
+const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+
+// A bar between two panes. Dragging it reports the pointer's position until
+// the button is released; double-clicking puts the panes back.
+function Splitter({ rows, onDrag, onReset }) {
+  const start = (event) => {
+    event.preventDefault();
+    const bar = event.currentTarget;
+    try {
+      bar.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // The pointer can be gone before the handler runs (released already,
+      // or a synthetic event); dragging still works while it stays on the bar.
+    }
+    const move = (e) => onDrag(e.clientX, e.clientY);
+    const stop = () => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", stop);
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", stop);
+  };
+  return html`<div class=${`splitter ${rows ? "rows" : "cols"}`} onPointerDown=${start} onDblClick=${onReset}
+                   title="Drag to resize; double-click to reset" />`;
+}
+
 function stepLine(ops, upto, direction) {
   const i = upto - 1;
   if (direction > 0) {
@@ -217,6 +243,8 @@ function App({ api }) {
   // Bumped by every start(); a cursor move whose circuit arrives after a
   // newer start (the analysis finishing, a rerun) is dropped, not applied.
   const generation = useRef(0);
+  const mainRef = useRef(null);
+  const [sizes, setSizes] = useState({});
 
   const view = cursor && views[cursor.program];
   const ops = view && !view.error ? view.ops : [];
@@ -333,6 +361,33 @@ function App({ api }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [cursor, view]);
 
+  const widthOf = (selector) => mainRef.current.querySelector(selector).getBoundingClientRect().width;
+  // A side pane may grow until the middle and the other side pane are at
+  // their minimum widths; the other side pane gives up room as it does.
+  const MIDDLE = 260;
+  const SIDE = 240;
+  const resize = (side, width) => {
+    const box = mainRef.current.getBoundingClientRect();
+    const other = side === "left" ? "right" : "left";
+    const mine = clamp(width, SIDE, box.width - MIDDLE - SIDE - 12);
+    const theirs = sizes[other] || widthOf(other === "left" ? "aside.left" : "section.right");
+    setSizes({ ...sizes, [side]: mine, [other]: clamp(theirs, SIDE, box.width - MIDDLE - mine - 12) });
+  };
+  const dragLeft = (x) => resize("left", x - mainRef.current.getBoundingClientRect().left);
+  const dragRight = (x) => resize("right", mainRef.current.getBoundingClientRect().right - x);
+  const dragCircuit = (y) => {
+    const top = mainRef.current.querySelector(".circuit-box").getBoundingClientRect().top;
+    const column = mainRef.current.querySelector("section.right").getBoundingClientRect();
+    setSizes({ ...sizes, circuit: clamp(y - top, 60, column.bottom - top - 120) });
+  };
+  const columns = [
+    sizes.left ? `${sizes.left}px` : "minmax(280px, 26%)",
+    "6px",
+    "minmax(260px, 1fr)",
+    "6px",
+    sizes.right ? `${sizes.right}px` : "minmax(380px, 1.2fr)",
+  ].join(" ");
+
   if (message && !ov) return html`<p class="loading">${message}</p>`;
   if (!ov) return html`<p class="loading">Loading the run…</p>`;
 
@@ -352,7 +407,7 @@ function App({ api }) {
     ${message && html`<div class="banner warn" onClick=${() => setMessage(null)}>${message}</div>`}
     ${ov.analysis.state === "failed" && html`<div class="banner warn">Analysis failed${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
     ${ov.analysis.state !== "done" && ov.analysis.state !== "failed" && html`<div class="banner">Analysing the run… findings appear when the checks finish.</div>`}
-    <main>
+    <main ref=${mainRef} style=${{ gridTemplateColumns: columns }}>
       <aside class="left">
         <div class="tabs">
           ${[["findings", `Findings (${ov.findings.length})`], ["coverage", "Coverage"], ["runs", "Runs"]].map(([key, label]) => html`
@@ -373,16 +428,20 @@ function App({ api }) {
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff} />`}
         </div>
       </aside>
+      <${Splitter} onDrag=${dragLeft} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <${Source} api=${api} file=${file} focus=${focus} cursorLine=${cursorLine}
                  findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}
                  findingLines=${severities(ov.findings, file)}
                  onLine=${onLine} onHover=${setHoverLine} />
+      <${Splitter} onDrag=${dragRight} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <section class="right">
         <div class="circuit-head">
           <select onChange=${(e) => moveTo(e.target.value, programs.find((p) => p.id === e.target.value).ops)}>
             ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.executed ? ", executed" : ""})</option>`)}
           </select>
         </div>
+        <div class=${`circuit-box ${sizes.circuit ? "sized" : ""}`}
+             style=${sizes.circuit ? { height: `${sizes.circuit}px` } : {}}>
         ${view && !view.error && html`
           <${Circuit} view=${view} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
                       collapsed=${toggles}
@@ -392,6 +451,8 @@ function App({ api }) {
                         if (next.has(gi)) next.delete(gi); else next.add(gi);
                         return { ...all, [cursor.program]: next };
                       })} />`}
+        </div>
+        <${Splitter} rows onDrag=${(x, y) => dragCircuit(y)} onReset=${() => setSizes({ ...sizes, circuit: null })} />
         ${cursor && html`
           <${StatePane} program=${cursor.program} upto=${cursor.upto} state=${state}
                         api=${{ bloch: (...a) => api.bloch(...a), drawing: (...a) => api.drawing(...a) }} />`}
@@ -402,7 +463,7 @@ function App({ api }) {
         ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${currentOp ? ` · last: ${currentOp.name} at ${currentOp.at || "?"}` : ""}</span>`
         : html`<span>No circuit selected</span>`}
       <span class="spacer" />
-      <span class="keys">← → instruction · ↑ ↓ line · [ ] function · Home End</span>
+      <span class="keys">← → instruction · ↑ ↓ line · [ ] function · Home End · drag the bars between panes to resize</span>
     </footer>`;
 }
 

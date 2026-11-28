@@ -47,6 +47,15 @@ def click(window, selector, text):
     )
     time.sleep(1.5)
 
+RESIZE = '''(() => {
+  const bar = document.querySelector('.splitter.cols');
+  const before = document.querySelector('aside.left').getBoundingClientRect().width;
+  const x = bar.getBoundingClientRect().left;
+  const at = (type, dx) => bar.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 1, clientX: x + dx, clientY: 200}));
+  at('pointerdown', 0); at('pointermove', 120); at('pointerup', 120);
+  return [before];
+})()'''
+
 def drive(window):
     wait(window, "document.querySelector('.finding .rule') !== null && document.querySelector('.state-body') !== null")
     time.sleep(1.5)
@@ -60,12 +69,20 @@ def drive(window):
     press(window, "ArrowRight")
     out["right"] = window.evaluate_js(footer)
     out["state"] = window.evaluate_js("document.querySelector('.state-body').innerText")
+    out["resized"] = window.evaluate_js(RESIZE)
+    time.sleep(0.5)
+    out["resized"].append(window.evaluate_js("document.querySelector('aside.left').getBoundingClientRect().width"))
+    window.evaluate_js("document.querySelector('.splitter.cols').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
+    time.sleep(0.5)
+    out["resized"].append(window.evaluate_js("document.querySelector('aside.left').getBoundingClientRect().width"))
     click(window, ".tabs button", "Runs")
     click(window, ".runs button", "Compare")
     out["compare"] = window.evaluate_js("document.querySelector('.comparison')?.innerText")
     window.destroy()
 
-window = webview.create_window("qisdebug test", url=str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])))
+window = webview.create_window(
+    "qisdebug test", url=str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])), width=1440, height=900
+)
 webview.start(drive, window, private_mode=True)
 print(json.dumps(out))
 """
@@ -77,6 +94,7 @@ class Seen(BaseModel):
     findings: list[str]
     finding_line: str | None
     shaded: list[str]
+    resized: list[float]
     gates: int
     home: str
     right: str
@@ -110,6 +128,8 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.findings == ["R1"]
     assert seen.finding_line == "16"
     assert seen.shaded == ["16"]
+    before, dragged, reset = seen.resized
+    assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2
     assert "after 0 of 2 instructions" in seen.home
     assert "after 1 of 2 instructions" in seen.right

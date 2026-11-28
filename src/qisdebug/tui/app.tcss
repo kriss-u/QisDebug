@@ -24,4 +24,5 @@
 #status { width: 1fr; height: 1; padding: 0 1; }
 #keys { width: auto; height: 1; padding: 0 1; }
 OptionList { border: none; }
-OptionList:focus { border: none; background-tint: $warning 6%; }
+OptionList:focus { border: none; background-tint: $warning 12%; }
+OptionList:focus > .option-list--option-highlighted { background: $warning 45%; text-style: bold; }

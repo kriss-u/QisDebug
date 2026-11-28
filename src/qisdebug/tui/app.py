@@ -55,6 +55,7 @@ SHOWN_LINE = Style(bgcolor="#33373d")
 CURSOR_MARK = "▶ "
 RUNS_HINT = "Highlight a run: Enter opens it, c compares."
 KEY_OWNERS = {"finding-list": "Findings", "coverage-list": "Coverage", "run-list": "Runs"}
+TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
 
 
 class Marks(BaseModel):
@@ -269,7 +270,7 @@ class QisDebugApp(App[None]):
         Binding("minus", "resize('right', -4)", "narrower right pane", show=False),
         Binding("plus,equals_sign", "resize('right', 4)", "wider right pane", show=False),
         Binding("0", "reset_panes", "reset pane sizes", show=False),
-        Binding("tab", "focus_next", "lists", show=True),
+        Binding("tab,shift+tab", "toggle_list", "list ⇄ cursor", key_display="Tab", priority=True),
         Binding("escape", "release", "cursor keys", show=False),
         Binding("q", "quit", "quit"),
     ]
@@ -696,6 +697,26 @@ class QisDebugApp(App[None]):
     def action_release(self) -> None:
         """Take focus off the lists so the arrow keys move the cursor again."""
         self.set_focus(None)
+
+    def action_toggle_list(self) -> None:
+        """Give the arrow keys to the open tab's list, or back to the cursor if a list has them.
+
+        Each tab has one list, so Tab switches between it and the cursor
+        rather than cycling; the list gets its first entry highlighted so the
+        change is visible straight away.
+        """
+        if self.focused is not None:
+            self.set_focus(None)
+            return
+        active = self.query_one("#tabs", TabbedContent).active
+        listed = self.query_one(f"#{TAB_LISTS.get(active, 'finding-list')}", OptionList)
+        if listed.highlighted is None:
+            enabled = (
+                i for i in range(listed.option_count) if not listed.get_option_at_index(i).disabled
+            )
+            first = next(enabled, None)
+            listed.highlighted = first
+        listed.focus()
 
     def action_rerun(self) -> None:
         """Run the script again and switch to the new run."""

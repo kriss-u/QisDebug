@@ -33,12 +33,12 @@ def keys_line(owner: str | None) -> Text:
     """Return where the arrow keys go: the cursor, or the list that has the keyboard."""
     if owner is None:
         text = Text("keys: ", style="dim")
-        text.append("cursor", style="bold cyan")
-        text.append("  ↑ ↓ line · ← → instruction · Tab enters a list", style="dim")
+        text.append(" cursor ", style="bold black on cyan")
+        text.append("  ↑ ↓ line · ← → instruction · Tab: list", style="dim")
         return text
     text = Text("keys: ", style="dim")
-    text.append(f"{owner} list", style="bold yellow")
-    text.append("  ↑ ↓ pick · Enter goes there · Esc back to the cursor", style="dim")
+    text.append(f" {owner} list ", style="bold black on yellow")
+    text.append("  ↑ ↓ pick · Enter goes there · Tab/Esc: cursor", style="dim")
     return text
 
 

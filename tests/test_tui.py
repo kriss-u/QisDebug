@@ -422,7 +422,7 @@ def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> No
 
 
 def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path]) -> None:
-    """Clicks and picks hand the arrows back to the cursor; only Tab gives them to a list.
+    """Clicks and picks hand the arrows back to the cursor; Tab toggles them to the tab's list.
 
     Clicking a finding, a tab header, or picking a coverage line must leave
     the arrow keys stepping the cursor, and the key line says who has them.
@@ -450,10 +450,17 @@ def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path])
         await pilot.press("enter")
         await _settle(app, pilot)
         note()
+        await pilot.press("1", "tab")
+        await _settle(app, pilot)
+        note()
+        await pilot.press("tab")
+        await _settle(app, pilot)
+        note()
 
     _drive(app, steps)
-    assert [focus for focus, _ in seen] == [None, None, "coverage-list", None]
-    assert "keys: cursor" in seen[0][1] and "keys: Coverage list" in seen[2][1]
+    focus = [owner for owner, _ in seen]
+    assert focus == [None, None, "coverage-list", None, "finding-list", None]
+    assert " cursor " in seen[0][1] and " Coverage list " in seen[2][1]
 
 
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:

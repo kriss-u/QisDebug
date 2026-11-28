@@ -33,8 +33,8 @@ function rowsOf(op, numQubits) {
   return [Math.min(...rows), Math.max(...rows)];
 }
 
-function shortParam(p) {
-  if (typeof p === "string") return p.length > 6 ? p.slice(0, 5) + "…" : p;
+function number(p) {
+  if (p === 0) return "0";
   const ratio = p / Math.PI;
   for (const d of [1, 2, 3, 4, 6, 8]) {
     const n = Math.round(ratio * d);
@@ -44,6 +44,38 @@ function shortParam(p) {
     }
   }
   return p.toFixed(2);
+}
+
+// A parameter as drawn: a number as a multiple of π where it is one, a named
+// parameter with the value(s) the run bound it to (zeta=π/2, or a few values
+// separated by |, or how many there were).
+function paramText(p, bindings) {
+  if (typeof p !== "string") return number(p);
+  const bound = bindings[p];
+  if (!bound || bound.length === 0) return p;
+  if (bound.length > 3) return `${p} (${bound.length} values)`;
+  return `${p}=${bound.map(number).join("|")}`;
+}
+const paramsOf = (op, bindings) => op.params.map((p) => paramText(p, bindings)).join(",");
+
+const PARAM_CHAR = 5.6;
+const LABEL_CHAR = 6.8;
+
+// Each column is as wide as its widest gate needs, never narrower than COL,
+// so a parameter with its bound value is never cut off. Returns where each
+// column starts and how wide it is.
+export function columnGeometry(placed, bindings) {
+  const widths = new Array(placed.columns).fill(COL);
+  for (const item of placed.items) {
+    if (item.kind !== "op") continue;
+    const text = paramsOf(item.op, bindings);
+    const need = Math.max(text.length * PARAM_CHAR, Math.min(item.op.name.length, 5) * LABEL_CHAR) + 18;
+    widths[item.col] = Math.max(widths[item.col], Math.ceil(need));
+  }
+  const starts = [];
+  let at = LEFT;
+  for (const w of widths) { starts.push(at); at += w; }
+  return { widths, starts, end: at };
 }
 
 // Each op goes in the first column free on every row it spans; groups are
@@ -88,7 +120,6 @@ export function layout(view, collapsed) {
   return { items, spans, columns: Math.max(floor, 1) };
 }
 
-const x = (col) => LEFT + col * COL + COL / 2;
 const CHAR = 6.2;
 
 function fit(text, width) {
@@ -107,18 +138,18 @@ function opClass(op, props) {
   return classes.join(" ");
 }
 
-function box(cx, y1, y2, label, params) {
+function box(cx, w, y1, y2, label, params) {
   const top = y1 - BOX / 2;
   const height = y2 - y1 + BOX;
+  const boxWidth = Math.max(BOX + 8, w - 10);
   return html`
-    <rect class="gate" x=${cx - BOX / 2 - 4} y=${top} width=${BOX + 8} height=${height} rx="4" />
+    <rect class="gate" x=${cx - boxWidth / 2} y=${top} width=${boxWidth} height=${height} rx="4" />
     <text class="gate-label" x=${cx} y=${(y1 + y2) / 2 + (params ? -2 : 4)}>${label}</text>
     ${params && html`<text class="gate-param" x=${cx} y=${(y1 + y2) / 2 + 10}>${params}</text>`}`;
 }
 
-function drawOp(op, col, y) {
-  const cx = x(col);
-  const params = op.params.length ? op.params.map(shortParam).join(",") : "";
+function drawOp(op, cx, w, y, bindings) {
+  const params = op.params.length ? paramsOf(op, bindings) : "";
   const label = op.name.length > 5 ? op.name.slice(0, 4) + "…" : op.name;
   if (op.name === "barrier") {
     const ys = op.qubits.map((q) => y(q));
@@ -130,7 +161,7 @@ function drawOp(op, col, y) {
     const yc = y(null, op.clbits[0]);
     return html`<line class="measure-line" x1=${cx} x2=${cx} y1=${yq} y2=${yc - 4} />
       <path class="measure-arrow" d=${`M${cx - 4} ${yc - 8} L${cx + 4} ${yc - 8} L${cx} ${yc - 2} Z`} />
-      ${box(cx, yq, yq, "M", "")}`;
+      ${box(cx, w, yq, yq, "M", "")}`;
   }
   const controls = controlCount(op);
   const ys = op.qubits.map((q) => y(q));
@@ -152,9 +183,9 @@ function drawOp(op, col, y) {
   } else if (controls > 0 && target === "z") {
     head = html`<circle class="control" cx=${cx} cy=${targets[0]} r="5" />`;
   } else if (controls > 0) {
-    head = box(cx, Math.min(...targets), Math.max(...targets), target, params);
+    head = box(cx, w, Math.min(...targets), Math.max(...targets), target, params);
   } else {
-    head = box(cx, lo, hi, op.name === "reset" ? "|0⟩" : label, params);
+    head = box(cx, w, lo, hi, op.name === "reset" ? "|0⟩" : label, params);
   }
   return html`${stem}${dots}${head}`;
 }
@@ -169,14 +200,28 @@ export function Circuit(props) {
   const showBar = view.groups.length > 1;
   const top = showBar ? BAR : 6;
   const y = (q, c) => top + (c === undefined || c === null ? q : nq + c) * ROW + ROW / 2;
-  const width = LEFT + placed.columns * COL + COL;
+  const bindings = view.bindings || {};
+  const geo = columnGeometry(placed, bindings);
+  const x = (col) => geo.starts[col] + geo.widths[col] / 2;
+  const spanX = (start, end) => [geo.starts[start], geo.starts[end] + geo.widths[end] - geo.starts[start]];
+  // The first column whose right edge is past ``px``, for drawing only what is in view.
+  const columnAt = (px) => {
+    let lo = 0;
+    let hi = geo.starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (geo.starts[mid] + geo.widths[mid] <= px) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  };
+  const width = geo.end + COL;
   const height = top + (nq + nc) * ROW + 8;
 
   const measure = () => {
     const el = scroller.current;
     if (!el) return;
-    const first = Math.floor((el.scrollLeft - LEFT) / COL) - OVERSCAN;
-    const last = Math.ceil((el.scrollLeft + el.clientWidth - LEFT) / COL) + OVERSCAN;
+    const first = columnAt(el.scrollLeft) - OVERSCAN;
+    const last = columnAt(el.scrollLeft + el.clientWidth) + OVERSCAN;
     setViewport([first, last]);
   };
   useEffect(measure, [view, collapsed]);
@@ -194,7 +239,7 @@ export function Circuit(props) {
 
   const [first, last] = viewport;
   const visible = placed.items.filter((item) => item.col >= first && item.col <= last);
-  const cursorX = current ? x(current.col) + COL / 2 : LEFT;
+  const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : LEFT;
 
   return html`
     <div class="circuit-scroll" ref=${scroller} onScroll=${measure}>
@@ -203,8 +248,8 @@ export function Circuit(props) {
         ${showBar && placed.spans.filter((s) => s.end >= first && s.start <= last).map((s) => html`
           <g class="group-bar ${collapsed.has(s.gi) ? "collapsed" : ""}" onClick=${() => onToggle(s.gi)}>
             <title>${s.group.function} (${s.group.file || "?"}), ops ${s.group.op_start}-${s.group.op_end}: click to ${collapsed.has(s.gi) ? "expand" : "collapse"}</title>
-            <rect x=${LEFT + s.start * COL + 2} y="3" width=${(s.end - s.start + 1) * COL - 4} height=${BAR - 8} rx="3" />
-            <text x=${LEFT + s.start * COL + 6} y=${BAR - 9}>${fit(s.group.function.split(".").pop(), (s.end - s.start + 1) * COL - 12)}</text>
+            <rect x=${spanX(s.start, s.end)[0] + 2} y="3" width=${spanX(s.start, s.end)[1] - 4} height=${BAR - 8} rx="3" />
+            <text x=${spanX(s.start, s.end)[0] + 6} y=${BAR - 9}>${fit(s.group.function.split(".").pop(), spanX(s.start, s.end)[1] - 12)}</text>
           </g>`)}
         ${Array.from({ length: nq }, (_, q) => html`
           <line class="wire" x1=${LEFT - 6} x2=${width} y1=${y(q)} y2=${y(q)} />
@@ -216,15 +261,15 @@ export function Circuit(props) {
           ? html`<g class=${`collapsed-group op ${item.group.op_end >= props.upto ? "future" : ""}`}
                     onClick=${() => onPick(item.group.op_end + 1)}>
               <title>${item.group.function}: ops ${item.group.op_start}-${item.group.op_end}</title>
-              <rect x=${x(item.col) - COL / 2 + 3} y=${y(item.lo) - BOX / 2} width=${COL - 6}
+              <rect x=${geo.starts[item.col] + 3} y=${y(item.lo) - BOX / 2} width=${geo.widths[item.col] - 6}
                     height=${(item.hi - item.lo) * ROW + BOX} rx="4" />
               <text class="gate-label" x=${x(item.col)} y=${(y(item.lo) + y(item.hi)) / 2 + 4}>
                 ${item.group.function.split(".").pop().slice(0, 5)}
               </text>
             </g>`
           : html`<g class=${opClass(item.op, props)} onClick=${() => onPick(item.op.index + 1)}>
-              <title>#${item.op.index} ${item.op.name}${item.op.params.length ? `(${item.op.params.join(", ")})` : ""} on ${item.op.qubits.map((q) => "q" + q).join(", ")}${item.op.at ? "\n" + item.op.at : ""}</title>
-              ${drawOp(item.op, item.col, y)}
+              <title>#${item.op.index} ${item.op.name}${item.op.params.length ? `(${paramsOf(item.op, bindings)})` : ""} on ${item.op.qubits.map((q) => "q" + q).join(", ")}${item.op.at ? "\n" + item.op.at : ""}</title>
+              ${drawOp(item.op, x(item.col), geo.widths[item.col], y, bindings)}
             </g>`)}
         <line class="cursor-line" x1=${cursorX} x2=${cursorX} y1=${top - 2} y2=${height - 4} />
       </svg>

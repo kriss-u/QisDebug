@@ -119,6 +119,7 @@ class ProgramView(BaseModel):
     depth: int
     executed: bool
     stops: list[FindingStop] = Field(default_factory=list)
+    bindings: dict[str, list[float]] = Field(default_factory=dict)
 
 
 class Amplitude(BaseModel):
@@ -427,6 +428,29 @@ def finding_position(run: Run, finding: Finding) -> tuple[str, int] | None:
     return target.program, len(RunIndex(run).resolved_ops(target.program))
 
 
+def _bindings(run: Run, index: RunIndex) -> dict[str, list[float]]:
+    """Return the values each named parameter was bound to anywhere in the run, in order.
+
+    ``assign_parameters`` records the bound copy as a new circuit whose
+    instructions line up with the original's, so a parameter's value is the
+    number at the same place in the copy. Matching by name lets a circuit that
+    was composed into the bound one (and never bound itself) show the values too.
+    """
+    found: dict[str, list[float]] = {}
+    for edge in run.lineage:
+        if edge.via != "assign_parameters":
+            continue
+        before = index.resolved_ops(edge.parent)[: edge.parent_version]
+        after = index.resolved_ops(edge.child)
+        for op, bound in zip(before, after):
+            for name, value in zip(op.params, bound.params):
+                if isinstance(name, str) and not isinstance(value, str):
+                    values = found.setdefault(name, [])
+                    if all(abs(value - seen) > 1e-12 for seen in values):
+                        values.append(float(value))
+    return found
+
+
 def program(run: Run, program_id: str) -> ProgramView:
     """Return a program's ops with their layers, function groups and finding stops."""
     index = RunIndex(run)
@@ -446,6 +470,8 @@ def program(run: Run, program_id: str) -> ProgramView:
                     upto=min(position[1], len(ops)),
                 )
             )
+    used = {p for op in ops for p in op.params if isinstance(p, str)}
+    bindings = {name: values for name, values in _bindings(run, index).items() if name in used}
     return ProgramView(
         program=index.programs[resolved],
         ops=[op_view(op) for op in ops],
@@ -454,6 +480,7 @@ def program(run: Run, program_id: str) -> ProgramView:
         depth=len(layers),
         executed=executed,
         stops=stops,
+        bindings=bindings,
     )
 
 

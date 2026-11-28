@@ -387,6 +387,24 @@ def test_coverage_lists_checks_and_goes_to_their_lines(runs: dict[str, Path]) ->
     assert seen["selected"] == "S1-1" and "at buggy.py:16" in seen["status"]
 
 
+def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> None:
+    """p02 binds [pi, 0] by position: the diagram shows theta=0 and alpha=π, the S6 mix-up."""
+    run_path = record_script("buggy.py", CORPUS / "p02_positional_parameters", tmp_path / "runs")
+    run = query.load(run_path)[1]
+    def symbolic(program_id: str) -> bool:
+        ops = query.program(run, program_id).ops
+        return any(isinstance(value, str) for op in ops for value in op.params)
+
+    unbound = next(p for p in run.programs if symbolic(p.id))
+    view = query.program(run, unbound.id)
+    assert view.bindings == {"theta": [0.0], "alpha": [pytest.approx(3.141592653589793)]}
+    labels = {text for op in view.ops for text in diagram.cells(op, view.bindings).values()}
+    assert {"ry(theta=0)", "rz(alpha=π)"} <= labels
+    sweep = {"theta": [0.0, 1.5707963267948966, 3.141592653589793, 1.0]}
+    swept = diagram.cells(_op(0, "ry", [0], "", params=["theta"]), sweep)
+    assert swept == {0: "ry(theta (4 values))"}
+
+
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
     """r with the real runner records the script again, finds the same findings, and repeats."""
     directory = tmp_path / "runs"

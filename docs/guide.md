@@ -104,7 +104,8 @@ many of its instructions have been applied.
   shaded red (problem) or amber (warning), the selected one more strongly;
   a legend in the pane's header says so.
 - **Circuit and state** (right): the circuit as recorded, drawn from the
-  run, with gates after the cursor faded and the finding's gates outlined.
+  run, with gates after the cursor faded and the finding's gates shaded. A
+  named parameter shows the value the run bound it to (`zeta=π/2`).
   Click a gate to move the cursor after it. When a circuit was built by
   several functions, the bar above it names them; click a name to collapse
   that function's gates into one box. Below, the state after the cursor:
@@ -134,7 +135,9 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   problem, amber for a warning), the selected finding's line brighter. The
   cursor's line has `▶` in the gutter.
 - The circuit is drawn in text: `■` for a control, `⊕` for an X target,
-  `M0` for a measurement into classical bit 0, angles as multiples of π.
+  `M0` for a measurement into classical bit 0, angles as multiples of π. A
+  named parameter shows the value the run bound it to, `rz(zeta=π/2)` (or
+  `zeta=0|π/2` for a few values, `zeta (8 values)` for a sweep).
   The instruction under the cursor is reversed, later ones dimmed, the
   finding's in red. Only the columns that fit are drawn, kept around the
   cursor; `f` folds the function the cursor is in to one block.

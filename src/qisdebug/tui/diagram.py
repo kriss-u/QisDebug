@@ -20,7 +20,9 @@ from rich.text import Text
 from ..core.query import OpView, ProgramView
 
 WIRE = "─"
-LABEL_WIDTH = 12
+LABEL_WIDTH = 20
+SHOWN_VALUES = 3
+Bindings = dict[str, list[float]]
 ONE_CONTROL = frozenset(
     {"cx", "cy", "cz", "ch", "cp", "crx", "cry", "crz", "cu", "cu1", "cu3", "csx", "cs",
      "csdg", "cswap", "cphase", "cnot"}
@@ -52,9 +54,20 @@ def _number(value: float | str) -> str:
     return f"{value:.3g}"
 
 
-def _label(name: str, params: list[float | str]) -> str:
-    """Return a gate's name with its parameters, cut to ``LABEL_WIDTH``."""
-    text = name if not params else f"{name}({','.join(_number(p) for p in params)})"
+def _parameter(value: float | str, bindings: Bindings) -> str:
+    """Return a parameter as text, with the value(s) it was bound to: ``zeta=π/2``."""
+    if not isinstance(value, str) or value not in bindings:
+        return _number(value)
+    bound = bindings[value]
+    if len(bound) > SHOWN_VALUES:
+        return f"{value} ({len(bound)} values)"
+    return f"{value}={'|'.join(_number(v) for v in bound)}"
+
+
+def _label(name: str, params: list[float | str], bindings: Bindings) -> str:
+    """Return a gate's name with its parameters (and their bound values), cut to ``LABEL_WIDTH``."""
+    shown = ",".join(_parameter(p, bindings) for p in params)
+    text = name if not params else f"{name}({shown})"
     return text if len(text) <= LABEL_WIDTH else text[: LABEL_WIDTH - 1] + "…"
 
 
@@ -69,7 +82,7 @@ def _controls(op: OpView) -> int:
     return 0
 
 
-def _controlled(op: OpView, controls: int) -> dict[int, str]:
+def _controlled(op: OpView, controls: int, bindings: Bindings) -> dict[int, str]:
     """Return a controlled gate's cells: ``■`` on each control, the base gate on the targets."""
     drawn = {q: "■" for q in op.qubits[:controls]}
     if op.name.startswith(("mc", "c3", "c4")):
@@ -84,12 +97,13 @@ def _controlled(op: OpView, controls: int) -> dict[int, str]:
         elif base == "z" and not op.params:
             drawn[q] = "■"
         else:
-            drawn[q] = FIXED.get(base) or _label(base, op.params)
+            drawn[q] = FIXED.get(base) or _label(base, op.params, bindings)
     return drawn
 
 
-def cells(op: OpView) -> dict[int, str]:
-    """Return what ``op`` draws on each qubit it acts on."""
+def cells(op: OpView, bindings: Bindings | None = None) -> dict[int, str]:
+    """Return what ``op`` draws on each qubit it acts on, with parameters' bound values."""
+    bindings = bindings or {}
     if not op.qubits:
         return {}
     if op.name == "measure":
@@ -97,8 +111,8 @@ def cells(op: OpView) -> dict[int, str]:
         return {op.qubits[0]: f"M{clbit}"}
     controls = _controls(op)
     if controls:
-        return _controlled(op, controls)
-    label = FIXED.get(op.name) or _label(op.name, op.params)
+        return _controlled(op, controls, bindings)
+    label = FIXED.get(op.name) or _label(op.name, op.params, bindings)
     return {q: label for q in op.qubits}
 
 
@@ -171,7 +185,8 @@ def _pack(view: ProgramView, indices: list[int], segment: int) -> list[Column]:
             level[r] = at + 1
     for column in packed:
         column.width = max(
-            (len(text) for i in column.ops for text in cells(view.ops[i]).values()), default=1
+            (len(text) for i in column.ops for text in cells(view.ops[i], view.bindings).values()),
+            default=1,
         )
     return packed
 
@@ -242,7 +257,7 @@ def _column_cells(view: ProgramView, column: Column) -> tuple[dict[int, str], se
         return marks, links, True
     for index in column.ops:
         op = view.ops[index]
-        marks.update(cells(op))
+        marks.update(cells(op, view.bindings))
         if len(op.qubits) > 1 and op.name != "barrier":
             links.update(range(min(op.qubits), max(op.qubits)))
     return marks, links, False

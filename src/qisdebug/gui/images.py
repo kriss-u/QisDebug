@@ -33,23 +33,72 @@ def matplotlib_missing() -> str | None:
 
 
 CIRCLE = np.linspace(0, 2 * np.pi, 120)
+HEAD_LENGTH = 0.3
+HEAD_RADIUS = 0.11
+MIN_ARROW = 0.05
 
 
-def _sphere(
-    axes: Axes3D, qubit: int, vector: tuple[float, float, float], colours: dict[str, str]
-) -> None:
-    """Draw one qubit's sphere outline, poles and state arrow on 3D ``axes``."""
-    x, y, z = vector
+def _ring(unit: np.ndarray) -> np.ndarray:
+    """Return 24 unit vectors around ``unit``, at right angles to it, for a cone's base."""
+    helper = np.array([1.0, 0.0, 0.0]) if abs(unit[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    side = np.cross(unit, helper)
+    side /= np.linalg.norm(side)
+    other = np.cross(unit, side)
+    around = np.linspace(0, 2 * np.pi, 24)
+    return np.cos(around)[:, None] * side + np.sin(around)[:, None] * other
+
+
+def _cone(axes: Axes3D, tip: np.ndarray, direction: np.ndarray, colour: str) -> None:
+    """Draw a solid arrowhead: a cone whose point is at ``tip``, pointing along ``direction``."""
+    unit = direction / np.linalg.norm(direction)
+    along = np.array([0.0, 1.0])
+    base = tip - unit * HEAD_LENGTH
+    ring = _ring(unit)
+    # One row at the base circle, one at the point; plot_surface fills between them.
+    points = base + ring[None, :, :] * HEAD_RADIUS * (1 - along)[:, None, None]
+    points = points + unit * HEAD_LENGTH * along[:, None, None]
+    axes.plot_surface(
+        points[..., 0], points[..., 1], points[..., 2], color=colour, shade=False, linewidth=0
+    )
+
+
+def _frame(axes: Axes3D, colours: dict[str, str]) -> None:
+    """Draw the sphere itself: three great circles, the x, y, z axes and the pole labels."""
     axes.set_axis_off()
     axes.set_box_aspect((1, 1, 1))
     cos, sin, zero = np.cos(CIRCLE), np.sin(CIRCLE), 0 * CIRCLE
     for circle in ((cos, sin, zero), (cos, zero, sin), (zero, cos, sin)):
         axes.plot(*circle, color=colours["grid"], linewidth=0.8)
+    for axis in np.eye(3):
+        axes.plot(*np.stack([-axis, axis], axis=1), color=colours["grid"], linewidth=0.6, alpha=0.7)
     for label, position in (("|0⟩", (0, 0, 1.25)), ("|1⟩", (0, 0, -1.35))):
         axes.text(*position, label, color=colours["fg"], ha="center", fontsize=8)
-    axes.quiver(0, 0, 0, x, y, z, color=colours["arrow"], linewidth=2, arrow_length_ratio=0.15)
-    length = float(np.sqrt(x * x + y * y + z * z))
-    axes.set_title(f"q{qubit}  |r|={length:.2f}", color=colours["fg"], fontsize=9)
+    axes.text(1.25, 0, 0, "x", color=colours["fg"], fontsize=7, alpha=0.7)
+    axes.text(0, 1.25, 0, "y", color=colours["fg"], fontsize=7, alpha=0.7)
+
+
+def _sphere(
+    axes: Axes3D, qubit: int, vector: tuple[float, float, float], colours: dict[str, str]
+) -> None:
+    """Draw one qubit's sphere outline, axes, poles and state arrow on 3D ``axes``.
+
+    The arrow is a solid shaft with a cone for its head. A vector of length
+    about 0 (a qubit entangled with the others, or mixed) has no direction,
+    so it is drawn as a dot at the centre and the title says so.
+    """
+    _frame(axes, colours)
+    tip = np.array(vector, dtype=float)
+    length = float(np.linalg.norm(tip))
+    if length < MIN_ARROW:
+        axes.scatter([0], [0], 0, color=colours["arrow"], s=28, depthshade=False)
+        title = f"q{qubit}  |r|={length:.2f}\nentangled or mixed"
+    else:
+        shaft_end = tip * max(length - HEAD_LENGTH, 0) / length
+        shaft = np.stack([np.zeros(3), shaft_end], axis=1)
+        axes.plot(*shaft, color=colours["arrow"], linewidth=2.6)
+        _cone(axes, tip, tip, colours["arrow"])
+        title = f"q{qubit}  |r|={length:.2f}"
+    axes.set_title(title, color=colours["fg"], fontsize=9)
     for limit in (axes.set_xlim, axes.set_ylim, axes.set_zlim):
         limit(-1, 1)
 

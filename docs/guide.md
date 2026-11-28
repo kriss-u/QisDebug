@@ -141,7 +141,9 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   `zeta=0|π/2` for a few values, `zeta (8 values)` for a sweep).
   The instruction under the cursor is reversed, later ones dimmed, the
   finding's in red. Only the columns that fit are drawn, kept around the
-  cursor; `f` folds the function the cursor is in to one block.
+  cursor; `f` folds the function the cursor is in to one block, and `d`
+  switches to Qiskit's own text drawing of the circuit up to the cursor
+  (and back).
 - The state shows the largest amplitudes as bars with the qubit order
   labelled, then each qubit's probability of reading 1. There are no Bloch
   spheres or Qiskit drawing.

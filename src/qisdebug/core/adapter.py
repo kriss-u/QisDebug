@@ -133,6 +133,10 @@ class Adapter(Protocol):
         """Return the SDK's own drawing of the first ``upto`` instructions as PNG bytes."""
         raise NotImplementedError
 
+    def draw_text(self, circuit_b64: str, upto: int | None, width: int) -> str | Skip:
+        """Return the SDK's own text drawing of the first ``upto`` instructions, ``width`` wide."""
+        raise NotImplementedError
+
 
 def load_adapter(module_name: str = DEFAULT_ADAPTER) -> Adapter:
     """Import ``module_name`` and return the adapter its ``create_adapter()`` builds."""

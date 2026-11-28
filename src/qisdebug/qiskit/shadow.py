@@ -28,9 +28,11 @@ circuits are also shared objects, which this keeps to a single thread.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import importlib.util
 import io
+import sys
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -357,6 +359,21 @@ def load_circuit_file(path: Path) -> str:
     if data is None:
         raise ValueError(f"could not serialize the circuit in {path}")
     return data
+
+
+@_serialised
+def draw_text(circuit_b64: str, upto: int | None, width: int) -> str | Skip:
+    """Return Qiskit's text drawing of the first ``upto`` instructions, folded at ``width``."""
+    circuit = _prefix(circuit_b64, upto)
+    if isinstance(circuit, Skip):
+        return circuit
+    # Qiskit's text drawer reads sys.stdout.encoding when it is built, and a
+    # terminal UI's captured stdout has none; lend it a UTF-8 one meanwhile.
+    stand_in = io.TextIOWrapper(io.BytesIO(), encoding="utf8")
+    if getattr(sys.stdout, "encoding", None):
+        return str(circuit.draw("text", fold=max(width, 40)))
+    with contextlib.redirect_stdout(stand_in):
+        return str(circuit.draw("text", fold=max(width, 40)))
 
 
 @_serialised

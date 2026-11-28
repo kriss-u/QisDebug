@@ -471,6 +471,30 @@ def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path])
     assert " cursor " in seen[0][1] and " Coverage list " in seen[2][1]
 
 
+def test_d_shows_qiskits_own_text_drawing(runs: dict[str, Path]) -> None:
+    """d swaps the diagram for Qiskit's text drawing of the circuit so far, and back.
+
+    Qiskit's drawer reads sys.stdout.encoding, which Textual's captured
+    stdout lacks; this once crashed the worker.
+    """
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("end", "d")
+        await _settle(app, pilot)
+        seen["qiskit"] = _text(app, "#circuit")
+        seen["head"] = _text(app, "#circuit-head")
+        await pilot.press("d")
+        await _settle(app, pilot)
+        seen["ours"] = _text(app, "#circuit")
+
+    _drive(app, steps)
+    assert "q_0:" in seen["qiskit"] and "M" in seen["qiskit"]
+    assert "Qiskit's drawing" in seen["head"]
+    assert "q_0:" not in seen["ours"] and "M0" in seen["ours"]
+
+
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
     """r with the real runner records the script again, finds the same findings, and repeats."""
     directory = tmp_path / "runs"

@@ -137,6 +137,10 @@ class QiskitAdapter:
         """Return Qiskit's matplotlib drawing of a prefix as PNG bytes."""
         return shadow.draw(circuit_b64, upto, dark)
 
+    def draw_text(self, circuit_b64: str, upto: int | None, width: int) -> str | Skip:
+        """Return Qiskit's text drawing of a prefix, folded at ``width`` columns."""
+        return shadow.draw_text(circuit_b64, upto, width)
+
     def extras(self) -> dict[str, str]:
         """Return versions of optional Qiskit packages that are installed."""
         found = {}

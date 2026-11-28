@@ -148,11 +148,12 @@ class StateView(BaseModel):
 
 
 class Drawing(BaseModel):
-    """The SDK's own drawing of a program prefix, as base64 PNG bytes."""
+    """The SDK's own drawing of a program prefix, as base64 PNG bytes or as text."""
 
     program: str
     upto_op: int
     png_b64: str | None = None
+    text: str | None = None
     skipped: str | None = None
 
 
@@ -591,6 +592,21 @@ def drawing(run: Run, program_id: str, upto: int | None = None, dark: bool = Fal
     if isinstance(image, Skip):
         return view.model_copy(update={"skipped": image.reason})
     return view.model_copy(update={"png_b64": base64.b64encode(image).decode("ascii")})
+
+
+def drawing_text(run: Run, program_id: str, upto: int | None = None, width: int = 80) -> Drawing:
+    """Return the SDK's text drawing of a program's first ``upto`` instructions, ``width`` wide."""
+    analysis = _analysis(run)
+    resolved = locate.program_by_ref(analysis.index, program_id)
+    length = len(analysis.index.resolved_ops(resolved)) if upto is None else upto
+    view = Drawing(program=resolved, upto_op=length)
+    circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, resolved, length)
+    if circuit_b64 is None:
+        return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
+    text = analysis.adapter.draw_text(circuit_b64, length, width)
+    if isinstance(text, Skip):
+        return view.model_copy(update={"skipped": text.reason})
+    return view.model_copy(update={"text": text})
 
 
 _STATES: dict[tuple[str, int], Amplitudes | Skip] = {}

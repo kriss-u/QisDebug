@@ -268,6 +268,7 @@ class QisDebugApp(App[None]):
         Binding("p", "program(1)", "circuit", key_display="p P"),
         Binding("P", "program(-1)", "previous circuit", show=False),
         Binding("f", "fold", "fold"),
+        Binding("d", "qiskit_drawing", "Qiskit drawing"),
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),
         Binding("j", "jump", "jump to difference", show=False),
@@ -292,6 +293,7 @@ class QisDebugApp(App[None]):
         self.shown = Shown()
         self.message: str | None = None
         self.busy = False
+        self.qiskit_text = False
 
     def compose(self) -> ComposeResult:
         """Lay out the top bar, the banner, the three panes and the footer."""
@@ -473,14 +475,18 @@ class QisDebugApp(App[None]):
             return
         pane = self.query_one("#circuit", Static)
         program = self.shown.cursor.program
-        rows = diagram.draw(
-            view,
-            self.shown.cursor.upto,
-            max(pane.size.width, 40),
-            self.shown.target(),
-            self.shown.folded.get(program),
-        )
-        pane.update(Text("\n").join(rows))
+        if self.qiskit_text:
+            pane.update(Text("Drawing with Qiskit…", style="dim"))
+            self._draw_qiskit(program, self.shown.cursor.upto, max(pane.size.width - 2, 40))
+        else:
+            rows = diagram.draw(
+                view,
+                self.shown.cursor.upto,
+                max(pane.size.width, 40),
+                self.shown.target(),
+                self.shown.folded.get(program),
+            )
+            pane.update(Text("\n").join(rows))
         circuits = [p for p in self.shown.overview.programs if p.ops > 0]
         number = next((i for i, p in enumerate(circuits) if p.id == program), 0) + 1
         head = Text.assemble(
@@ -490,7 +496,26 @@ class QisDebugApp(App[None]):
         if summary is not None:
             executed = ", executed" if summary.executed else ""
             head.append(f" ({summary.num_qubits} qubits, {summary.ops} ops{executed})")
+        if self.qiskit_text:
+            head.append("  · Qiskit's drawing (d: back)", style="dim")
         self.query_one("#circuit-head", Static).update(head)
+
+    @work(thread=True, exclusive=True, group="qiskit-draw")
+    def _draw_qiskit(self, program: str, upto: int, width: int) -> None:
+        """Show Qiskit's own text drawing of the circuit up to the cursor."""
+        if self.shown.run is None:
+            return
+        try:
+            drawn = query.drawing_text(self.shown.run, program, upto, width)
+            shown = Text(drawn.text) if drawn.text else Text(f"Not drawn: {drawn.skipped}", "dim")
+        except QisDebugError as error:
+            shown = Text(str(error), style="yellow")
+        self.call_from_thread(self.query_one("#circuit", Static).update, shown)
+
+    def action_qiskit_drawing(self) -> None:
+        """Switch the circuit pane between qisdebug's diagram and Qiskit's text drawing."""
+        self.qiskit_text = not self.qiskit_text
+        self._draw_circuit()
 
     def _show_source(self, file: str, focus: int | None = None) -> None:
         """Show ``file`` in the source pane (reading it once) and mark the lines."""

@@ -617,7 +617,7 @@ function App({ api }) {
         ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${cursor.line ? ` · at ${cursor.line}, which added nothing to this circuit` : currentOp ? ` · last: ${currentOp.name} at ${currentOp.at || "?"}` : ""}</span>`
         : html`<span>No circuit selected</span>`}
       <span class="spacer" />
-      <span class="keys">← → instruction · ↑ ↓ line · [ ] function · Home End · drag the bars between panes to resize</span>
+      <span class="keys">← → instruction · ↑ ↓ line · [ ] skip a function's gates · Home End · drag the bars between panes to resize</span>
     </footer>`;
 }
 

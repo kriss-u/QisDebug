@@ -136,8 +136,8 @@ your code. `#1` names the first turn of the loop on that line.
   findings, your source, and the circuit with the state after the cursor.
   Click a finding, a source line or a gate to move the cursor; the arrow
   keys step by instruction (left, right), up and down go to the previous or
-  next clickable source line (one with a dot or a finding), and `[` `]` step
-  by function. The state pane shows probabilities with the bit order
+  next clickable source line (one with a dot or a finding), and `[` `]` skip
+  a whole function's gates at once. The state pane shows probabilities with the bit order
   labelled, the amplitudes, Bloch spheres and Qiskit's own drawing.
   **Rerun** runs the script again and switches to the new run. The window
   opens at once and fills in when the checks finish. It uses your operating

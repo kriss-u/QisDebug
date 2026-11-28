@@ -258,7 +258,9 @@ class QisDebugApp(App[None]):
         Binding("pageup", "page_source(-1)", "page up", show=False),
         Binding("pagedown", "page_source(1)", "page down", show=False),
         Binding("left_square_bracket", "move('previous_function')", "function", show=False),
-        Binding("right_square_bracket", "move('next_function')", "function", key_display="[ ]"),
+        Binding(
+            "right_square_bracket", "move('next_function')", "skip function", key_display="[ ]"
+        ),
         Binding("home", "move('first')", "start", show=False),
         Binding("end", "move('last')", "end", show=False),
         Binding("n", "finding(1)", "finding", key_display="n N"),

@@ -116,7 +116,8 @@ Keys (wherever you last clicked): left and right step one instruction; up
 and down go to the previous or next clickable line in the file (one with a
 dot, or a finding's line), just as clicking it would, switching to the
 circuit that line built, and scroll the file past the first or last one; `[`
-and `]` one function, Home and End to either end. **Rerun** runs the script
+and `]` skip a whole function's gates at once (the function names are on
+the bar above the circuit), Home and End go to either end. **Rerun** runs the script
 again with `qisdebug run` and switches to the new run; when a newer run of
 the same script appears in the directory, a banner offers to open it. The
 window opens before the checks finish ("Analysing the run…") and fills in

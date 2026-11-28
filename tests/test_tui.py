@@ -21,7 +21,7 @@ from textual.widgets import OptionList, Static
 from qisdebug import tui
 from qisdebug.core import query, viewer
 from qisdebug.core.model import Program
-from qisdebug.core.query import FindingStop, OpGroup, OpView, ProgramView
+from qisdebug.core.query import OpGroup, OpView, ProgramView
 from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
 from qisdebug.tui.app import QisDebugApp, SourceView
@@ -56,25 +56,14 @@ GROUPS = [
 
 
 def test_stepping_matches_the_window() -> None:
-    """Lines step over every op one line added, and stop at a finding's line that added none."""
-    lost = FindingStop(finding="R1-1", severity="problem", at="a.py:4", upto=2)
-    found = cursor.stops(OPS, [lost])
-    at = cursor.Cursor(program="p", upto=0)
-    visited = []
-    for _ in range(6):
-        at = cursor.step_line(found, at, 1)
-        visited.append((at.upto, at.line))
-    assert visited == [(2, None), (2, "a.py:4"), (3, None), (4, None), (5, None), (5, None)]
-    back = cursor.step_line(found, cursor.Cursor(program="p", upto=3), -1)
-    assert (back.upto, back.line) == (2, "a.py:4")
+    """← → step instructions and [ ] functions within the circuit, kept within its bounds."""
     assert cursor.step_function(GROUPS, 0, 1) == 2
     assert cursor.step_function(GROUPS, 2, 1) == 4
     assert cursor.step_function(GROUPS, 4, -1) == 2
     assert cursor.step_function(GROUPS, 5, 1) == 5
-    last = cursor.Cursor(program="p", upto=5)
-    assert cursor.moved(OPS, GROUPS, [], last, "next").upto == 5
-    assert cursor.moved(OPS, GROUPS, [], cursor.Cursor(program="p", upto=0), "previous").upto == 0
-    assert cursor.moved(OPS, GROUPS, [], cursor.Cursor(program="p", upto=3), "last").upto == 5
+    assert cursor.moved(OPS, GROUPS, 5, "next") == 5
+    assert cursor.moved(OPS, GROUPS, 0, "previous") == 0
+    assert cursor.moved(OPS, GROUPS, 3, "last") == 5
     assert cursor.split_at("dir/a.py:12") == ("dir/a.py", 12)
     assert cursor.split_at(None) is None
 
@@ -163,7 +152,17 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
         source = app.query_one("#source", SourceView)
         seen["finding_line"] = str(source.marks.selected)
         seen["severities"] = repr(source.marks.findings)
-        for key, name in (("home", "home"), ("down", "down"), ("right", "right"), ("end", "end")):
+        await pilot.press("home")
+        await _settle(app, pilot)
+        lines = []
+        for _ in range(5):
+            await pilot.press("down")
+            await _settle(app, pilot)
+            lines.append(str(source.marks.cursor))
+            if source.marks.cursor == 16:
+                seen["down"] = _text(app, "#status")
+        seen["lines"] = " ".join(lines)
+        for key, name in (("home", "home"), ("right", "right"), ("end", "end")):
             await pilot.press(key)
             await _settle(app, pilot)
             seen[name] = _text(app, "#status")
@@ -176,6 +175,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     assert seen["finding_line"] == "16"
     assert seen["severities"] == "{16: 'problem'}"
     assert "after 0 of 2 instructions" in seen["home"]
+    assert seen["lines"] == "10 11 16 17 17"
     assert "at buggy.py:16, which added nothing" in seen["down"]
     assert "after 1 of 2 instructions" in seen["right"]
     stops = query.program(query.load(runs["buggy"])[1], app_program(runs["buggy"])).stops
@@ -309,6 +309,38 @@ def test_clicking_a_pane_leaves_the_arrows_on_the_cursor(runs: dict[str, Path]) 
     _drive(app, steps)
     assert steps_seen == [(None, 0, 1)] * 3
     assert "added gates" in views.legend().plain and "cursor" in views.legend().plain
+
+
+def test_arrows_scroll_the_source_past_the_circuits_lines(runs: dict[str, Path]) -> None:
+    """With no line left to step to, ↑ ↓ scroll the source; Page Up and Down scroll a page."""
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, int] = {}
+
+    async def steps(pilot: Pilot[None]) -> None:
+        source = app.query_one("#source", SourceView)
+        await pilot.press("home")
+        await _settle(app, pilot)
+        seen["upto"] = app.shown.cursor.upto if app.shown.cursor else -1
+        seen["before"] = source.scroll_offset.y
+        await pilot.press("up", "up")
+        await _settle(app, pilot)
+        seen["after_up"] = source.scroll_offset.y
+        seen["still"] = app.shown.cursor.upto if app.shown.cursor else -1
+        await pilot.press("pagedown")
+        await _settle(app, pilot)
+        seen["after_page"] = source.scroll_offset.y
+
+    app_size = (160, 12)
+
+    async def main() -> None:
+        async with app.run_test(size=app_size) as pilot:
+            await _settle(app, pilot)
+            await steps(pilot)
+
+    asyncio.run(main())
+    assert seen["still"] == seen["upto"] == 0
+    assert seen["after_up"] == seen["before"] - 2
+    assert seen["after_page"] > seen["after_up"]
 
 
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:

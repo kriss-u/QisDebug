@@ -67,8 +67,17 @@ def drive(window):
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
     press(window, "Home")
     out["home"] = window.evaluate_js(footer)
+    out["down"] = []
+    for _ in range(4):
+        press(window, "ArrowDown")
+        out["down"].append(window.evaluate_js("document.querySelector('.line.cursor')?.dataset.line || document.querySelector('.line.finding-line')?.dataset.line"))
+    window.evaluate_js("document.querySelector('.source .code').style.maxHeight = '80px'")
+    press(window, "End")
+    top = window.evaluate_js("document.querySelector('.source .code').scrollTop")
     press(window, "ArrowDown")
-    out["down"] = window.evaluate_js(footer)
+    press(window, "ArrowDown")
+    out["scrolled"] = window.evaluate_js("document.querySelector('.source .code').scrollTop") - top
+    window.evaluate_js("document.querySelector('.source .code').style.maxHeight = ''")
     press(window, "Home")
     press(window, "ArrowRight")
     out["right"] = window.evaluate_js(footer)
@@ -102,7 +111,8 @@ class Seen(BaseModel):
     resized: list[float]
     gates: int
     home: str
-    down: str
+    scrolled: float
+    down: list[str | None]
     right: str
     state: str
     compare: str | None
@@ -139,7 +149,8 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2
     assert "after 0 of 2 instructions" in seen.home
-    assert "at buggy.py:16, which added nothing" in seen.down
+    assert seen.down == ["10", "11", "16", "17"]
     assert "after 1 of 2 instructions" in seen.right
+    assert seen.scrolled > 0
     assert "measures or resets" in seen.state
     assert "Finding gone: R1 buggy.py:16" in (seen.compare or "")

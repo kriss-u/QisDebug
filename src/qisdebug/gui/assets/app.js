@@ -61,34 +61,7 @@ function Splitter({ rows, onDrag, onReset }) {
                    title="Drag to resize; double-click to reset" />`;
 }
 
-// Stepping by line visits stops in circuit order: the end of each run of
-// instructions one line added, and each finding's own position, since a
-// finding's line may add nothing to the circuit (a lost compose). A finding
-// stop comes after the instructions before it. Same rules as tui/cursor.py.
 const lineNumber = (at) => (at ? Number(at.slice(at.lastIndexOf(":") + 1)) || 0 : 0);
-const stopKey = (upto, line) => (line ? [upto, 1, lineNumber(line)] : [upto, 0, 0]);
-const before = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-
-function stopsOf(view) {
-  const found = [{ upto: 0, line: null }];
-  view.ops.forEach((op, i) => {
-    if (i + 1 === view.ops.length || view.ops[i + 1].at !== op.at) found.push({ upto: i + 1, line: null });
-  });
-  for (const stop of view.stops) {
-    const last = stop.upto > 0 ? view.ops[stop.upto - 1].at : null;
-    if (last !== stop.at) found.push({ upto: stop.upto, line: stop.at });
-  }
-  return found.sort((a, b) => before(stopKey(a.upto, a.line), stopKey(b.upto, b.line)));
-}
-
-function stepLine(view, cursor, direction) {
-  const here = stopKey(cursor.upto, cursor.line);
-  const found = stopsOf(view);
-  const chosen = direction > 0
-    ? found.find((s) => before(stopKey(s.upto, s.line), here) > 0)
-    : found.filter((s) => before(stopKey(s.upto, s.line), here) < 0).pop();
-  return chosen || { upto: cursor.upto, line: cursor.line };
-}
 
 function stepFunction(groups, upto, direction) {
   const i = upto - 1;
@@ -199,13 +172,16 @@ function Comparison({ diff, onJump, onClose }) {
     </div>`;
 }
 
-function Source({ api, file, focus, findingLine, findingLines, cursorLine, onLine, onHover }) {
+function Source({ api, file, focus, findingLine, findingLines, cursorLine, onLine, onHover, onMarked }) {
   const [text, setText] = useState(null);
   const body = useRef(null);
   useEffect(() => {
     if (!file) return;
     setText(null);
-    api.source(file).then(setText);
+    api.source(file).then((reply) => {
+      setText(reply);
+      onMarked(reply.error ? [] : reply.lines.filter((l) => l.marked).map((l) => l.number));
+    });
   }, [file]);
   useEffect(() => {
     const row = body.current && body.current.querySelector(`[data-line="${focus}"]`);
@@ -265,6 +241,11 @@ function App({ api }) {
   const generation = useRef(0);
   const mainRef = useRef(null);
   const [sizes, setSizes] = useState({});
+  // Lines in the open file that added instructions (the dotted ones), and
+  // the line ↑ ↓ last went to while its cursor move is still on its way.
+  const [marked, setMarked] = useState([]);
+  const pending = useRef(null);
+  useEffect(() => { pending.current = null; }, [cursor]);
 
   const view = cursor && views[cursor.program];
   const ops = view && !view.error ? view.ops : [];
@@ -370,25 +351,47 @@ function App({ api }) {
     const onKey = (event) => {
       if (!cursor || !view || view.error || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
       const n = ops.length;
+      const code = document.querySelector(".source .code");
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        // ↑ ↓ go to the next clickable line in the file (dotted, or with a
+        // finding), as a click would, whichever circuit it built; with none
+        // left that way, the source scrolls so the rest stays in reach.
+        event.preventDefault();
+        const down = event.key === "ArrowDown";
+        const findingLines = Object.keys(severities(ov.findings, file)).map(Number);
+        const lines = [...new Set([...marked, ...findingLines])].sort((a, b) => a - b);
+        const at = cursor.line || (cursor.upto > 0 ? ops[cursor.upto - 1].at : null);
+        const here = pending.current ?? (at && at.startsWith(file + ":") ? lineNumber(at) : -1);
+        const target = down ? lines.find((l) => l > here) : lines.filter((l) => l < here).pop();
+        if (target === undefined) {
+          if (code) code.scrollBy({ top: down ? 19 : -19 });
+          return;
+        }
+        pending.current = target;
+        onLine(target);
+        return;
+      }
       const moves = {
         ArrowRight: () => ({ upto: cursor.upto + 1 }),
         ArrowLeft: () => ({ upto: cursor.upto - 1 }),
-        ArrowDown: () => stepLine(view, cursor, 1),
-        ArrowUp: () => stepLine(view, cursor, -1),
         "]": () => ({ upto: stepFunction(view.groups, cursor.upto, 1) }),
         "[": () => ({ upto: stepFunction(view.groups, cursor.upto, -1) }),
         Home: () => ({ upto: 0 }),
         End: () => ({ upto: n }),
       };
+      if ((event.key === "PageDown" || event.key === "PageUp") && code) {
+        event.preventDefault();
+        code.scrollBy({ top: (event.key === "PageDown" ? 1 : -1) * (code.clientHeight - 40) });
+        return;
+      }
       const move = moves[event.key];
       if (!move) return;
       event.preventDefault();
-      const to = move();
-      moveTo(cursor.program, to.upto, to.line || null);
+      moveTo(cursor.program, move().upto);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cursor, view]);
+  }, [cursor, view, file, marked, ov]);
 
   const widthOf = (selector) => mainRef.current.querySelector(selector).getBoundingClientRect().width;
   // A side pane may grow until the middle and the other side pane are at
@@ -461,7 +464,7 @@ function App({ api }) {
       <${Source} api=${api} file=${file} focus=${focus} cursorLine=${cursorLine}
                  findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}
                  findingLines=${severities(ov.findings, file)}
-                 onLine=${onLine} onHover=${setHoverLine} />
+                 onLine=${onLine} onHover=${setHoverLine} onMarked=${setMarked} />
       <${Splitter} onDrag=${dragRight} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <section class="right">
         <div class="circuit-head">

@@ -163,6 +163,16 @@ class SourceView(ScrollView):
             strip = strip.apply_style(CURSOR_LINE)
         return strip
 
+    def clickable(self) -> list[int]:
+        """Return the lines a click (or ↑ ↓) can go to: dotted lines and finding lines, in order."""
+        if self.excerpt is None:
+            return []
+        return [
+            line.number
+            for line in self.excerpt.lines
+            if line.marked or line.number in self.marks.findings
+        ]
+
     def on_click(self, event: Click) -> None:
         """Ask the app to move the cursor to a clicked line that built gates or has a finding."""
         offset = event.get_content_offset(self)
@@ -233,8 +243,10 @@ class QisDebugApp(App[None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("left", "move('previous')", "instruction", show=False),
         Binding("right", "move('next')", "instruction", key_display="← →"),
-        Binding("up", "move('previous_line')", "line", show=False),
-        Binding("down", "move('next_line')", "line", key_display="↑ ↓"),
+        Binding("up", "line(-1)", "line", show=False),
+        Binding("down", "line(1)", "line", key_display="↑ ↓"),
+        Binding("pageup", "page_source(-1)", "page up", show=False),
+        Binding("pagedown", "page_source(1)", "page down", show=False),
         Binding("left_square_bracket", "move('previous_function')", "function", show=False),
         Binding("right_square_bracket", "move('next_function')", "function", key_display="[ ]"),
         Binding("home", "move('first')", "start", show=False),
@@ -528,13 +540,38 @@ class QisDebugApp(App[None]):
 
     @on(SourceView.Picked)
     def _line_picked(self, event: SourceView.Picked) -> None:
-        """Select the finding on the clicked line, or move the cursor to what the line added."""
+        """Go to the clicked line."""
+        self._go_to_line(event.file, event.line)
+
+    def _go_to_line(self, file: str, line: int) -> None:
+        """Select the finding on ``line``, or move the cursor to what the line added."""
         findings = self.shown.overview.findings if self.shown.overview else []
-        here = [f for f in findings if f.at and (f.at.file, f.at.line) == (event.file, event.line)]
+        here = [f for f in findings if f.at and (f.at.file, f.at.line) == (file, line)]
         if here:
             self._select_finding(here[0])
         else:
-            self._resolve_line(f"{event.file}:{event.line}")
+            self._resolve_line(f"{file}:{line}")
+
+    def action_line(self, direction: int) -> None:
+        """Go to the next (or previous) clickable line in the source, as a click on it would.
+
+        Clickable lines are those with a dot (they added instructions to some
+        circuit) or a finding, in file order, whichever circuit they built.
+        With none left that way, the source scrolls instead, so the rest of
+        the file stays in reach.
+        """
+        source = self.query_one("#source", SourceView)
+        if source.file is None:
+            return
+        here = source.marks.cursor if source.marks.cursor is not None else -1
+        lines = source.clickable()
+        ahead = [n for n in lines if (n > here if direction > 0 else n < here)]
+        if not ahead:
+            self.action_scroll_source(direction)
+            return
+        target = ahead[0] if direction > 0 else ahead[-1]
+        source.marks = source.marks.model_copy(update={"cursor": target})
+        self._go_to_line(source.file, target)
 
     @work(thread=True, exclusive=True, group="line")
     def _resolve_line(self, at: str) -> None:
@@ -556,8 +593,22 @@ class QisDebugApp(App[None]):
         view = self.shown.views.get(self.shown.cursor.program)
         if view is None:
             return
-        landed = stepping.moved(view.ops, view.groups, view.stops, self.shown.cursor, move)
-        self._move_to(landed.program, landed.upto, landed.line)
+        upto = stepping.moved(view.ops, view.groups, self.shown.cursor.upto, move)
+        self._move_to(self.shown.cursor.program, upto)
+
+    def action_scroll_source(self, lines: int) -> None:
+        """Scroll the source pane by ``lines`` (negative scrolls up).
+
+        ↑ ↓ scroll it once there is no clickable line left that way, so the
+        rest of the file stays in reach; Page Up and Page Down scroll a page.
+        """
+        source = self.query_one("#source", SourceView)
+        source.scroll_relative(y=lines, animate=False)
+
+    def action_page_source(self, direction: int) -> None:
+        """Scroll the source pane by one page up or down."""
+        source = self.query_one("#source", SourceView)
+        self.action_scroll_source(direction * max(source.size.height - 2, 1))
 
     def action_finding(self, direction: int) -> None:
         """Select the next (or previous) finding."""

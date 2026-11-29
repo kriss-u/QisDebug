@@ -6,6 +6,68 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.0.0-beta.2 (2026-11-29)
+
+### Bug Fixes
+
+- A view opened by `run --baseline` compares with the baseline
+  ([`945d240`](https://github.com/kriss-u/QisDebug/commit/945d2406c5a2d2b0f1e34e77384b5b892aa6ba2d))
+
+- Key saved baselines by the script's path in the project, not its file name
+  ([`c6415a4`](https://github.com/kriss-u/QisDebug/commit/c6415a4f632a18f8195584a6e1a3e72a808422f3))
+
+- Run --baseline with no saved baseline stops and says how to save one
+  ([`860c4dc`](https://github.com/kriss-u/QisDebug/commit/860c4dc4ba2ec5fd71f5e36cd516394bf3939a14))
+
+- **gui**: Larger gates and labels in the circuit drawing, and room above its scrollbar
+  ([`cc792db`](https://github.com/kriss-u/QisDebug/commit/cc792dbead53ce942f35b6203c7895df63c342ac))
+
+- **gui**: One square size for one-qubit gates and measurements, at a middle size
+  ([`e19e39e`](https://github.com/kriss-u/QisDebug/commit/e19e39ee0c8fca7d394db1c891f6c4b828b8b775))
+
+- **tui**: Draw gates as boxes, three rows per qubit, with a blank row under the circuit
+  ([`5048716`](https://github.com/kriss-u/QisDebug/commit/504871669bdb579e9af7c4c29029f1e40199d8ab))
+
+### Documentation
+
+- Describe the 1.0 checks and the terminal view in the citation, with ORCID
+  ([`35b1cb6`](https://github.com/kriss-u/QisDebug/commit/35b1cb609db75fdbe59ba49df9a528dfec5cc293))
+
+- Record stage 4 as built, and publish the recording overhead
+  ([`6107dce`](https://github.com/kriss-u/QisDebug/commit/6107dce3355301dd4b819d21e8d1b236439ba9b0))
+
+- Retake the terminal view screenshot with boxed gates
+  ([`554e3a3`](https://github.com/kriss-u/QisDebug/commit/554e3a348938558492e8b6eca0f2e3707ac5cc2a))
+
+### Features
+
+- Compare an E2 or P5 finding's two circuits side by side in the window
+  ([`927edc0`](https://github.com/kriss-u/QisDebug/commit/927edc053f62d8f2ec7529ed23e7a3e60a2647c6))
+
+- E2 compares a run with a saved baseline of the same script
+  ([`066311b`](https://github.com/kriss-u/QisDebug/commit/066311b5e568beee98d733e494e198a6a8baf0e0))
+
+- E2 points where the state parts from the baseline's, not at the first edited gate
+  ([`15cae32`](https://github.com/kriss-u/QisDebug/commit/15cae32d085757b5dcf0ee500c75563892febd84))
+
+- P5 checks that a transpiled circuit does what its source does
+  ([`197a819`](https://github.com/kriss-u/QisDebug/commit/197a8193b80aecc8b2c9ec7ece0998f44afd5a68))
+
+- Pick a baseline from the Runs tab in the window and the terminal view
+  ([`f06e206`](https://github.com/kriss-u/QisDebug/commit/f06e206103719f82d4de29f4b3c522661a1affc4))
+
+- Show --finding and the MCP get_finding include an E2 or P5 finding's comparison
+  ([`13cce23`](https://github.com/kriss-u/QisDebug/commit/13cce23bde4738fd6bba0f92a8991c4d8c681243))
+
+- **tui**: Compare an E2 or P5 finding's two circuits side by side with c
+  ([`82fa10e`](https://github.com/kriss-u/QisDebug/commit/82fa10e402d74ead3d2d2a5fa75a4c57f0a4b76b))
+
+### Testing
+
+- A TUI worker replaced by a newer one is not a failure while waiting for the screen to settle
+  ([`6718cb9`](https://github.com/kriss-u/QisDebug/commit/6718cb95a0d693c3250b9dd1c6bd527fa9358eaa))
+
+
 ## v1.0.0-beta.1 (2026-11-29)
 
 ### Bug Fixes

@@ -38,7 +38,7 @@ from .core.errors import (
 from .core.model import Finding, Run, Severity
 from .core.session import Session, end, recording, start
 
-__version__ = "1.0.0-beta.1"
+__version__ = "1.0.0-beta.2"
 
 
 def load_run(path: str | Path) -> Run:

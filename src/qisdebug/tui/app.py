@@ -15,6 +15,7 @@ so the screen opens at once and keeps answering keys.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
@@ -28,6 +29,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Click, Resize
+from textual.css.scalar import Scalar
 from textual.geometry import Size
 from textual.message import Message
 from textual.scroll_view import ScrollView
@@ -42,6 +44,7 @@ from ..core.model import Finding, Run
 from ..core.query import ProgramView, RunDiff, SourceExcerpt, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
+from .circuit import CircuitView
 from .coverage import CoveragePane
 
 WATCH_SECONDS = 3.0
@@ -244,7 +247,26 @@ class Shown(BaseModel):
         return found.op_start, found.op_end if found.op_end is not None else found.op_start
 
 
-class QisDebugApp(App[None]):
+@dataclass(slots=True)
+class CircuitPaneState:
+    """What the circuit pane shows and how it is scrolled.
+
+    ``scrolled`` is the first column the reader scrolled the diagram to and
+    the cursor it was scrolled at; moving the cursor brings the window back.
+    """
+
+    qiskit_text: bool = False
+    zoomed: bool = False
+    unzoomed_width: Scalar | None = None
+    scrolled: tuple[int, tuple[str, int]] | None = None
+    window: diagram.Drawn | None = None
+    drawn_program: str | None = None
+
+
+# Textual runs a key's action by calling the public ``action_<name>`` method,
+# so one public method per key is how a Textual app is built, not a class
+# doing too much.
+class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     """The terminal view of one run."""
 
     TITLE = "QisDebug"
@@ -268,6 +290,11 @@ class QisDebugApp(App[None]):
         Binding("p", "program(1)", "circuit", key_display="p P"),
         Binding("P", "program(-1)", "previous circuit", show=False),
         Binding("f", "fold", "fold"),
+        Binding("z", "zoom", "full screen"),
+        Binding("shift+left", "scroll_circuit(-4, 0)", "scroll circuit", show=False),
+        Binding("shift+right", "scroll_circuit(4, 0)", "scroll circuit right", show=False),
+        Binding("shift+up", "scroll_circuit(0, -2)", "scroll circuit up", show=False),
+        Binding("shift+down", "scroll_circuit(0, 2)", "scroll circuit down", show=False),
         Binding("d", "qiskit_drawing", "Qiskit drawing"),
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),
@@ -293,7 +320,7 @@ class QisDebugApp(App[None]):
         self.shown = Shown()
         self.message: str | None = None
         self.busy = False
-        self.qiskit_text = False
+        self.pane = CircuitPaneState()
 
     def compose(self) -> ComposeResult:
         """Lay out the top bar, the banner, the three panes and the footer."""
@@ -319,7 +346,7 @@ class QisDebugApp(App[None]):
             yield panes.Divider("right")
             with Vertical(id="right"):
                 yield Static("", id="circuit-head")
-                yield Static("", id="circuit")
+                yield CircuitView(widget_id="circuit")
                 yield panes.Divider("circuit")
                 with Pane(id="state-box"):
                     yield Static("", id="state")
@@ -473,20 +500,28 @@ class QisDebugApp(App[None]):
         view = self._view(self.shown.cursor.program)
         if view is None:
             return
-        pane = self.query_one("#circuit", Static)
+        pane = self.query_one("#circuit", CircuitView)
         program = self.shown.cursor.program
-        if self.qiskit_text:
-            pane.update(Text("Drawing with Qiskit…", style="dim"))
+        if program != self.pane.drawn_program:
+            self.pane.drawn_program, pane.top = program, 0
+        at = (program, self.shown.cursor.upto)
+        if self.pane.scrolled is not None and self.pane.scrolled[1] != at:
+            self.pane.scrolled = None
+        if self.pane.qiskit_text:
+            pane.message(Text("Drawing with Qiskit…", style="dim"))
             self._draw_qiskit(program, self.shown.cursor.upto, max(pane.size.width - 2, 40))
         else:
-            rows = diagram.draw(
+            self.pane.window = diagram.draw_window(
                 view,
                 self.shown.cursor.upto,
-                max(pane.size.width, 40),
-                self.shown.target(),
-                self.shown.folded.get(program),
+                max(pane.size.width - 2, 40),
+                diagram.Options(
+                    self.shown.target(),
+                    self.shown.folded.get(program),
+                    self.pane.scrolled[0] if self.pane.scrolled else None,
+                ),
             )
-            pane.update(Text("\n").join(rows))
+            pane.show([row.copy() for row in self.pane.window.rows], pinned=2)
         circuits = [p for p in self.shown.overview.programs if p.ops > 0]
         number = next((i for i, p in enumerate(circuits) if p.id == program), 0) + 1
         head = Text.assemble(
@@ -497,8 +532,10 @@ class QisDebugApp(App[None]):
             executed = ", executed" if summary.executed else ""
             transpiled = ", transpiled" if summary.transpiled else ""
             head.append(f" ({summary.num_qubits} qubits, {summary.ops} ops{transpiled}{executed})")
-        if self.qiskit_text:
+        if self.pane.qiskit_text:
             head.append("  · Qiskit's drawing (d: back)", style="dim")
+        if self.pane.zoomed:
+            head.append("  · Shift+arrows or the wheel scroll · z or Esc: back", style="dim")
         self.query_one("#circuit-head", Static).update(head)
 
     @work(thread=True, exclusive=True, group="qiskit-draw")
@@ -511,11 +548,55 @@ class QisDebugApp(App[None]):
             shown = Text(drawn.text) if drawn.text else Text(f"Not drawn: {drawn.skipped}", "dim")
         except QisDebugError as error:
             shown = Text(str(error), style="yellow")
-        self.call_from_thread(self.query_one("#circuit", Static).update, shown)
+        self.call_from_thread(self.query_one("#circuit", CircuitView).show, list(shown.split("\n")))
+
+    @on(CircuitView.Resized)
+    def _circuit_resized(self) -> None:
+        """Fit the circuit to its pane's new width."""
+        self._draw_circuit()
+
+    @on(CircuitView.Sideways)
+    def _scrolled_sideways(self, event: CircuitView.Sideways) -> None:
+        """Move the diagram's window ``columns`` sideways, leaving the cursor where it is."""
+        self.action_scroll_circuit(event.columns, 0)
+
+    def action_scroll_circuit(self, columns: int, rows: int) -> None:
+        """Scroll the circuit pane sideways by ``columns`` and down by ``rows``.
+
+        The qubit names stay on the left and the top rows stay put; moving
+        the cursor brings the cursor's column back into view.
+        """
+        pane = self.query_one("#circuit", CircuitView)
+        if rows:
+            pane.scroll_rows(rows)
+        cursor = self.shown.cursor
+        if not columns or self.pane.qiskit_text or self.pane.window is None or cursor is None:
+            return
+        last = max(self.pane.window.total - 1, 0)
+        first = min(max(self.pane.window.start + columns, 0), last)
+        if first != self.pane.window.start:
+            self.pane.scrolled = (first, (cursor.program, cursor.upto))
+            self._draw_circuit()
+
+    def action_zoom(self) -> None:
+        """Show the circuit over the whole terminal, or put the panes back.
+
+        The cursor keys still step through it; ``z`` or Esc closes it.
+        """
+        self.pane.zoomed = not self.pane.zoomed
+        right = self.query_one("#right")
+        # A width the reader dragged would beat the stylesheet, so it is put
+        # aside while zoomed and given back after.
+        if self.pane.zoomed:
+            self.pane.unzoomed_width = right.styles.inline.width
+            right.styles.width = None
+        else:
+            right.styles.width = self.pane.unzoomed_width
+        self.screen.set_class(self.pane.zoomed, "zoomed")
 
     def action_qiskit_drawing(self) -> None:
         """Switch the circuit pane between qisdebug's diagram and Qiskit's text drawing."""
-        self.qiskit_text = not self.qiskit_text
+        self.pane.qiskit_text = not self.pane.qiskit_text
         self._draw_circuit()
 
     def _show_source(self, file: str, focus: int | None = None) -> None:
@@ -731,7 +812,9 @@ class QisDebugApp(App[None]):
         self.query_one("#tabs", TabbedContent).active = tab
 
     def action_release(self) -> None:
-        """Take focus off the lists so the arrow keys move the cursor again."""
+        """Take focus off the lists so the arrow keys move the cursor again; close full screen."""
+        if self.focused is None and self.pane.zoomed:
+            self.action_zoom()
         self.set_focus(None)
 
     def action_tab_key(self, direction: int) -> None:

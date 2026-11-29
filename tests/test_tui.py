@@ -26,6 +26,7 @@ from qisdebug.core.query import OpGroup, OpView, ProgramView
 from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
 from qisdebug.tui.app import QisDebugApp, SourceView
+from qisdebug.tui.circuit import CircuitView
 
 Steps = Callable[[Pilot[None]], Awaitable[None]]
 
@@ -116,6 +117,17 @@ def test_draw_keeps_the_cursor_in_view() -> None:
     assert "more" in rows[0].plain and "before" in rows[0].plain
 
 
+def test_a_scrolled_window_keeps_the_qubit_names_on_the_left() -> None:
+    """Scrolling sideways starts the window at another column; every qubit row keeps its name."""
+    many = [_op(i, "h", [i % 3], "a.py:1") for i in range(60)]
+    view = _view(many, [OpGroup(function="f", op_start=0, op_end=59)])
+    around = diagram.draw_window(view, 60, 40)
+    scrolled = diagram.draw_window(view, 60, 40, diagram.Options(first=3))
+    assert around.start > 3 and scrolled.start == 3 and scrolled.total == around.total
+    assert [row.plain.split()[0] for row in scrolled.rows[2::2]] == ["q0", "q1", "q2"]
+    assert "▼" not in scrolled.rows[1].plain
+
+
 @pytest.fixture(scope="module", name="runs")
 def _runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     """Record p01 buggy and fixed into one directory."""
@@ -154,6 +166,12 @@ def _text(app: QisDebugApp, selector: str) -> str:
     return str(app.query_one(selector, Static).render())
 
 
+def _circuit(app: QisDebugApp) -> str:
+    """Return every row the circuit pane holds, scrolled into view or not."""
+    pane = app.query_one("#circuit", CircuitView)
+    return "\n".join(row.plain for row in pane.pinned + pane.body)
+
+
 def _options(widget: OptionList) -> list[str]:
     return [str(widget.get_option_at_index(i).prompt) for i in range(widget.option_count)]
 
@@ -184,7 +202,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
             await _settle(app, pilot)
             seen[name] = _text(app, "#status")
         seen["state"] = _text(app, "#state")
-        seen["circuit"] = _text(app, "#circuit")
+        seen["circuit"] = _circuit(app)
 
     _drive(app, steps)
     assert "1 problem, 0 warnings" in seen["top"]
@@ -483,16 +501,77 @@ def test_d_shows_qiskits_own_text_drawing(runs: dict[str, Path]) -> None:
     async def steps(pilot: Pilot[None]) -> None:
         await pilot.press("end", "d")
         await _settle(app, pilot)
-        seen["qiskit"] = _text(app, "#circuit")
+        seen["qiskit"] = _circuit(app)
         seen["head"] = _text(app, "#circuit-head")
         await pilot.press("d")
         await _settle(app, pilot)
-        seen["ours"] = _text(app, "#circuit")
+        seen["ours"] = _circuit(app)
 
     _drive(app, steps)
     assert "q_0:" in seen["qiskit"] and "M" in seen["qiskit"]
     assert "Qiskit's drawing" in seen["head"]
     assert "q_0:" not in seen["ours"] and "M0" in seen["ours"]
+
+
+WIDE_CIRCUIT = """
+from qiskit import QuantumCircuit
+from qiskit.providers.basic_provider import BasicSimulator
+
+qc = QuantumCircuit(12, 12)
+for layer in range(30):
+    for q in range(11):
+        qc.cx(q, q + 1)
+qc.measure(range(12), range(12))
+BasicSimulator().run(qc, shots=10).result()
+"""
+
+
+def test_circuit_scrolls_and_goes_full_screen(tmp_path: Path) -> None:
+    """Shift+arrows scroll the circuit, z shows it over the whole terminal, Esc puts it back.
+
+    The circuit is wider and taller than its pane: the top rows stay put
+    while the qubit rows scroll, and a cursor step brings the cursor's
+    column back after a sideways scroll.
+    """
+    (tmp_path / "wide.py").write_text(WIDE_CIRCUIT)
+    app = QisDebugApp(record_script("wide.py", tmp_path, tmp_path / "r"))
+    seen: dict[str, int] = {}
+    heads: list[str] = []
+
+    async def steps(pilot: Pilot[None]) -> None:
+        pane = app.query_one("#circuit", CircuitView)
+        right = app.query_one("#right")
+        await pilot.press("end")
+        await _settle(app, pilot)
+        seen["start"] = app.pane.window.start if app.pane.window else -1
+        await pilot.press("shift+left", "shift+left", "shift+down")
+        await _settle(app, pilot)
+        seen["scrolled"] = app.pane.window.start if app.pane.window else -1
+        seen["top"] = pane.top
+        seen["first row"] = int(pane.render_line(2).text.split()[0].removeprefix("q"))
+        await pilot.press("left")
+        await _settle(app, pilot)
+        seen["back"] = app.pane.window.start if app.pane.window else -1
+        seen["width"] = right.region.width
+        await pilot.press("z")
+        await _settle(app, pilot)
+        seen["zoomed"] = right.region.width
+        heads.append(_text(app, "#circuit-head"))
+        await pilot.press("escape")
+        await _settle(app, pilot)
+        seen["restored"] = right.region.width
+        rows = app.pane.window.rows if app.pane.window else []
+        seen["drawn"] = max((len(row.plain) for row in rows), default=0)
+        seen["pane"] = pane.size.width
+
+    _drive(app, steps)
+    # Near the end the window fills spare room by moving further left.
+    assert seen["start"] > 8 and seen["scrolled"] <= seen["start"] - 8
+    assert seen["top"] == 2 and seen["first row"] == 1
+    assert seen["back"] == seen["start"]
+    assert seen["zoomed"] == 160 and "z or Esc: back" in heads[0]
+    assert seen["restored"] == seen["width"]
+    assert seen["pane"] - 6 <= seen["drawn"] <= seen["pane"]
 
 
 def test_transpiled_circuits_can_be_stepped_through(tmp_path: Path) -> None:

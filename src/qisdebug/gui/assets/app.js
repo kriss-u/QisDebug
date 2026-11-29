@@ -346,6 +346,8 @@ function App({ api }) {
   // added no gates and has no finding): scrolled to and shaded until the
   // cursor moves.
   const [shown, setShown] = useState(null);
+  // The circuit drawn over the whole window, still interactive; Esc closes it.
+  const [full, setFull] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [diff, setDiff] = useState(null);
   const [newer, setNewer] = useState([]);
@@ -481,6 +483,7 @@ function App({ api }) {
   useEffect(() => {
     const onKey = (event) => {
       if (!cursor || !view || view.error || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+      if (event.key === "Escape" && full) { setFull(false); return; }
       const n = ops.length;
       const code = document.querySelector(".source .code");
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -522,7 +525,7 @@ function App({ api }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cursor, view, file, marked, ov]);
+  }, [cursor, view, file, marked, ov, full]);
 
   const widthOf = (selector) => mainRef.current.querySelector(selector).getBoundingClientRect().width;
   // A side pane may grow until the middle and the other side pane are at
@@ -608,10 +611,12 @@ function App({ api }) {
                   }}>
             ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.transpiled ? ", transpiled" : ""}${p.executed ? ", executed" : ""})</option>`)}
           </select>
+          <button class="small enlarge" title="Show the circuit over the whole window (Esc closes)"
+                  onClick=${() => setFull(true)}>Enlarge</button>
         </div>
         <div class=${`circuit-box ${sizes.circuit ? "sized" : ""}`}
              style=${sizes.circuit ? { height: `${sizes.circuit}px` } : {}}>
-        ${view && !view.error && html`
+        ${view && !view.error && !full && html`
           <${Circuit} view=${view} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
                       collapsed=${toggles}
                       onPick=${(upto) => moveTo(cursor.program, upto)}
@@ -627,6 +632,23 @@ function App({ api }) {
                         api=${{ bloch: (...a) => api.bloch(...a), drawing: (...a) => api.drawing(...a) }} />`}
       </section>
     </main>
+    ${full && view && !view.error && html`
+      <div class="overlay">
+        <div class="overlay-head">
+          <strong>${view.program.name || view.program.id}</strong>
+          <span class="muted">after ${cursor.upto} of ${ops.length} instructions · ← → ↑ ↓ step · click a gate to move there</span>
+          <span class="spacer" />
+          <button class="small" onClick=${() => setFull(false)}>Close (Esc)</button>
+        </div>
+        <${Circuit} view=${view} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
+                    collapsed=${toggles}
+                    onPick=${(upto) => moveTo(cursor.program, upto)}
+                    onToggle=${(gi) => setCollapsed((all) => {
+                      const next = new Set(all[cursor.program] || []);
+                      if (next.has(gi)) next.delete(gi); else next.add(gi);
+                      return { ...all, [cursor.program]: next };
+                    })} />
+      </div>`}
     <footer>
       ${cursor && view && !view.error
         ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${cursor.line ? ` · at ${cursor.line}, which added nothing to this circuit` : currentOp ? ` · last: ${currentOp.name} ${currentOp.at ? `at ${currentOp.at}` : "(made by the transpiler)"}` : ""}</span>`

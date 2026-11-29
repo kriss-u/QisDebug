@@ -108,9 +108,13 @@ many of its instructions have been applied.
   named parameter shows the value the run bound it to (`zeta=π/2`).
   Click a gate to move the cursor after it. When a circuit was built by
   several functions, the bar above it names them; click a name to collapse
-  that function's gates into one box. Below, the state after the cursor:
-  probabilities with the qubit order labelled, amplitudes, Bloch spheres and
-  Qiskit's own drawing.
+  that function's gates into one box. The qubit names stay on the left while
+  the circuit scrolls sideways or down. **Enlarge** shows the circuit over
+  the whole window, still stepping and clickable; Esc closes it. Below, the
+  state after the cursor: probabilities with the qubit order labelled,
+  amplitudes, Bloch spheres and Qiskit's own drawing. For a long circuit,
+  Qiskit's drawing shows the 40 instructions before the cursor and says
+  which.
 
 Keys (wherever you last clicked): left and right step one instruction; up
 and down go to the previous or next clickable line in the file (one with a
@@ -143,7 +147,11 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   finding's in red. Only the columns that fit are drawn, kept around the
   cursor; `f` folds the function the cursor is in to one block, and `d`
   switches to Qiskit's own text drawing of the circuit up to the cursor
-  (and back).
+  (and back), cut to its right end for a long circuit.
+- Shift+arrows (or the mouse wheel, with Shift for sideways) scroll the
+  circuit; the qubit names stay on the left and the function names and `▼`
+  stay at the top. Moving the cursor brings its column back into view. `z`
+  shows the circuit over the whole terminal; `z` or Esc puts the panes back.
 - The state shows the largest amplitudes as bars with the qubit order
   labelled, then each qubit's probability of reading 1. There are no Bloch
   spheres or Qiskit drawing.

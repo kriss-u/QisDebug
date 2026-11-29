@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from rich.text import Text
 
@@ -206,10 +207,26 @@ def _cursor_column(columns: list[Column], upto: int) -> int:
     return next((c for c, column in enumerate(columns) if upto - 1 in column.ops), -1)
 
 
-def _window(columns: list[Column], focus: int, room: int) -> tuple[int, int]:
-    """Return the ``[start, end)`` columns that fit ``room`` and keep ``focus`` near the middle."""
+def _window(
+    columns: list[Column], focus: int, room: int, first: int | None = None
+) -> tuple[int, int]:
+    """Return the ``[start, end)`` columns that fit ``room``.
+
+    The window keeps ``focus`` near the middle, or starts at ``first`` when
+    it is given (the reader scrolled), moving left only if the end is reached.
+    """
     if not columns:
         return 0, 0
+    if first is not None:
+        start = min(max(first, 0), len(columns) - 1)
+        end, used = start, columns[start].width + 1
+        while end + 1 < len(columns) and used + columns[end + 1].width + 1 <= room:
+            end += 1
+            used += columns[end].width + 1
+        while start > 0 and used + columns[start - 1].width + 1 <= room:
+            start -= 1
+            used += columns[start].width + 1
+        return start, end + 1
     focus = min(max(focus, 0), len(columns) - 1)
     start = end = focus
     used = columns[focus].width + 1
@@ -293,6 +310,15 @@ def _segment_spans(columns: list[Column]) -> list[tuple[int, int]]:
     return spans
 
 
+class Drawn(NamedTuple):
+    """A drawn window of a circuit: its rows, and which of the columns it shows."""
+
+    rows: list[Text]
+    start: int
+    end: int
+    total: int
+
+
 def draw(
     view: ProgramView,
     upto: int,
@@ -300,24 +326,42 @@ def draw(
     target: tuple[int, int] | None = None,
     folded: set[int] | None = None,
 ) -> list[Text]:
-    """Return the circuit as text rows that fit ``width``, with the cursor's column in view.
+    """Return the circuit as text rows that fit ``width``, with the cursor's column in view."""
+    return draw_window(view, upto, width, Options(target, folded)).rows
+
+
+class Options(NamedTuple):
+    """How to draw: a finding's ops to mark, the folded groups, and a scrolled-to column.
+
+    ``first`` is the column the reader scrolled to; None keeps the cursor's
+    column near the middle.
+    """
+
+    target: tuple[int, int] | None = None
+    folded: set[int] | None = None
+    first: int | None = None
+
+
+def draw_window(view: ProgramView, upto: int, width: int, options: Options = Options()) -> Drawn:
+    """Return the columns that fit ``width``, around the cursor or from ``options.first``.
 
     The first row names the function group of each part, the second marks the
     cursor's column with ``▼``, then each qubit has a wire row followed by a
-    connector row.
+    connector row. Every qubit row starts with its name, so the names stay
+    on the left wherever the window is.
     """
-    columns = layout(view, folded)
+    columns = layout(view, options.folded)
     prefix = len(f"q{max(view.program.num_qubits - 1, 0)} ")
     focus = _cursor_column(columns, upto)
-    start, end = _window(columns, max(focus, 0), max(width - prefix - 4, 8))
+    start, end = _window(columns, max(focus, 0), max(width - prefix - 4, 8), options.first)
     rows = _wires(view.program.num_qubits, prefix)
     marker = Text(" " * (prefix + 2), style="bold")
     for position in range(start, end):
         column = columns[position]
         marker.append(_centre("▼" if position == focus else " ", column.width, " ") + " ")
-        _draw_column(view, column, rows, _style(column.ops, upto, target))
+        _draw_column(view, column, rows, _style(column.ops, upto, options.target))
     head = _titles(segments(view), columns, (start, end), prefix, width)
-    return [head, marker, *rows]
+    return Drawn([head, marker, *rows], start, end, len(columns))
 
 
 def _wires(num_qubits: int, prefix: int) -> list[Text]:

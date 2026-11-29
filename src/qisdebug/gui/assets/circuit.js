@@ -217,9 +217,13 @@ export function Circuit(props) {
   const width = geo.end + COL;
   const height = top + (nq + nc) * ROW + 8;
 
+  // The labels live outside the scrolling drawing so they stay on the left
+  // when it scrolls sideways; they follow its vertical scroll.
+  const [scrollTop, setScrollTop] = useState(0);
   const measure = () => {
     const el = scroller.current;
     if (!el) return;
+    setScrollTop(el.scrollTop);
     const first = columnAt(el.scrollLeft) - OVERSCAN;
     const last = columnAt(el.scrollLeft + el.clientWidth) + OVERSCAN;
     setViewport([first, last]);
@@ -243,7 +247,12 @@ export function Circuit(props) {
   const visible = placed.items.filter((item) => item.col >= first && item.col <= last);
   const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : LEFT;
 
+  const labels = [
+    ...Array.from({ length: nq }, (_, q) => [`q${q}`, y(q)]),
+    ...Array.from({ length: nc }, (_, c) => [`c${c}`, y(null, c)]),
+  ];
   return html`
+    <div class="circuit-frame">
     <div class="circuit-scroll" ref=${scroller} onScroll=${measure}>
       <svg class="circuit" width=${width} height=${height} role="img"
            aria-label=${`circuit ${view.program.name || view.program.id}`}>
@@ -254,11 +263,9 @@ export function Circuit(props) {
             <text x=${spanX(s.start, s.end)[0] + 6} y=${BAR - 9}>${fit(s.group.function.split(".").pop(), spanX(s.start, s.end)[1] - 12)}</text>
           </g>`)}
         ${Array.from({ length: nq }, (_, q) => html`
-          <line class="wire" x1=${LEFT - 6} x2=${width} y1=${y(q)} y2=${y(q)} />
-          <text class="wire-label" x="8" y=${y(q) + 4}>q${q}</text>`)}
+          <line class="wire" x1=${LEFT - 6} x2=${width} y1=${y(q)} y2=${y(q)} />`)}
         ${Array.from({ length: nc }, (_, c) => html`
-          <line class="cwire" x1=${LEFT - 6} x2=${width} y1=${y(null, c)} y2=${y(null, c)} />
-          <text class="wire-label" x="8" y=${y(null, c) + 4}>c${c}</text>`)}
+          <line class="cwire" x1=${LEFT - 6} x2=${width} y1=${y(null, c)} y2=${y(null, c)} />`)}
         ${visible.map((item) => item.kind === "group"
           ? html`<g class=${`collapsed-group op ${item.group.op_end >= props.upto ? "future" : ""}`}
                     onClick=${() => onPick(item.group.op_end + 1)}>
@@ -275,5 +282,10 @@ export function Circuit(props) {
             </g>`)}
         <line class="cursor-line" x1=${cursorX} x2=${cursorX} y1=${top - 2} y2=${height - 4} />
       </svg>
+    </div>
+    <svg class="circuit-labels" width=${LEFT - 8} height=${height} aria-hidden="true"
+         style=${{ transform: `translateY(${-scrollTop}px)` }}>
+      ${labels.map(([text, at]) => html`<text class="wire-label" x="8" y=${at + 4}>${text}</text>`)}
+    </svg>
     </div>`;
 }

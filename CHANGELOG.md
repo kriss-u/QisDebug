@@ -6,6 +6,14 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.0.1 (2026-11-29)
+
+### Bug Fixes
+
+- Build the docs on Read the Docs again
+  ([`4f9e386`](https://github.com/kriss-u/QisDebug/commit/4f9e3868e5a66cf2b2195f48c4c9bac68a1366ad))
+
+
 ## v1.0.0 (2026-11-29)
 
 

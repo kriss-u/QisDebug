@@ -6,6 +6,17 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.0.0-beta.4 (2026-11-29)
+
+### Bug Fixes
+
+- Keep the script's exit code in the run file
+  ([`9393b17`](https://github.com/kriss-u/QisDebug/commit/9393b17d84ff5e67feb8d616755ec64919f8f8d9))
+
+- Read __version__ from the installed metadata
+  ([`9ca551c`](https://github.com/kriss-u/QisDebug/commit/9ca551ca614a25893dd9354e787f8489168fd5de))
+
+
 ## v1.0.0-beta.3 (2026-11-29)
 
 ### Bug Fixes

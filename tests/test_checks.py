@@ -208,6 +208,35 @@ def test_a_circuit_composed_in_place_is_used() -> None:
     assert "S1" not in [rule for rule, _ in rules(run)]
     assert [use.via for use in run.uses] == ["compose"]
 
+
+def test_a_measured_control_that_flips_a_later_measured_qubit_is_not_s3() -> None:
+    """Teleportation's ``cx(1, 2)`` after measuring qubit 1 changes qubit 2 (Bugs4Q 21, fixed)."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3)
+        qc.h(1)
+        qc.cx(1, 2)
+        qc.measure(1, 1)
+        qc.cx(1, 2)
+        qc.measure(2, 2)
+        _run(qc)
+
+    assert "S3" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_a_gate_whose_qubits_are_never_measured_again_is_s3() -> None:
+    """With no later measurement on any of its qubits, the same ``cx`` cannot change the counts."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3)
+        qc.h(1)
+        qc.measure(1, 1)
+        qc.cx(1, 2)
+        _run(qc)
+
+    assert "S3" in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
 def test_structure_checks_read_a_circuit_whose_results_never_came_back() -> None:
     """``result()`` raising (a mid-circuit measurement the sampler refuses) does not hide S3/S4."""
 
@@ -217,6 +246,7 @@ def test_structure_checks_read_a_circuit_whose_results_never_came_back() -> None
         qc.measure(0, 0)
         qc.cx(0, 1)
         qc.measure(1, 0)
+        qc.h(0)
         with pytest.raises(QiskitError, match="mid-circuit"):
             StatevectorSampler().run([qc], shots=10).result()
 

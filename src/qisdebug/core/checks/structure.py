@@ -135,7 +135,11 @@ def measure_all_over_existing(context: CheckContext) -> CheckResult:
 
 
 def gate_after_final_measure(context: CheckContext) -> CheckResult:
-    """S3: a gate on a qubit after that qubit's last measurement cannot affect the counts."""
+    """S3: a gate on a qubit after that qubit's last measurement cannot affect the counts.
+
+    A gate that also acts on a qubit measured later can (a `cx` whose
+    control was measured still flips its target), so it is not reported.
+    """
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
         result.saw(_measured_at(ops))
@@ -148,7 +152,7 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
             if op.name in NOT_GATES:
                 continue
             late = [q for q in op.qubits if q in last_measure and position > last_measure[q]]
-            if late:
+            if late and all(last_measure.get(q, -1) < position for q in op.qubits):
                 message = (
                     f"`{op.name}` on qubit {late[0]} comes after its final measurement, "
                     "so it cannot change the results"

@@ -25,14 +25,15 @@ maintained library, not a demo.
 
 The `rewrite/1.0` branch has removed the 0.2 implementation and is building
 1.0 in stages. Stages 0 (pattern corpus), 1 (recording core), 2 (shadow
-simulation, analyzer, rules S1-P2, P3, P4, C1), 3a (assertions and E1,
+simulation, analyzer, rules S1-S7, P1-P4, C1), 3a (assertions and E1,
 `core.query`, `qisdebug check`/`runs`/`diff`/`show --finding`/`--at`, the
 6-tool MCP server, the skill, `pytest --qisdebug`), 3b (the pywebview
 window, `show --gui`, colour through `rich`, findings parity tests, ported
 examples, the 1.0 docs) and 3c (the Textual terminal view, `run --gui/--tui`,
-`run --expect`, `core.viewer`) are done. Merging to `beta` publishes
-`1.0.0b1`.
-Stage 4 (baseline diff and transpile equivalence, release `1.0.0`) is next.
+`run --expect`, `core.viewer`) are done and released as `1.0.0b1`. Stage 4
+(P5 transpile equivalence, E2 baseline with `run --save-baseline` /
+`--baseline` / `--baseline-run`, the baseline picker in both views) is
+done; merging to `main` releases `1.0.0`.
 The source of truth for the design is:
 
 - `docs/designs/qisdebug_1_0_design.md`: the design document, including the

@@ -57,8 +57,13 @@ The full mapping from each 0.2 name to its 1.0 replacement is in
   findings, the source with the lines that built gates, and the circuit
   with the state at a cursor you step through. This includes the circuit
   the transpiler produced.
-- **Comparing runs.** `qisdebug diff` and the Runs tab show what changed
-  between two runs of a script.
+- **A baseline.** `qisdebug run --save-baseline` keeps a run you trust;
+  later runs with `--baseline` report any circuit whose outcomes changed
+  (E2), at the first gate that differs. `qisdebug diff` and the Runs tab
+  show everything that changed between two runs.
+- **Transpiler checks.** P5 reports a transpiled circuit that does not do
+  what the circuit you gave it does, and names the first pass after which
+  it differs.
 - **Tests.** `pytest --qisdebug` records each test; a failing test's
   report lists its problem findings, and the summary lists every test that
   had any.

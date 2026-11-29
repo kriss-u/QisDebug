@@ -5,9 +5,6 @@ off, then with recording on, and prints the median time per appended
 instruction for each and the difference. The docs publish this number for
 each release; no release waits on a target value.
 
-Until the 1.0 recorder exists (``qisdebug.start`` is missing), only the
-baseline is measured.
-
 Run with ``python bench/overhead.py [--gates N] [--repeats R]``.
 """
 

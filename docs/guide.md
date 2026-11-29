@@ -344,6 +344,10 @@ of your own.
   a circuit means simulating every instruction before it: with the `aer`
   extra that is seconds (6 s for 2,000 instructions at 24 qubits), without
   it minutes.
+- **Recording costs about 60 µs per instruction appended** (1.0.0, Apple
+  M-series, `python bench/overhead.py`: 1.6 µs per gate without recording).
+  A script that builds 10,000 gates takes about 0.6 s longer; circuits
+  built once and run many times barely notice.
 - **Dynamic circuits** (mid-circuit measurement, reset, control flow) and
   **noisy backends** are skipped by the exact checks, with the reason.
 - **Notebooks**: a finding's location is the kernel's temporary file for the

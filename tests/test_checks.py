@@ -299,3 +299,66 @@ def test_a_circuit_run_again_after_growing_is_not_p6() -> None:
         qc.barrier()
 
     assert "P6" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_resetting_an_entangled_helper_qubit_is_s8() -> None:
+    """Bugs4Q 30 resets Grover's helper qubits while they are still entangled."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 2)
+        qc.h([0, 1])
+        qc.ccx(0, 1, 2)
+        qc.reset(2)
+        qc.h([0, 1])
+        qc.measure([0, 1], [0, 1])
+        _run(qc)
+
+    found = rules(record_and_analyze(body))
+    assert [rule for rule, _ in found].count("S8") == 1
+
+
+def test_resetting_an_uncomputed_or_fresh_qubit_is_not_s8() -> None:
+    """A helper qubit returned to |0> first, or one nothing touched, can be reset."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 2)
+        qc.reset(2)
+        qc.h([0, 1])
+        qc.ccx(0, 1, 2)
+        qc.ccx(0, 1, 2)
+        qc.reset(2)
+        qc.measure([0, 1], [0, 1])
+        _run(qc)
+
+    run = record_and_analyze(body)
+    assert "S8" not in [rule for rule, _ in rules(run)]
+    assert run.coverage.checks["S8"].startswith("ok")
+
+
+def test_controlled_gates_on_qubits_still_in_zero_are_s9() -> None:
+    """Bugs4Q 39 applies only controlled gates to qubits nothing put out of |0>."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3)
+        qc.cx(2, 1)
+        qc.ccx(2, 1, 0)
+        qc.measure([0, 1, 2], [0, 1, 2])
+        _run(qc)
+
+    found = [rule for rule, _ in rules(record_and_analyze(body))]
+    assert found.count("S9") == 1
+
+
+def test_a_circuit_followed_by_its_inverse_is_not_s9() -> None:
+    """A mirror circuit ends in |00> on purpose, but its gates do change the state on the way."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.cx(0, 1)
+        qc.cx(0, 1)
+        qc.h(0)
+        qc.measure([0, 1], [0, 1])
+        _run(qc)
+
+    assert "S9" not in [rule for rule, _ in rules(record_and_analyze(body))]

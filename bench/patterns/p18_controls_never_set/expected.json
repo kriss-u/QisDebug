@@ -1,0 +1,26 @@
+{
+  "id": "p18",
+  "title": "Controlled gates whose controls are never set do nothing",
+  "group": "structure",
+  "symptom": "Buggy prints 1 distinct outcome (all zeros); fixed prints 4.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S9",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 7,
+        "line_contains": "qc.cx(3, 1)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

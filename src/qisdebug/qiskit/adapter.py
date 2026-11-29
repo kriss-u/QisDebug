@@ -18,7 +18,7 @@ from ..core.config import Config
 from ..core.model import Op, SourceLoc
 from ..core.recorder import Recorder
 from ..core.source import SourceLocator
-from . import checks, convert, hooks, shadow
+from . import checks, convert, hooks, shadow, state_checks
 from .compat import distribution_version, resolve
 from .hooks import construction, execution, results, transpile, uses
 
@@ -93,8 +93,8 @@ class QiskitAdapter:
         return shadow.exact_distribution(circuit_b64, parameter_values, budget)
 
     def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
-        """Return the Qiskit-specific checks (S7, P2)."""
-        return list(checks.CHECKS)
+        """Return the Qiskit-specific checks (S7, S8, S9, P2, P5)."""
+        return [*checks.CHECKS, *state_checks.CHECKS]
 
     def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
         """Return the program behind ``circuit``, its length and QPY bytes, while recording."""

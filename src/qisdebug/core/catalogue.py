@@ -71,6 +71,19 @@ CATALOGUE: dict[str, CheckInfo] = {
         "Estimator run of a transpiled circuit",
         "Estimator runs of transpiled circuits",
     ),
+    "S8": CheckInfo(
+        "Reset of an entangled qubit",
+        "A `reset` on a qubit entangled with others acts like measuring it, so their "
+        "superposition is lost.",
+        "reset of a used qubit",
+        "resets of used qubits",
+    ),
+    "S9": CheckInfo(
+        "Circuit that does nothing",
+        "No gate before the first measurement changes the state, so every shot reads all zeros.",
+        "circuit that ran",
+        "circuits that ran",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",

@@ -46,6 +46,8 @@ Every view lists findings and coverage under these group names:
 | S5 Measured qubit never touched | warning | A measured qubit no gate touched, while one line put a separate gate on each of the qubits measured with it, as a loop one turn short leaves it (a single two-qubit gate is not such a line) | Resolved indices and the line that added each op | p05 |
 | S6 Parameters bound by position | warning | Positional `assign_parameters([...])` where the parameters were created in a different order than the alphabetical order Qiskit binds in | Parameter objects and their creation order | p02 |
 | S7 Observable not mapped to the layout | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
+| S8 Reset of an entangled qubit | warning | A `reset` on a qubit that is entangled with others (its reduced state is mixed) before the circuit's first measurement; the reset acts like measuring it, so their superposition is lost. Resetting a qubit nothing has touched, or one returned to a product state, is not reported | Exact state just before the reset | p17 |
+| S9 Circuit that does nothing | warning | No gate before the circuit's first measurement changes its state, so every shot reads all zeros; usually controlled gates whose controls are still in \|0⟩. A circuit followed by its inverse changes the state on the way and is not reported | Exact state after each gate, until one changes it | p18 |
 
 ## P: What ran
 

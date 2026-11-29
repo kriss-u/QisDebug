@@ -49,7 +49,7 @@ def test_gate_methods_broadcast_and_measure_are_recorded_with_their_lines() -> N
         ("measure", [1], [1]),
     ]
     assert ops[4].params == ["theta"]
-    assert {o.at.file.rsplit("/", 1)[-1] for o in ops if o.at} == {THIS_FILE}
+    assert {Path(o.at.file).name for o in ops if o.at} == {THIS_FILE}
     assert ops[0].at is not None and ops[0].at.line == _line_of("qc.h(range(3))")
     assert ops[0].at.function.endswith("body")
 

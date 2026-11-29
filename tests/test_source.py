@@ -43,7 +43,8 @@ def test_paths_inside_the_working_directory_are_relative(tmp_path: Path) -> None
     """A file under the working directory is shown relative to it; others stay absolute."""
     locator = SourceLocator(Config(), tmp_path)
     assert locator.display_path(str(tmp_path / "pkg" / "mod.py")) == str(Path("pkg") / "mod.py")
-    assert locator.display_path("/elsewhere/mod.py") == "/elsewhere/mod.py"
+    elsewhere = Path(tmp_path.anchor) / "elsewhere" / "mod.py"
+    assert locator.display_path(str(elsewhere)) == str(elsewhere)
     assert locator.display_path("<stdin>") == "<stdin>"
 
 

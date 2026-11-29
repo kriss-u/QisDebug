@@ -119,9 +119,20 @@ def _split_output(stdout: str) -> tuple[str, dict[str, Any] | None]:
 
 
 def _terminate(process: subprocess.Popen[str]) -> None:
-    """Stop the child's whole process group: SIGTERM, then SIGKILL after a grace period."""
+    """Stop the child's whole process group: SIGTERM, then SIGKILL after a grace period.
+
+    Windows has no SIGTERM for a process tree, so ``taskkill /T /F`` ends
+    it at once, while the child is alive to lead to the script it started.
+    Stopping only the child would leave the script running and holding the
+    output pipe open until it finished.
+    """
     if sys.platform == "win32":
-        process.terminate()
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
     else:
         try:
             os.killpg(process.pid, signal.SIGTERM)

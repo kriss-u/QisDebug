@@ -61,13 +61,17 @@ class Budget:
 
     def __init__(self, config: Config, memory: int | None = None) -> None:
         self.max_bytes = config.max_sim_memory or (memory or available_memory()) // 4
+        # perf_counter, not monotonic: on Windows monotonic moves in ~16 ms
+        # ticks, so a short timeout could look unexpired after it passed.
         self.deadline = (
-            None if config.analysis_timeout is None else time.monotonic() + config.analysis_timeout
+            None
+            if config.analysis_timeout is None
+            else time.perf_counter() + config.analysis_timeout
         )
 
     def expired(self) -> bool:
         """Return whether the analysis has run past its timeout."""
-        return self.deadline is not None and time.monotonic() > self.deadline
+        return self.deadline is not None and time.perf_counter() > self.deadline
 
     def statevector_bytes(self, num_qubits: int) -> int:
         """Return the bytes an ``num_qubits``-qubit statevector needs."""

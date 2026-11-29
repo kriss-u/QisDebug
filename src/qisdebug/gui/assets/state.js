@@ -76,7 +76,9 @@ function Picture({ load, args }) {
   }, args);
   if (image === null) return html`<p class="muted">Drawing…</p>`;
   if (image.error || image.skipped) return html`<p class="muted">Not drawn: ${image.error || image.skipped}</p>`;
-  return html`<img class="picture" src=${`data:image/png;base64,${image.png_b64}`} alt="" />`;
+  return html`
+    ${image.first_op > 0 && html`<p class="muted">Instructions ${image.first_op + 1}–${image.upto_op} of the circuit so far (the ${image.upto_op - image.first_op} before the cursor).</p>`}
+    <img class="picture" src=${`data:image/png;base64,${image.png_b64}`} alt="" />`;
 }
 
 export function StatePane({ api, program, upto, state }) {

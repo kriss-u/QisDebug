@@ -43,6 +43,15 @@ class Skip(BaseModel):
 Amplitudes = NDArray[np.complex128]
 
 
+class Instruction(BaseModel):
+    """One instruction read back from a recorded circuit's bytes (no source line)."""
+
+    name: str
+    qubits: list[int]
+    clbits: list[int] = Field(default_factory=list)
+    params: list[float | str] = Field(default_factory=list)
+
+
 class Tracked(BaseModel):
     """A live circuit as an assertion saw it: its program, length and bytes."""
 
@@ -129,12 +138,22 @@ class Adapter(Protocol):
         """Rebuild a circuit from recorded ops (standard gates only) as base64 bytes."""
         raise NotImplementedError
 
-    def draw(self, circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
-        """Return the SDK's own drawing of the first ``upto`` instructions as PNG bytes."""
+    def draw(
+        self, circuit_b64: str, upto: int | None, dark: bool, start: int = 0
+    ) -> bytes | Skip:
+        """Return the SDK's own drawing of instructions ``start`` to ``upto`` as PNG bytes."""
         raise NotImplementedError
 
-    def draw_text(self, circuit_b64: str, upto: int | None, width: int) -> str | Skip:
-        """Return the SDK's own text drawing of the first ``upto`` instructions, ``width`` wide."""
+    def instructions(self, circuit_b64: str) -> list[Instruction] | Skip:
+        """Return a recorded circuit's instructions, for circuits whose ops were not recorded.
+
+        A transpiler builds its output inside the SDK, where recording is off,
+        so only the output's bytes exist; this reads its instructions back.
+        """
+        raise NotImplementedError
+
+    def draw_text(self, circuit_b64: str, upto: int | None) -> str | Skip:
+        """Return the SDK's own text drawing of the first ``upto`` instructions, unfolded."""
         raise NotImplementedError
 
 

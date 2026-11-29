@@ -230,7 +230,9 @@ export function Circuit(props) {
     ?? placed.items.find((item) => item.kind === "group" && item.group.op_end === props.upto - 1);
   useEffect(() => {
     const el = scroller.current;
-    if (!el || !current) return;
+    if (!el) return;
+    // Before the first instruction there is no gate to follow: go to the start.
+    if (!current) { if (props.upto === 0) el.scrollLeft = 0; return; }
     const cx = x(current.col);
     if (cx < el.scrollLeft + LEFT || cx > el.scrollLeft + el.clientWidth - COL) {
       el.scrollLeft = Math.max(0, cx - el.clientWidth / 2);

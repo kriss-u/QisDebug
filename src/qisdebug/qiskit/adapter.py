@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core.adapter import Amplitudes, InstallReport, Skip, Tracked
+from ..core.adapter import Amplitudes, InstallReport, Instruction, Skip, Tracked
 from ..core.budget import Budget
 from ..core.checks import CheckContext, CheckResult
 from ..core.config import Config
@@ -133,13 +133,19 @@ class QiskitAdapter:
         """Rebuild a circuit from recorded standard-gate ops."""
         return shadow.rebuild(ops, num_qubits, num_clbits)
 
-    def draw(self, circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
-        """Return Qiskit's matplotlib drawing of a prefix as PNG bytes."""
-        return shadow.draw(circuit_b64, upto, dark)
+    def draw(
+        self, circuit_b64: str, upto: int | None, dark: bool, start: int = 0
+    ) -> bytes | Skip:
+        """Return Qiskit's matplotlib drawing of instructions ``start`` to ``upto`` as PNG bytes."""
+        return shadow.draw(circuit_b64, upto, dark, start)
 
-    def draw_text(self, circuit_b64: str, upto: int | None, width: int) -> str | Skip:
-        """Return Qiskit's text drawing of a prefix, folded at ``width`` columns."""
-        return shadow.draw_text(circuit_b64, upto, width)
+    def instructions(self, circuit_b64: str) -> list[Instruction] | Skip:
+        """Return a recorded circuit's instructions, read back from its QPY bytes."""
+        return shadow.instructions(circuit_b64)
+
+    def draw_text(self, circuit_b64: str, upto: int | None) -> str | Skip:
+        """Return Qiskit's text drawing of a prefix, unfolded."""
+        return shadow.draw_text(circuit_b64, upto)
 
     def extras(self) -> dict[str, str]:
         """Return versions of optional Qiskit packages that are installed."""

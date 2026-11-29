@@ -194,17 +194,18 @@ def circuit_source(index: RunIndex, adapter: Adapter, program: str, upto: int) -
 
 def _candidates(index: RunIndex, program: str, upto: int) -> list[str]:
     """Return bytes recorded for ``program``, then for aligned copies made late enough."""
-    own = _bytes_of(index, program)
+    own = bytes_of(index, program)
     aligned = [
         data
         for edge in index.children.get(program, [])
         if edge.via in ALIGNED_DERIVATIONS and edge.parent_version >= upto
-        for data in _bytes_of(index, edge.child)
+        for data in bytes_of(index, edge.child)
     ]
     return own + aligned
 
 
-def _bytes_of(index: RunIndex, program: str) -> list[str]:
+def bytes_of(index: RunIndex, program: str) -> list[str]:
+    """Return every recorded copy of ``program``'s circuit bytes (assertions, runs, transpiles)."""
     run = index.run
     found = [a.circuit_b64 for a in run.assertions if a.program == program and a.circuit_b64]
     found += [

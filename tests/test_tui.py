@@ -110,7 +110,7 @@ def test_layout_packs_within_groups_and_folds() -> None:
 def test_draw_keeps_the_cursor_in_view() -> None:
     """A narrow drawing still holds the cursor's column, marked with ▼, and says what is hidden."""
     many = [_op(i, "h", [i % 3], "a.py:1") for i in range(60)]
-    rows = diagram.draw(_view(many, [OpGroup(function="f", op_start=0, op_end=59)]), 30, 20)
+    rows = diagram.draw(_view(many, [OpGroup(function="f", op_start=0, op_end=59)]), 30, 40)
     assert len(rows) == 2 + 5
     assert "▼" in rows[1].plain
     assert "more" in rows[0].plain and "before" in rows[0].plain
@@ -493,6 +493,35 @@ def test_d_shows_qiskits_own_text_drawing(runs: dict[str, Path]) -> None:
     assert "q_0:" in seen["qiskit"] and "M" in seen["qiskit"]
     assert "Qiskit's drawing" in seen["head"]
     assert "q_0:" not in seen["ours"] and "M0" in seen["ours"]
+
+
+def test_transpiled_circuits_can_be_stepped_through(tmp_path: Path) -> None:
+    """A transpile output's ops are read back from its bytes, so what ran can be viewed.
+
+    The transpiler builds its output inside Qiskit, where recording is off,
+    so nothing was recorded for it; it used to show as a circuit with 0 ops.
+    """
+    run_path = record_script("buggy.py", CORPUS / "p08_stale_transpiled_circuit", tmp_path / "r")
+    overview = viewer.overview(run_path)
+    transpiled = [p for p in overview.programs if p.transpiled]
+    assert len(transpiled) == 1 and transpiled[0].ops > 0
+    run = query.load(run_path)[1]
+    view = query.program(run, transpiled[0].id)
+    assert len(view.ops) == transpiled[0].ops and all(op.at is None for op in view.ops)
+    assert views.status("isa", 1, view.ops).endswith("(made by the transpiler)")
+    assert query.state(run, transpiled[0].id, len(view.ops)).top
+
+
+def test_text_drawing_shows_its_right_end_with_wire_labels() -> None:
+    """A long unfolded drawing is cut to its last columns, the wire labels kept."""
+    lines = [
+        "     ┌───┐" + "─" * 300 + "┐",
+        "q_0: ┤ H ├" + "─" * 300 + "┤",
+        "     └───┘" + " " * 300,
+    ]
+    cut = query.right_end("\n".join(lines), 60).splitlines()
+    assert all(len(line) <= 60 for line in cut)
+    assert cut[1].startswith("q_0: ┤…") and cut[1].endswith("┤")
 
 
 def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:

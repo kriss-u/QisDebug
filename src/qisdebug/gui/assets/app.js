@@ -606,7 +606,7 @@ function App({ api }) {
                     moveTo(e.target.value, programs.find((p) => p.id === e.target.value).ops);
                     e.target.blur();
                   }}>
-            ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.executed ? ", executed" : ""})</option>`)}
+            ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.transpiled ? ", transpiled" : ""}${p.executed ? ", executed" : ""})</option>`)}
           </select>
         </div>
         <div class=${`circuit-box ${sizes.circuit ? "sized" : ""}`}
@@ -629,7 +629,7 @@ function App({ api }) {
     </main>
     <footer>
       ${cursor && view && !view.error
-        ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${cursor.line ? ` · at ${cursor.line}, which added nothing to this circuit` : currentOp ? ` · last: ${currentOp.name} at ${currentOp.at || "?"}` : ""}</span>`
+        ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${cursor.line ? ` · at ${cursor.line}, which added nothing to this circuit` : currentOp ? ` · last: ${currentOp.name} ${currentOp.at ? `at ${currentOp.at}` : "(made by the transpiler)"}` : ""}</span>`
         : html`<span>No circuit selected</span>`}
       <span class="spacer" />
       <span class="keys">← → instruction · ↑ ↓ line · [ ] skip a function's gates · Home End · drag the bars between panes to resize</span>

@@ -495,7 +495,8 @@ class QisDebugApp(App[None]):
         summary = next((p for p in circuits if p.id == program), None)
         if summary is not None:
             executed = ", executed" if summary.executed else ""
-            head.append(f" ({summary.num_qubits} qubits, {summary.ops} ops{executed})")
+            transpiled = ", transpiled" if summary.transpiled else ""
+            head.append(f" ({summary.num_qubits} qubits, {summary.ops} ops{transpiled}{executed})")
         if self.qiskit_text:
             head.append("  · Qiskit's drawing (d: back)", style="dim")
         self.query_one("#circuit-head", Static).update(head)

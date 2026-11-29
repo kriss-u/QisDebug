@@ -316,7 +316,7 @@ def draw(
         column = columns[position]
         marker.append(_centre("▼" if position == focus else " ", column.width, " ") + " ")
         _draw_column(view, column, rows, _style(column.ops, upto, target))
-    head = _titles(segments(view), columns, start, end, prefix)
+    head = _titles(segments(view), columns, (start, end), prefix, width)
     return [head, marker, *rows]
 
 
@@ -330,8 +330,14 @@ def _wires(num_qubits: int, prefix: int) -> list[Text]:
     return rows
 
 
-def _titles(names: list[Segment], columns: list[Column], start: int, end: int, prefix: int) -> Text:
-    """Return the row naming each visible function group, with how many columns are hidden."""
+def _titles(
+    names: list[Segment], columns: list[Column], window: tuple[int, int], prefix: int, width: int
+) -> Text:
+    """Return the row naming each visible function group and how many columns are hidden.
+
+    The row is cut to ``width`` so it never wraps onto the qubit rows.
+    """
+    start, end = window
     head = Text(" " * prefix)
     head.append("◀ " if start > 0 else "  ", style="dim")
     for number, span in _segment_spans(columns[start:end]):
@@ -339,8 +345,13 @@ def _titles(names: list[Segment], columns: list[Column], start: int, end: int, p
         if len(title) > span - 1:
             title = title[: max(span - 2, 0)] + "…" if span > 2 else ""
         head.append(_centre(title, span - 1, " ") + " ", style="dim")
+    notes = Text(style="dim")
     if end < len(columns):
-        head.append(f" ▶ {len(columns) - end} more", style="dim")
+        notes.append(f" ▶ {len(columns) - end} more")
     if start > 0:
-        head.append(f"  ({start} columns before)", style="dim")
+        notes.append(f"  {start} before")
+    # Titles give way first: the notes say what the window hides.
+    head.truncate(max(width - len(notes.plain), prefix + 2))
+    head.append_text(notes)
+    head.truncate(width)
     return head

@@ -154,6 +154,7 @@ class Drawing(BaseModel):
     upto_op: int
     png_b64: str | None = None
     text: str | None = None
+    first_op: int = 0
     skipped: str | None = None
 
 
@@ -396,9 +397,14 @@ def _layers(ops: list[Op]) -> list[list[int]]:
 
 
 def _groups(ops: list[Op]) -> list[OpGroup]:
+    """Return runs of ops added by one function; ops with no source line form an unnamed run.
+
+    A transpiler's output has no source lines, so its ops are one group with
+    an empty name, which the views draw without a title.
+    """
     groups: list[OpGroup] = []
     for op in ops:
-        function = op.at.function if op.at else "?"
+        function = op.at.function if op.at else ""
         file = op.at.file if op.at else None
         last = groups[-1] if groups else None
         if last is not None and last.function == function and last.file == file:
@@ -426,7 +432,8 @@ def finding_position(run: Run, finding: Finding) -> tuple[str, int] | None:
             if edge.parent == target.program and edge.at is not None:
                 if (edge.at.file, edge.at.line) == (finding.at.file, finding.at.line):
                     return edge.parent, edge.parent_version
-    return target.program, len(RunIndex(run).resolved_ops(target.program))
+    recorded = RunIndex(run).resolved_ops(target.program)
+    return target.program, len(recorded or transpiled_ops(run, target.program))
 
 
 def _bindings(run: Run, index: RunIndex) -> dict[str, list[float]]:
@@ -452,11 +459,44 @@ def _bindings(run: Run, index: RunIndex) -> dict[str, list[float]]:
     return found
 
 
+def transpiled_ops(run: Run, program_id: str) -> list[Op]:
+    """Return a transpile output's instructions, read back from its recorded bytes.
+
+    The transpiler builds its output inside the SDK, where recording is off,
+    so these have no source line. Other circuits without recorded ops give
+    an empty list.
+    """
+    if program_id not in {t.output for t in run.transpiles}:
+        return []
+    analysis = _analysis(run)
+    for data in locate.bytes_of(analysis.index, program_id):
+        found = analysis.adapter.instructions(data)
+        if isinstance(found, Skip):
+            continue
+        return [
+            Op(
+                program=program_id,
+                index=number,
+                name=item.name,
+                qubits=item.qubits,
+                clbits=item.clbits,
+                params=item.params,
+                origin="derived",
+            )
+            for number, item in enumerate(found)
+        ]
+    return []
+
+
 def program(run: Run, program_id: str) -> ProgramView:
-    """Return a program's ops with their layers, function groups and finding stops."""
+    """Return a program's ops with their layers, function groups and finding stops.
+
+    A transpile output's ops are read back from its bytes (they were never
+    recorded), so what actually ran can be stepped through too.
+    """
     index = RunIndex(run)
     resolved = locate.program_by_ref(index, program_id)
-    ops = index.resolved_ops(resolved)
+    ops = index.resolved_ops(resolved) or transpiled_ops(run, resolved)
     layers = _layers(ops)
     executed = any(item.program == resolved for e in run.executions for item in e.items)
     stops = []
@@ -580,7 +620,11 @@ def _bloch(amplitudes: Amplitudes, width: int) -> list[tuple[float, float, float
 
 
 def drawing(run: Run, program_id: str, upto: int | None = None, dark: bool = False) -> Drawing:
-    """Return the SDK's drawing of a program's first ``upto`` instructions (all if None)."""
+    """Return the SDK's drawing of the instructions before the cursor (``upto``; all if None).
+
+    At most the last ``IMAGE_WINDOW`` of them, so a long circuit stays
+    readable; ``first_op`` says where the drawing starts.
+    """
     analysis = _analysis(run)
     resolved = locate.program_by_ref(analysis.index, program_id)
     length = len(analysis.index.resolved_ops(resolved)) if upto is None else upto
@@ -588,14 +632,20 @@ def drawing(run: Run, program_id: str, upto: int | None = None, dark: bool = Fal
     circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, resolved, length)
     if circuit_b64 is None:
         return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
-    image = analysis.adapter.draw(circuit_b64, length, dark)
+    start = max(0, length - IMAGE_WINDOW)
+    image = analysis.adapter.draw(circuit_b64, length, dark, start)
     if isinstance(image, Skip):
         return view.model_copy(update={"skipped": image.reason})
-    return view.model_copy(update={"png_b64": base64.b64encode(image).decode("ascii")})
+    encoded = base64.b64encode(image).decode("ascii")
+    return view.model_copy(update={"png_b64": encoded, "first_op": start})
 
 
 def drawing_text(run: Run, program_id: str, upto: int | None = None, width: int = 80) -> Drawing:
-    """Return the SDK's text drawing of a program's first ``upto`` instructions, ``width`` wide."""
+    """Return the SDK's text drawing of the instructions before the cursor, ``width`` wide.
+
+    The drawing is unfolded and its right end (where the cursor is) shown,
+    with the wire labels, so a long circuit is one block, not hundreds.
+    """
     analysis = _analysis(run)
     resolved = locate.program_by_ref(analysis.index, program_id)
     length = len(analysis.index.resolved_ops(resolved)) if upto is None else upto
@@ -603,14 +653,33 @@ def drawing_text(run: Run, program_id: str, upto: int | None = None, width: int 
     circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, resolved, length)
     if circuit_b64 is None:
         return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
-    text = analysis.adapter.draw_text(circuit_b64, length, width)
+    text = analysis.adapter.draw_text(circuit_b64, length)
     if isinstance(text, Skip):
         return view.model_copy(update={"skipped": text.reason})
-    return view.model_copy(update={"text": text})
+    return view.model_copy(update={"text": right_end(text, width)})
+
+
+def right_end(text: str, width: int) -> str:
+    """Return an unfolded text drawing cut to its last ``width`` columns, wire labels kept.
+
+    The cursor is at the drawing's right end, so that is the part to show;
+    ``…`` marks where the cut is.
+    """
+    lines = text.splitlines()
+    starts = [
+        min((line.find(c) for c in WIRE_CHARS if c in line), default=-1) for line in lines
+    ]
+    label = max((s for s in starts if s > 0), default=0)
+    room = max(width - label - 1, 10)
+    if all(len(line) - label <= room for line in lines):
+        return text
+    return "\n".join(line[:label] + "…" + line[label:][-room:] for line in lines)
 
 
 _STATES: dict[tuple[str, int], Amplitudes | Skip] = {}
 MAX_CACHED_STATES = 16
+IMAGE_WINDOW = 40
+WIRE_CHARS = "─═┤┼├"
 
 
 def _cached_state(analysis: _Analysis, circuit_b64: str, upto: int) -> Amplitudes | Skip:

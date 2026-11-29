@@ -42,7 +42,7 @@ from typing import Any, ParamSpec, TypeVar
 
 import numpy as np
 
-from ..core.adapter import Amplitudes, Skip
+from ..core.adapter import Amplitudes, Instruction, Skip
 from ..core.budget import Budget
 from ..core.model import Op
 from . import convert
@@ -362,8 +362,33 @@ def load_circuit_file(path: Path) -> str:
 
 
 @_serialised
-def draw_text(circuit_b64: str, upto: int | None, width: int) -> str | Skip:
-    """Return Qiskit's text drawing of the first ``upto`` instructions, folded at ``width``."""
+def instructions(circuit_b64: str) -> list[Instruction] | Skip:
+    """Return a recorded circuit's instructions: name, qubit and clbit indices, parameters."""
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    found = []
+    for item in circuit.data:
+        params: list[float | str] = []
+        for value in item.operation.params:
+            try:
+                params.append(float(value))
+            except (TypeError, ValueError):
+                params.append(str(value))
+        found.append(
+            Instruction(
+                name=item.operation.name,
+                qubits=[circuit.find_bit(q).index for q in item.qubits],
+                clbits=[circuit.find_bit(c).index for c in item.clbits],
+                params=params,
+            )
+        )
+    return found
+
+
+@_serialised
+def draw_text(circuit_b64: str, upto: int | None) -> str | Skip:
+    """Return Qiskit's text drawing of the first ``upto`` instructions, unfolded (one block)."""
     circuit = _prefix(circuit_b64, upto)
     if isinstance(circuit, Skip):
         return circuit
@@ -371,14 +396,17 @@ def draw_text(circuit_b64: str, upto: int | None, width: int) -> str | Skip:
     # terminal UI's captured stdout has none; lend it a UTF-8 one meanwhile.
     stand_in = io.TextIOWrapper(io.BytesIO(), encoding="utf8")
     if getattr(sys.stdout, "encoding", None):
-        return str(circuit.draw("text", fold=max(width, 40)))
+        return str(circuit.draw("text", fold=-1))
     with contextlib.redirect_stdout(stand_in):
-        return str(circuit.draw("text", fold=max(width, 40)))
+        return str(circuit.draw("text", fold=-1))
 
 
 @_serialised
-def draw(circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
-    """Return Qiskit's matplotlib drawing of the first ``upto`` instructions as PNG bytes.
+def draw(circuit_b64: str, upto: int | None, dark: bool, start: int = 0) -> bytes | Skip:
+    """Return Qiskit's matplotlib drawing of instructions ``start`` to ``upto`` as PNG bytes.
+
+    A long circuit squeezed into one figure is unreadable, so callers draw a
+    window ending at the cursor; ``start`` is where it begins.
 
     The figure is built without pyplot, so drawing from a GUI worker thread
     never touches the process's interactive backend.
@@ -389,6 +417,11 @@ def draw(circuit_b64: str, upto: int | None, dark: bool) -> bytes | Skip:
     circuit = _prefix(circuit_b64, upto)
     if isinstance(circuit, Skip):
         return circuit
+    if start > 0:
+        window = circuit.copy_empty_like()
+        for item in circuit.data[start:]:
+            window.append(item.operation, item.qubits, item.clbits)
+        circuit = window
     from matplotlib.figure import Figure
 
     figure = Figure()

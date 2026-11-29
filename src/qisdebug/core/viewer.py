@@ -51,6 +51,7 @@ class ProgramSummary(BaseModel):
     num_clbits: int
     ops: int
     executed: bool
+    transpiled: bool = False
 
 
 class CheckRow(BaseModel):
@@ -216,6 +217,10 @@ def summarize(path: Path, run: Run) -> Overview:
         lengths[op.program] = lengths.get(op.program, 0) + 1
         if op.at is not None and op.at.file not in files:
             files.append(op.at.file)
+    outputs = {t.output for t in run.transpiles if t.output}
+    for program_id in outputs:
+        if not lengths.get(program_id):
+            lengths[program_id] = len(query.transpiled_ops(run, program_id))
     reason = rerun_refusal(run)
     return Overview(
         run_id=query.run_id(path),
@@ -237,6 +242,7 @@ def summarize(path: Path, run: Run) -> Overview:
                 num_clbits=p.num_clbits,
                 ops=lengths.get(p.id, 0),
                 executed=p.id in executed,
+                transpiled=p.id in outputs,
             )
             for p in run.programs
         ],

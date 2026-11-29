@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import TextIO
 
 from ..core.catalogue import checked, info
+from ..core.comparison import ComparisonSummary
 from ..core.checks.expectations import ExpectationReport
 from ..core.model import GROUP_TITLES, Finding, Run
 from ..core.query import (
@@ -218,6 +219,29 @@ def finding_detail(detail: FindingDetail) -> str:
         lines.extend(_op_line(op, start <= op.index <= end) for op in detail.circuit)
     if detail.state is not None:
         lines.extend(_state_lines(detail.state))
+    return "\n".join(lines)
+
+
+def comparison_summary(compared: ComparisonSummary) -> str:
+    """Return a finding's two circuits in brief: each side's gate, outcomes and state there."""
+    head = f"  compared: {compared.before.title} vs {compared.after.title}"
+    if compared.distance is not None:
+        head += f"; outcomes differ by {compared.distance:.3f} (total variation)"
+    lines = [head]
+    if compared.fidelity is not None:
+        lines.append(f"  states where they part: fidelity {compared.fidelity:.4f}")
+    elif compared.note:
+        lines.append(f"  states: {compared.note}")
+    for side in (compared.before, compared.after):
+        lines.append(f"  {side.title}: circuit {side.program}, {side.length} instructions")
+        if side.op is not None:
+            lines.append(f"    the finding's gate: {_op_line(side.op).strip()}")
+        if side.outcomes_skipped:
+            lines.append(f"    outcomes: skipped: {side.outcomes_skipped}")
+        else:
+            shown = ", ".join(f"{key} {p:.4f}" for key, p in side.outcomes)
+            lines.append(f"    outcomes: {shown}")
+        lines.extend(f"  {line}" for line in _state_lines(side.state))
     return "\n".join(lines)
 
 

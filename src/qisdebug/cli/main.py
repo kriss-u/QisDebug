@@ -52,7 +52,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..core import analyzer, query, runfile, session, viewer
+from ..core import analyzer, comparison, query, runfile, session, viewer
 from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
 from ..core.errors import QisDebugError
@@ -352,10 +352,14 @@ def _show(args: argparse.Namespace) -> int:
     path, run = query.load(args.run)
     if args.finding is not None:
         detail = query.finding_detail(run, args.finding, args.top_k)
+        compared = comparison.summary(path, run, args.finding)
         if args.json:
-            _print_json(detail.model_dump(mode="json"))
+            brief = compared.model_dump(mode="json") if compared else None
+            _print_json(detail.model_dump(mode="json") | {"comparison": brief})
         else:
             render.emit(render.finding_detail(detail))
+            if compared is not None:
+                render.emit(render.comparison_summary(compared))
         return 0
     if args.at is not None:
         view = query.ops_at(run, args.at, args.top_k, args.program)

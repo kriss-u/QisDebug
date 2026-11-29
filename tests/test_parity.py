@@ -83,6 +83,8 @@ def _check_finding(
     keys = {_key(reply["finding"]) for reply in (cli_json, gui, mcp)}
     assert keys == {_key(finding)}, keys
     assert gui["state"] == cli_json["state"]
+    assert cli_json["comparison"] == mcp["comparison"]
+    assert (cli_json["comparison"] is not None) == (finding["rule"] in ("E2", "P5"))
     head = _cli(capsys, "show", str(path), "--finding", number).splitlines()[0]
     location = f"{finding['at']['file']}:{finding['at']['line']}" if finding["at"] else "-"
     assert head == (

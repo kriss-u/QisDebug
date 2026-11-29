@@ -10,9 +10,12 @@ its exact outcomes.
 For E2 the two circuits' gates are aligned, so a position in this run's
 circuit has a matching position in the baseline's (``aligned``): a view
 moves both cursors together and :func:`pair_state` returns the two states
-there and how close they are. A transpiled circuit has other gates on other
-qubits, so a P5 comparison has no alignment and each side keeps its own
-cursor.
+there and how close they are. A transpiled circuit has other gates on
+other qubits, so a P5 comparison has no alignment and each side keeps its
+own cursor.
+
+:func:`summary` puts it in brief for the CLI (``qisdebug show --finding``)
+and agents (the MCP ``get_finding`` tool).
 """
 
 from __future__ import annotations
@@ -241,3 +244,68 @@ def _distance(before: Side, after: Side) -> float | None:
     first, second = dict(before.outcomes), dict(after.outcomes)
     keys = set(first) | set(second)
     return 0.5 * sum(abs(first.get(k, 0.0) - second.get(k, 0.0)) for k in keys)
+
+
+SUMMARY_OUTCOMES = 8
+SUMMARY_TOP_K = 4
+
+
+class SideSummary(BaseModel):
+    """One side of a comparison in brief, for the CLI and agents."""
+
+    title: str
+    run: str
+    program: str
+    length: int
+    op: query.OpView | None = None
+    outcomes: list[tuple[str, float]] = Field(default_factory=list)
+    outcomes_skipped: str | None = None
+    state: query.StateView
+
+
+class ComparisonSummary(BaseModel):
+    """A finding's two circuits in brief: the gate on each side, outcomes, and the states there.
+
+    The states are taken where the cursors start (just after the finding's
+    gate on each side, or at the ends), the point where the circuits part.
+    """
+
+    rule: str
+    before: SideSummary
+    after: SideSummary
+    distance: float | None = None
+    fidelity: float | None = None
+    note: str | None = None
+
+
+def summary(path: Path, run: Run, finding_id: str | int) -> ComparisonSummary | None:
+    """Return a finding's comparison in brief, or None if it compares no second circuit."""
+    finding = query.finding_by_id(run, finding_id)
+    if finding.target is None or finding.target.compared_with is None:
+        return None
+    compared = comparison(path, run, finding.id)
+    pair = pair_state(compared, compared.start, SUMMARY_TOP_K)
+    return ComparisonSummary(
+        rule=compared.rule,
+        before=_brief(compared.before, pair.before),
+        after=_brief(compared.after, pair.after),
+        distance=compared.distance,
+        fidelity=pair.fidelity,
+        note=pair.note,
+    )
+
+
+def _brief(side: Side, state: query.StateView) -> SideSummary:
+    """Return one side in brief: its circuit's name and length, its marked gate and outcomes."""
+    record = side.program.program
+    op = side.program.ops[side.target[0]] if side.target and side.target[0] < side.length else None
+    return SideSummary(
+        title=side.title,
+        run=side.run,
+        program=record.name or record.id,
+        length=side.length,
+        op=op,
+        outcomes=side.outcomes[:SUMMARY_OUTCOMES],
+        outcomes_skipped=side.outcomes_skipped,
+        state=state,
+    )

@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..core import query, runfile
+from ..core import comparison, query, runfile
 from ..core.checks.expectations import Expectation
 from ..core.config import Config
 from ..core.errors import QisDebugError
@@ -259,10 +259,18 @@ def list_runs(workspace: Workspace, limit: int = 10) -> dict[str, Any]:
 
 
 def get_finding(workspace: Workspace, run_id: str, finding_id: str) -> dict[str, Any]:
-    """Return one finding in full: evidence, source excerpt, call path, circuit and state."""
+    """Return one finding in full: evidence, source excerpt, call path, circuit and state.
+
+    A finding that compares two circuits (E2, P5) also has ``comparison``:
+    each side's circuit, the gate the finding points at there, its outcomes
+    and the state just after that gate, and how close the two states are.
+    """
     try:
-        _, loaded = query.load(run_id, workspace.run_dir)
-        return _reply(query.finding_detail(loaded, finding_id).model_dump(mode="json"))
+        path, loaded = query.load(run_id, workspace.run_dir)
+        detail = query.finding_detail(loaded, finding_id).model_dump(mode="json")
+        compared = comparison.summary(path, loaded, finding_id)
+        brief = compared.model_dump(mode="json") if compared else None
+        return _reply(detail | {"comparison": brief})
     except QisDebugError as error:
         return _error(error)
 

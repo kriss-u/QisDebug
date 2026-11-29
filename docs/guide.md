@@ -138,6 +138,10 @@ gate the finding points at. For E2 the gates are aligned, so left and right
 step both sides together (inside an edit the baseline side waits); for P5
 they step the transpiled side, and a click on a gate moves that side. Esc
 closes it.
+`qisdebug show RUN --finding ID` prints the same comparison in brief: each
+side's circuit, the gate the finding points at there, its outcomes and the
+state just after it, and the two states' fidelity (`--json` has it as
+`comparison`).
 
 ### The terminal view
 

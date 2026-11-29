@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from _helpers import record_and_analyze, rules
 from qiskit import QuantumCircuit, transpile
 from qiskit.circuit import Parameter
@@ -104,3 +105,30 @@ def test_correct_bit_order_read_is_not_c1() -> None:
         assert SIM.run(qc, shots=10, seed_simulator=1).result().get_counts()["01"] == 10
 
     assert "C1" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+@pytest.mark.parametrize("simulator", ["basic", "aer"])
+def test_device_transpiled_circuit_on_a_simulator_is_not_a_mismatch(simulator: str) -> None:
+    """P2 stays quiet when a circuit transpiled for a device runs on an ideal simulator."""
+    if simulator == "aer":
+        pytest.importorskip("qiskit_aer")
+    from qiskit.providers.fake_provider import GenericBackendV2
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3)
+        qc.h(0)
+        qc.cx(0, 2)
+        qc.measure(range(3), range(3))
+        device = GenericBackendV2(3, coupling_map=[[0, 1], [1, 0], [1, 2], [2, 1]], seed=1)
+        isa = transpile(qc, device, seed_transpiler=1)
+        if simulator == "aer":
+            from qiskit_aer import AerSimulator
+
+            backend = AerSimulator()
+        else:
+            backend = BasicSimulator()
+        backend.run(isa, shots=100, seed_simulator=1).result()
+
+    run = record_and_analyze(body)
+    assert "P2" not in [rule for rule, _ in rules(run)]
+    assert run.coverage.checks["P2"].startswith("ok")

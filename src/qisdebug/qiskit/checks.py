@@ -128,7 +128,10 @@ def _mismatch(
         }
         return make_finding("P2", "problem", message, execution.at, detail)
     source = transpile.target
-    if source is None:
+    # A backend without a coupling map (Qiskit's BasicSimulator, AerSimulator,
+    # any ideal simulator) runs whatever gates it supports on any qubits, and
+    # running a device-transpiled circuit on one is ordinary practice.
+    if source is None or backend.coupling is None:
         return None
     basis_differs = bool(source.basis and backend.basis and set(source.basis) != set(backend.basis))
     if _undirected(source) != _undirected(backend) or basis_differs:

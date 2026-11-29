@@ -6,6 +6,9 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.0.0 (2026-11-29)
+
+
 ## v1.0.0-beta.4 (2026-11-29)
 
 ### Bug Fixes

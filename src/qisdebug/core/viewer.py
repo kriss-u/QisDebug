@@ -168,9 +168,27 @@ def open_view(path: Path, kind: View) -> int:
             )
     elif importlib.util.find_spec("textual") is None:
         raise ExtraMissingError("tui", "the qisdebug terminal view")
-    environment = {k: v for k, v in os.environ.items() if not k.startswith("QISDEBUG")}
     command = [sys.executable, "-m", f"qisdebug.{kind}", str(path)]
-    return subprocess.run(command, env=environment, check=False).returncode
+    return subprocess.run(command, env=view_environment(), check=False).returncode
+
+
+# Settings a view needs for the analysis it may do itself; every other
+# QISDEBUG_* variable is dropped so the view does not record.
+VIEW_SETTINGS = ("QISDEBUG_BASELINE",)
+
+
+def view_environment() -> dict[str, str]:
+    """Return the environment a view process starts with.
+
+    Recording variables are removed (the view must not record itself), but
+    the baseline stays: the view may analyse the run before anything else
+    does, and without it E2 would compare with nothing.
+    """
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("QISDEBUG") or k in VIEW_SETTINGS
+    }
 
 
 def when_text(started: float, now: float | None = None) -> str:

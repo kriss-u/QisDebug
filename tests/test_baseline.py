@@ -6,11 +6,12 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from _helpers import record_path, run_cli
 from qiskit import QuantumCircuit
 from qiskit.providers.basic_provider import BasicSimulator
 
-from qisdebug.core import analyzer, runfile
+from qisdebug.core import analyzer, runfile, viewer
 from qisdebug.core.config import Config
 from qisdebug.core.model import Run
 
@@ -131,3 +132,17 @@ def test_analyze_compares_an_earlier_run_with_a_baseline(tmp_path: Path) -> None
     result = run_cli(["analyze", str(later), "--baseline-run", str(baseline)], cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     assert any(f.rule == "E2" for f in runfile.read(later).findings)
+
+
+def test_a_view_opened_by_run_keeps_the_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``run --baseline --tui``: the view may analyse first, so it must get the baseline.
+
+    Views start without QISDEBUG_* variables so they do not record; once,
+    that also dropped the baseline, and E2 said n/a in the view.
+    """
+    monkeypatch.setenv("QISDEBUG", "1")
+    monkeypatch.setenv("QISDEBUG_PID", "1")
+    monkeypatch.setenv("QISDEBUG_BASELINE", "/runs/baselines/x.qdrun")
+    environment = viewer.view_environment()
+    assert environment["QISDEBUG_BASELINE"] == "/runs/baselines/x.qdrun"
+    assert "QISDEBUG" not in environment and "QISDEBUG_PID" not in environment

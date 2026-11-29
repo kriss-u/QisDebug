@@ -10,11 +10,16 @@ abstract: >-
   (construction, transpilation and execution) without changes to the
   user's code, then reports findings: short statements of what looks
   wrong, with the numbers behind them and the line of the user's Python
-  code that caused it. Findings are read through a CLI, a desktop window,
-  or an MCP server for coding agents.
+  code that caused it. Its checks use run-time facts that static tools
+  cannot see: what actually ran, the user's own result lookups, whether a
+  transpiled circuit still does what the circuit given to the transpiler
+  does, and whether a run's outcomes changed from a saved baseline run.
+  Findings are read through a CLI, a desktop window, a terminal view, or
+  an MCP server for coding agents.
 authors:
   - given-names: Krishna
     family-names: Upadhyay
+    orcid: https://orcid.org/0009-0002-6854-3186
 doi: 10.5281/zenodo.23373538
 identifiers:
   - type: doi
@@ -26,8 +31,11 @@ license: MIT
 keywords:
   - qiskit
   - quantum computing
+  - quantum software engineering
   - debugging
   - instrumentation
   - dynamic analysis
+  - transpiler verification
+  - regression testing
 version: 1.0.0-beta.1
 date-released: "2026-11-29"

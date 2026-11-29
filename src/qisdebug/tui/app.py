@@ -40,6 +40,7 @@ from ..core.query import ProgramView, RunDiff, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
 from .circuit import CircuitView
+from .compare import ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
 from .source import SourceView
@@ -186,6 +187,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             "shift+down", f"scroll_circuit(0, {QUBIT_ROWS})", "scroll circuit down", show=False
         ),
         Binding("d", "qiskit_drawing", "Qiskit drawing"),
+        Binding("c", "compare_sides", "compare sides"),
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),
         Binding("j", "jump", "jump to difference", show=False),
@@ -308,6 +310,22 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             self._move_to(program.id, program.ops)
         elif overview.files:
             self._show_source(overview.files[0])
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Disable (and hide) the main screen's keys while the comparison screen is open."""
+        if isinstance(self.screen, ComparisonScreen):
+            return action in ("quit", "command_palette")
+        return True
+
+    def action_compare_sides(self) -> None:
+        """Show the selected finding's two circuits side by side (E2 and P5 findings)."""
+        finding = self.shown.selected
+        if self.shown.run is None or finding is None:
+            return
+        if finding.target is None or finding.target.compared_with is None:
+            self._say(f"{finding.id} does not compare two circuits; c works on E2 and P5 findings")
+            return
+        self.push_screen(ComparisonScreen(self.path, self.shown.run, finding.id))
 
     def _say(self, message: str | None) -> None:
         """Show ``message`` in the banner (or clear it)."""

@@ -62,6 +62,11 @@ The full mapping from each 0.2 name to its 1.0 replacement is in
   (E2), at the line where its state parts from the baseline's (a refactor
   earlier in the circuit is passed over). `qisdebug diff` and the Runs tab
   show everything that changed between two runs.
+- **Side-by-side comparison.** An E2 or P5 finding opens its two circuits
+  next to each other in the window (**Compare side by side**) and the
+  terminal view (`c`): the baseline's circuit and this run's, or the
+  circuit as built and the transpiled one, each with its outcomes and the
+  state at its cursor.
 - **Transpiler checks.** P5 reports a transpiled circuit that does not do
   what the circuit you gave it does, and names the first pass after which
   it differs.

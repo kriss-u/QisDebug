@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from _helpers import record_path, run_cli
+from _helpers import chain, record_path, run_cli
 from qiskit import QuantumCircuit
 from qiskit.providers.basic_provider import BasicSimulator
 
@@ -53,29 +53,6 @@ def test_a_changed_circuit_is_reported_at_its_first_differing_gate() -> None:
     assert finding.evidence["baseline"] == baseline.name
 
 
-def _chain(refactor: bool = False, swap: bool = False, angle: float = 0.7) -> Callable[[], None]:
-    """Return a body running a 3-qubit chain; each flag changes one part of it."""
-
-    def body() -> None:
-        qc = QuantumCircuit(3, 3, name="chain")
-        qc.h(0)
-        if refactor:
-            qc.h(1)
-            qc.cz(0, 1)
-            qc.h(1)
-        else:
-            qc.cx(0, 1)
-        qc.ry(angle, 2)
-        if swap:
-            qc.cx(2, 1)
-        else:
-            qc.cx(1, 2)
-        qc.measure(range(3), range(3))
-        BasicSimulator().run(qc, shots=500, seed_simulator=3).result()
-
-    return body
-
-
 def _placed(run: Run) -> tuple[object, int | None, object]:
     """Return the E2 finding's gate, op index and how it was placed."""
     finding = next(f for f in run.findings if f.rule == "E2")
@@ -90,13 +67,13 @@ def test_a_refactor_before_the_bug_is_passed_over() -> None:
     differs; simulating both circuits shows the states part only at the
     swapped CX.
     """
-    run = _against(record_path(_chain()), _chain(refactor=True, swap=True))
+    run = _against(record_path(chain()), chain(refactor=True, swap=True))
     assert _placed(run) == ("`cx` on qubits 2, 1", 5, "state")
 
 
 def test_a_changed_angle_is_found() -> None:
     """Same gates, one angle changed: the gate lists align, the states do not."""
-    run = _against(record_path(_chain()), _chain(refactor=True, angle=1.3))
+    run = _against(record_path(chain()), chain(refactor=True, angle=1.3))
     assert _placed(run) == ("`ry` on qubit 2", 4, "state")
 
 

@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from _helpers import record_and_analyze, rules
+from _helpers import drop_cx, record_and_analyze, rules
 from qiskit import QuantumCircuit, transpile
 from qiskit.circuit.library import QFTGate
 from qiskit.providers.fake_provider import GenericBackendV2
@@ -128,20 +128,9 @@ def test_a_custom_pass_that_breaks_the_circuit_is_named() -> None:
     Passes that change the circuit correctly run before and after the bad
     one, so the bisection has to pick the middle snapshot.
     """
-    from qiskit.circuit.library import CXGate, HGate
-    from qiskit.transpiler import PassManager, TransformationPass
+    from qiskit.circuit.library import HGate
+    from qiskit.transpiler import PassManager
     from qiskit.transpiler.passes import InverseCancellation, RemoveBarriers
-
-    class DropCX(TransformationPass):  # pylint: disable=too-few-public-methods
-        # A transpiler pass has one public method by design: run.
-        """Remove every CX (wrongly)."""
-
-        def run(self, dag: Any) -> Any:
-            """Remove the CX nodes."""
-            for node in list(dag.op_nodes()):
-                if isinstance(node.op, CXGate):
-                    dag.remove_op_node(node)
-            return dag
 
     def body() -> None:
         qc = QuantumCircuit(2, 2)
@@ -151,7 +140,7 @@ def test_a_custom_pass_that_breaks_the_circuit_is_named() -> None:
         qc.h(1)
         qc.h(1)
         qc.measure([0, 1], [0, 1])
-        passes = [RemoveBarriers(), DropCX(), InverseCancellation([HGate()])]
+        passes = [RemoveBarriers(), drop_cx(), InverseCancellation([HGate()])]
         PassManager(passes).run(qc)
 
     run = record_and_analyze(body)

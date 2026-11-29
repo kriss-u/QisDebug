@@ -128,6 +128,17 @@ window opens before the checks finish ("Analysing the run…") and fills in
 when they do. Drag the bars between the panes (and the one between the
 circuit and the state) to resize them; double-click a bar to reset it.
 
+An E2 or P5 finding compares two circuits, and its card has **Compare
+side by side**. That opens both over the whole window: for E2 the
+baseline's circuit next to this run's, for P5 the circuit as built next to
+the transpiled one. Each side shows its circuit, its exact outcomes and the
+state at its cursor, and the top line says how far apart the outcomes are
+and whether the two states agree there. Both cursors start just after the
+gate the finding points at. For E2 the gates are aligned, so left and right
+step both sides together (inside an edit the baseline side waits); for P5
+they step the transpiled side, and a click on a gate moves that side. Esc
+closes it.
+
 ### The terminal view
 
 Without a display (an SSH session, a container, a remote cluster), use
@@ -139,7 +150,8 @@ drawn in the terminal (the `tui` extra, which needs Textual):
 - In the source, every line with a finding is shaded by severity (red for a
   problem, amber for a warning), the selected finding's line brighter. The
   cursor's line has `▶` in the gutter.
-- The circuit is drawn in text: `■` for a control, `⊕` for an X target,
+- The circuit is drawn in text, each gate a box around its label with
+  three rows per qubit: `■` for a control, `⊕` for an X target,
   `M0` for a measurement into classical bit 0, angles as multiples of π. A
   named parameter shows the value the run bound it to, `rz(zeta=π/2)` (or
   `zeta=0|π/2` for a few values, `zeta (8 values)` for a sweep).
@@ -152,6 +164,12 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   circuit; the qubit names stay on the left and the function names and `▼`
   stay at the top. Moving the cursor brings its column back into view. `z`
   shows the circuit over the whole terminal; `z` or Esc puts the panes back.
+- `c` on an E2 or P5 finding shows its two circuits side by side, as the
+  window's **Compare side by side** does: each column a circuit, its
+  outcomes and the state at its cursor, the top line saying whether the
+  states agree. Left and right step this run's side (for E2 the baseline
+  follows); for P5, Shift+left and right step the circuit as built. Esc
+  goes back.
 - The state shows the largest amplitudes as bars with the qubit order
   labelled, then each qubit's probability of reading 1. There are no Bloch
   spheres or Qiskit drawing.

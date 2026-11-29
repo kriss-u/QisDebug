@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
-from _helpers import record_path
+from _helpers import chain, drop_cx, record_path
 from qiskit import QuantumCircuit
 from qiskit.providers.basic_provider import BasicSimulator
 
@@ -16,33 +14,10 @@ from qisdebug.core.config import Config
 from qisdebug.core.errors import QisDebugError
 
 
-def _chain(refactor: bool = False, swap: bool = False) -> Callable[[], None]:
-    """Return a body running a 3-qubit chain; ``refactor`` keeps outcomes, ``swap`` changes them."""
-
-    def body() -> None:
-        qc = QuantumCircuit(3, 3, name="chain")
-        qc.h(0)
-        if refactor:
-            qc.h(1)
-            qc.cz(0, 1)
-            qc.h(1)
-        else:
-            qc.cx(0, 1)
-        qc.ry(0.7, 2)
-        if swap:
-            qc.cx(2, 1)
-        else:
-            qc.cx(1, 2)
-        qc.measure(range(3), range(3))
-        BasicSimulator().run(qc, shots=200, seed_simulator=3).result()
-
-    return body
-
-
 def _e2() -> tuple[Path, comparison.Comparison]:
     """Record a baseline and a changed run, analyse the second against it, compare its E2."""
-    baseline = record_path(_chain())
-    path = record_path(_chain(refactor=True, swap=True))
+    baseline = record_path(chain())
+    path = record_path(chain(refactor=True, swap=True))
     run = analyzer.analyze(path, force=True, config=Config(baseline=baseline))
     finding = next(f for f in run.findings if f.rule == "E2")
     return baseline, comparison.comparison(path, run, finding.id)
@@ -78,26 +53,14 @@ def test_e2_states_agree_before_the_bug_and_not_after() -> None:
 
 def test_p5_shows_the_built_circuit_next_to_the_transpiled_one() -> None:
     """A pass that drops a CX: the built circuit has it, the transpiled one does not."""
-    from qiskit.circuit.library import CXGate
-    from qiskit.transpiler import PassManager, TransformationPass
-
-    class DropCX(TransformationPass):  # pylint: disable=too-few-public-methods
-        # A transpiler pass has one public method by design: run.
-        """Remove every CX (wrongly)."""
-
-        def run(self, dag: Any) -> Any:
-            """Remove the CX nodes."""
-            for node in list(dag.op_nodes()):
-                if isinstance(node.op, CXGate):
-                    dag.remove_op_node(node)
-            return dag
+    from qiskit.transpiler import PassManager
 
     def body() -> None:
         qc = QuantumCircuit(2, 2)
         qc.h(0)
         qc.cx(0, 1)
         qc.measure([0, 1], [0, 1])
-        PassManager([DropCX()]).run(qc)
+        PassManager([drop_cx()]).run(qc)
 
     path = record_path(body)
     run = analyzer.analyze(path, force=True)

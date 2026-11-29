@@ -8,6 +8,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import qisdebug
 from qisdebug.core.model import Op, Program, Run
@@ -75,9 +76,7 @@ def run_cli(
     )
 
 
-def run_pattern(
-    directory: Path, script: str, run_dir: Path
-) -> subprocess.CompletedProcess[str]:
+def run_pattern(directory: Path, script: str, run_dir: Path) -> subprocess.CompletedProcess[str]:
     """Run a corpus script with ``qisdebug run --json`` as its ``expected.json`` describes.
 
     A pattern with a ``baseline`` script records that first, and the script
@@ -144,3 +143,51 @@ def unanalysed_copy(run_path: Path, destination: Path) -> Path:
         }
     )
     return runfile.write(blank, destination, Redactor())
+
+
+def chain(refactor: bool = False, swap: bool = False, angle: float = 0.7) -> Callable[[], None]:
+    """Return a body running a 3-qubit circuit named ``chain``; each flag edits one part of it.
+
+    ``refactor`` writes the first CX as H, CZ, H (same behaviour), ``swap``
+    swaps the second CX's control and target, and ``angle`` is the RY angle.
+    """
+    from qiskit import QuantumCircuit
+    from qiskit.providers.basic_provider import BasicSimulator
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3, name="chain")
+        qc.h(0)
+        if refactor:
+            qc.h(1)
+            qc.cz(0, 1)
+            qc.h(1)
+        else:
+            qc.cx(0, 1)
+        qc.ry(angle, 2)
+        if swap:
+            qc.cx(2, 1)
+        else:
+            qc.cx(1, 2)
+        qc.measure(range(3), range(3))
+        BasicSimulator().run(qc, shots=500, seed_simulator=3).result()
+
+    return body
+
+
+def drop_cx() -> Any:
+    """Return a transpiler pass that (wrongly) removes every CX."""
+    from qiskit.circuit.library import CXGate
+    from qiskit.transpiler import TransformationPass
+
+    class DropCX(TransformationPass):  # pylint: disable=too-few-public-methods
+        # A transpiler pass has one public method by design: run.
+        """Remove every CX (wrongly)."""
+
+        def run(self, dag: Any) -> Any:
+            """Remove the CX nodes."""
+            for node in list(dag.op_nodes()):
+                if isinstance(node.op, CXGate):
+                    dag.remove_op_node(node)
+            return dag
+
+    return DropCX()

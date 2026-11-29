@@ -57,6 +57,32 @@ def test_dynamic_and_too_large_circuits_are_skipped() -> None:
     assert isinstance(large, Skip) and "too large" in large.reason and "GB" in large.reason
 
 
+
+def test_resets_before_any_gate_are_simulated_exactly() -> None:
+    """Resetting qubits nothing has touched does nothing (Bugs4Q 25 resets every qubit first).
+
+    A reset after a gate on the same qubit is still dynamic.
+    """
+    budget = Budget(Config())
+    fresh = QuantumCircuit(3, 3)
+    fresh.reset([0, 1, 2])
+    fresh.x([0, 1])
+    fresh.ccx(0, 1, 2)
+    fresh.measure([0, 1, 2], [0, 1, 2])
+    assert shadow.exact_distribution(_b64(fresh), None, budget) == {"111": 1.0}
+    data = _b64(fresh)
+    walked = shadow.evolve(data, None, 6, budget, lambda: True)
+    whole = shadow.prefix_state(data, 6, budget)
+    assert not isinstance(walked, Skip) and isinstance(whole, np.ndarray)
+    assert np.allclose(walked.amplitudes, whole) and abs(whole[7]) > 0.99
+
+    late = QuantumCircuit(1, 1)
+    late.h(0)
+    late.reset(0)
+    late.measure(0, 0)
+    skipped = shadow.exact_distribution(_b64(late), None, budget)
+    assert isinstance(skipped, Skip) and "dynamic" in skipped.reason
+
 def test_parameter_bindings_are_averaged() -> None:
     """A sampler PUB with two bindings averages their distributions."""
     theta = Parameter("theta")

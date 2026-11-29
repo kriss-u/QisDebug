@@ -51,6 +51,9 @@ MAX_BINDINGS = 16
 CACHED_CIRCUITS = 32
 NON_GATES = frozenset({"measure", "barrier", "delay"})
 IGNORED = frozenset({"barrier", "delay"})
+# A walk only reaches a reset that _refusal let through: one on a qubit
+# nothing had touched, which does nothing.
+WALK_SKIPS = IGNORED | {"reset"}
 DYNAMIC = frozenset(
     {"reset", "initialize", "if_else", "while_loop", "for_loop", "switch_case", "box"}
 )
@@ -159,6 +162,8 @@ def _single(circuit: Any, budget: Budget) -> dict[str, float] | Skip:
         operation = instruction.operation
         name = operation.name
         qubits = [circuit.find_bit(q).index for q in instruction.qubits]
+        if equivalence.fresh_reset(name, qubits, active):
+            continue
         if name in DYNAMIC:
             return Skip(reason=DYNAMIC_REASON)
         if name == "measure":
@@ -256,13 +261,16 @@ def _state_of(circuit: Any, budget: Budget) -> Amplitudes | Skip:
     if reason is not None:
         return Skip(reason=reason)
     gates = QuantumCircuit(max(circuit.num_qubits, 1))
+    touched: set[int] = set()
     for instruction in circuit.data:
         name = instruction.operation.name
-        if name in IGNORED:
+        qubits = [circuit.find_bit(q).index for q in instruction.qubits]
+        if name in IGNORED or equivalence.fresh_reset(name, qubits, touched):
             continue
+        touched.update(qubits)
         if name == "measure" or name in DYNAMIC:
             return Skip(reason="the circuit measures or resets before this point")
-        gates.append(instruction.operation, [circuit.find_bit(q).index for q in instruction.qubits])
+        gates.append(instruction.operation, qubits)
     try:
         return np.asarray(Statevector(gates).data, dtype=np.complex128)
     except Exception as error:  # a non-unitary or unsupported instruction
@@ -282,10 +290,16 @@ def _first_measurement(circuit_b64: str) -> int | None:
     circuit = _load(circuit_b64)
     if isinstance(circuit, Skip):
         return None
-    names = (instruction.operation.name for instruction in circuit.data)
-    return next(
-        (i for i, name in enumerate(names) if name == "measure" or name in DYNAMIC), None
-    )
+    touched: set[int] = set()
+    for index, instruction in enumerate(circuit.data):
+        name = instruction.operation.name
+        qubits = [circuit.find_bit(q).index for q in instruction.qubits]
+        if equivalence.fresh_reset(name, qubits, touched):
+            continue
+        if name == "measure" or name in DYNAMIC:
+            return index
+        touched.update(qubits)
+    return None
 
 
 @_serialised
@@ -345,7 +359,7 @@ def _step(
     while position != upto and still_wanted():
         back = upto < position
         instruction = circuit.data[position - 1 if back else position]
-        if instruction.operation.name not in IGNORED:
+        if instruction.operation.name not in WALK_SKIPS:
             matrix = statevector.matrix_of(instruction.operation)
             qubits = [circuit.find_bit(q).index for q in instruction.qubits]
             state = statevector.apply(state, matrix.conj().T if back else matrix, qubits, width)
@@ -364,7 +378,7 @@ def _walk_with_aer(circuit: Any, start: tuple[int, Amplitudes], upto: int) -> Ev
             [circuit.find_bit(q).index for q in instruction.qubits],
         )
         for instruction in span
-        if instruction.operation.name not in IGNORED
+        if instruction.operation.name not in WALK_SKIPS
     ]
     width = max(circuit.num_qubits, 1)
     return Evolved(upto, statevector.run(state, gates, width, use_aer=True))

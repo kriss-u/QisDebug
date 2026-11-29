@@ -41,6 +41,16 @@ DYNAMIC = frozenset(
 NUMPY_WORK = 2e9
 
 
+def fresh_reset(name: str, qubits: list[int], touched: set[int]) -> bool:
+    """Return whether this is a ``reset`` of qubits no earlier instruction touched.
+
+    A qubit starts in |0>, so resetting it before anything acts on it does
+    nothing; circuits that reset every qubit first (a common habit) can
+    then still be simulated exactly instead of being skipped as dynamic.
+    """
+    return name == "reset" and not touched.intersection(qubits)
+
+
 class Verdict(BaseModel):
     """Whether two circuits agree, and if not, how they differ."""
 
@@ -65,11 +75,13 @@ def _split(circuit: Any) -> _Unitary | Skip:
     gates: list[tuple[Any, list[int]]] = []
     measured: dict[int, int] = {}
     done: set[int] = set()
+    touched: set[int] = set()
     for instruction in circuit.data:
         name = instruction.operation.name
         qubits = [circuit.find_bit(q).index for q in instruction.qubits]
-        if name in IGNORED:
+        if name in IGNORED or fresh_reset(name, qubits, touched):
             continue
+        touched.update(qubits)
         if name in DYNAMIC or done.intersection(qubits):
             return Skip(reason="dynamic circuit (mid-circuit measurement, reset or control flow)")
         if name == "measure":

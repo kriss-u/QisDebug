@@ -167,3 +167,14 @@ def test_aer_walks_run_library_gates() -> None:
     assert not isinstance(walked, Skip)
     expected = shadow.prefix_state(data, None, BUDGET)
     assert isinstance(expected, np.ndarray) and np.allclose(walked.amplitudes, expected)
+
+
+def test_resets_before_any_gate_do_not_make_a_circuit_dynamic() -> None:
+    """A circuit that resets fresh qubits first is compared, not skipped as dynamic."""
+    qc = QuantumCircuit(3, 3)
+    qc.reset([0, 1, 2])
+    qc.x([0, 1])
+    qc.ccx(0, 1, 2)
+    qc.measure([0, 1, 2], [0, 1, 2])
+    verdict = equivalence.compare(qc, transpile(qc, LINE, seed_transpiler=1), BUDGET)
+    assert isinstance(verdict, equivalence.Verdict) and verdict.equivalent

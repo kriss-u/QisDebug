@@ -93,9 +93,10 @@ def test_drill_down_tools(workspace: tools.Workspace) -> None:
     view = tools.inspect(workspace, bell, "p12.py:8", top_k=100)
     assert view["chosen"]["ops"][0]["name"] == "cx"
     assert len(view["state"]["top"]) == 2
-    assert "only stage='built'" in tools.inspect(workspace, bell, "p12.py:8", stage="executed")[
-        "error"
-    ]
+    assert (
+        "only stage='built'"
+        in tools.inspect(workspace, bell, "p12.py:8", stage="executed")["error"]
+    )
 
     report = tools.check_expectation(
         workspace,
@@ -144,3 +145,53 @@ def test_missing_extra_prints_the_install_line(
     monkeypatch.setattr(mcp_entry.importlib.util, "find_spec", lambda name: None)
     assert mcp_entry.main([]) == mcp_entry.EXIT_MISSING_EXTRA
     assert 'pip install "qisdebug[mcp]"' in capsys.readouterr().err
+
+
+def test_a_crashed_script_is_never_reported_clean(workspace: tools.Workspace) -> None:
+    """A script that raises: script_failed, the exception and its line, and skipped_checks set.
+
+    In 1.0.0b2 the reply had no findings and an empty skipped_checks, which
+    the server's instructions treat as clean.
+    """
+    (workspace.root / "early.py").write_text("import qiskit_not_installed_here\n")
+    reply = tools.run(workspace, "early.py")
+    assert reply["exit_code"] == 1 and reply["script_failed"] is True
+    assert reply["script_raised"]["type"] == "ModuleNotFoundError"
+    assert reply["script_raised"]["at"]["line"] == 1
+    assert (
+        "the script raised ModuleNotFoundError at early.py:1" in reply["skipped_checks"]["script"]
+    )
+    assert reply["skipped_checks"]["S1"].startswith("n/a")
+    clean = tools.run(workspace, "p01_fixed.py")
+    assert clean["script_failed"] is False and "script" not in clean["skipped_checks"]
+
+
+def test_check_expectation_names_the_function_and_file_hash(workspace: tools.Workspace) -> None:
+    """Each point's source has its function and file hash, as get_finding's does."""
+    bell = tools.run(workspace, "p12.py")["run_id"]
+    report = tools.check_expectation(
+        workspace, bell, [{"at": "p12.py:8", "state": {"00": [HALF, 0], "11": [HALF, 0]}}]
+    )
+    source = report["results"][0]["source"]
+    assert source["function"] == "<module>" and source["sha256"]
+
+
+def test_tool_errors_are_failed_calls_and_the_server_has_a_version(
+    workspace: tools.Workspace,
+) -> None:
+    """An ``error`` reply reaches the client as isError; initialize names qisdebug's version."""
+    pytest.importorskip("mcp")
+    from mcp import Client
+
+    from qisdebug import __version__
+    from qisdebug.mcp.server import build
+
+    async def session() -> tuple[str, bool, bool]:
+        async with Client(build(workspace.root)) as client:
+            missing = await client.call_tool("run", {"script": "does_not_exist.py"})
+            listed = await client.call_tool("list_runs", {})
+            info = client.server_info
+            return (info.version if info else ""), missing.is_error, listed.is_error
+
+    version, failed, listed = asyncio.run(session())
+    assert version == __version__ and failed and not listed

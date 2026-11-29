@@ -248,7 +248,7 @@ qisdebug run --expect examples/phase_estimation_expectations.json examples/phase
 ```
 
 (`qisdebug check --expect FILE [RUN]` does the same on a run you already
-recorded.)
+recorded, and exits 3 when any point fails.)
 
 ```text
 PASS     _qpe.py:28 (eval in superposition, target |1>)  fidelity 1.0000

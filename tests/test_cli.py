@@ -221,3 +221,110 @@ def test_colour_only_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     quiet = _Terminal()
     render.emit(text, quiet)
     assert quiet.getvalue() == text + "\n"
+
+
+PRINTING = """
+from qiskit import QuantumCircuit
+from qiskit.providers.basic_provider import BasicSimulator
+
+qc = QuantumCircuit(1, 1)
+qc.h(0)
+qc.measure(0, 0)
+print("the script's own output")
+print(BasicSimulator().run(qc, shots=10, seed_simulator=1).result().get_counts())
+"""
+
+CRASHING = """
+from qiskit import QuantumCircuit
+from qiskit.primitives import StatevectorSampler
+
+qc = QuantumCircuit(2, 1)
+qc.h(0)
+qc.measure(0, 0)
+qc.cx(0, 1)
+qc.measure(1, 0)
+StatevectorSampler().run([qc], shots=10).result()
+"""
+
+
+def test_run_json_prints_only_json_on_stdout(tmp_path: Path) -> None:
+    """With --json the script's prints go to stderr, so stdout parses as one JSON document."""
+    (tmp_path / "printing.py").write_text(PRINTING, encoding="utf-8")
+    result = run_cli(["run", "--json", "printing.py"], cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    summary = json.loads(result.stdout)
+    assert summary["exit_code"] == 0 and summary["raised"] is None
+    assert "the script's own output" in result.stderr
+    assert "the script's own output" in summary["stdout_tail"]
+
+
+def test_a_script_that_raises_says_so_and_still_checks_its_circuits(tmp_path: Path) -> None:
+    """The headline names the exception and the user's line; S3 still reads the circuit."""
+    (tmp_path / "crashing.py").write_text(CRASHING, encoding="utf-8")
+    text = run_cli(["run", "crashing.py"], cwd=tmp_path)
+    assert text.returncode == 1
+    assert "the script raised QiskitError at crashing.py:10" in text.stderr
+    assert "S3" in text.stderr
+    summary = json.loads(run_cli(["run", "--json", "crashing.py"], cwd=tmp_path).stdout)
+    assert summary["raised"]["type"] == "QiskitError" and summary["raised"]["at"]["line"] == 10
+
+
+def test_nothing_checked_lists_each_reason(tmp_path: Path) -> None:
+    """ "nothing could be checked" is followed by each check's reason, not by nothing."""
+    (tmp_path / "early.py").write_text("raise RuntimeError('before any circuit')\n")
+    result = run_cli(["run", "early.py"], cwd=tmp_path)
+    assert "nothing could be checked" in result.stderr
+    assert "the script raised RuntimeError at early.py:1" in result.stderr
+    assert "n/a      S1" in result.stderr and "n/a      P1" in result.stderr
+
+
+def test_show_finding_takes_the_rule_the_table_prints(
+    capsys: pytest.CaptureFixture[str], p01_run: Path
+) -> None:
+    """``--finding S1`` works when the run has one S1 finding (the table prints ``S1``)."""
+    code, out, _ = _main(capsys, "show", str(p01_run), "--finding", "S1")
+    assert code == 0 and out.startswith("S1-1  PROBLEM  S1")
+
+
+def test_show_finding_with_several_of_one_rule_lists_their_ids(tmp_path: Path) -> None:
+    """With two S1 findings, the rule alone is ambiguous: the error lists both ids."""
+    script = tmp_path / "two.py"
+    script.write_text(
+        "from qiskit import QuantumCircuit\n"
+        "a = QuantumCircuit(1)\nb = QuantumCircuit(1)\nb.h(0)\n"
+        "a.compose(b)\na.compose(b)\n",
+        encoding="utf-8",
+    )
+    path = record_script("two.py", tmp_path, tmp_path / "runs")
+    result = run_cli(["show", str(path), "--finding", "S1"], cwd=tmp_path)
+    assert result.returncode == 2 and "2 findings of S1; give one id: S1-1, S1-2" in result.stderr
+
+
+def test_check_exits_3_when_an_expectation_fails(tmp_path: Path, p01_run: Path) -> None:
+    """A failing expectation makes ``qisdebug check`` exit 3, like ``--fail-on-findings``."""
+    view = viewer.overview(p01_run)
+    finding = view.findings[0]
+    assert finding.at is not None
+    at = f"{finding.at.file}:{finding.at.line}"
+    failing = tmp_path / "failing.json"
+    failing.write_text(json.dumps({"expectations": [{"at": at, "state": {"11": 1.0}}]}))
+    result = run_cli(["check", "--expect", str(failing), str(p01_run)], cwd=tmp_path)
+    assert result.returncode == cli.EXIT_FINDINGS and "1 failed" in result.stdout
+
+
+def test_the_version_is_in_pep_440_form() -> None:
+    """``__version__`` is canonical PEP 440 (``1.0.0b2``), as pip and the metadata show it."""
+    from packaging.version import Version
+
+    assert str(Version(__version__)) == __version__
+
+
+def test_the_release_build_writes_pep_440_versions() -> None:
+    """The release step turns semantic-release's ``1.0.0-beta.2`` into ``1.0.0b2``."""
+    import runpy
+
+    script = Path(__file__).resolve().parent.parent / ".github" / "scripts" / "pep440_version.py"
+    pep440 = runpy.run_path(str(script))["pep440"]
+    assert pep440("1.0.0-beta.2") == "1.0.0b2"
+    assert pep440("1.1.0-rc.1") == "1.1.0rc1"
+    assert pep440("1.0.0") == "1.0.0"

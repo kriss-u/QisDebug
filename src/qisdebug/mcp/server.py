@@ -2,17 +2,26 @@
 
 Each registered function is a typed wrapper around :mod:`.tools`, bound to
 the workspace the server was started in, so the SDK can derive the tool's
-input schema from its signature.
+input schema from its signature. A reply that carries ``error`` (a script
+that is not there, a line that added nothing) is raised as the SDK's
+``ToolError``, so clients receive it as a failed call (``isError``), not as
+a result.
 """
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
+from .. import __version__
 from . import tools
+
+Tool = Callable[..., dict[str, Any]]
 
 INSTRUCTIONS = """\
 QisDebug records a Qiskit script without changing it and reports findings:
@@ -28,15 +37,30 @@ Workflow:
    built and the state after it.
 
 Never report a script as correct while skipped_checks is non-empty: those
-checks did not run. Treat warnings as leads, not conclusions. Basis labels
-put qubit 0 on the right.
+checks did not run. When script_failed is true the script did not finish
+(script_raised gives the exception and the user's line), so the findings
+cover only what ran before it. Treat warnings as leads, not conclusions.
+Basis labels put qubit 0 on the right.
 """
+
+
+def failing_on_error(tool: Tool) -> Tool:
+    """Return ``tool`` with a reply that carries ``error`` raised as a ``ToolError``."""
+
+    @functools.wraps(tool)
+    def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        reply = tool(*args, **kwargs)
+        if "error" in reply:
+            raise ToolError(str(reply["error"]))
+        return reply
+
+    return wrapper
 
 
 def build(root: Path) -> MCPServer:
     """Return a server whose tools work inside ``root``."""
     workspace = tools.Workspace.at(root)
-    server = MCPServer(name="qisdebug", instructions=INSTRUCTIONS)
+    server = MCPServer(name="qisdebug", instructions=INSTRUCTIONS, version=__version__)
 
     def run(
         script: str,
@@ -85,7 +109,7 @@ def build(root: Path) -> MCPServer:
         return tools.diff_runs(workspace, run_a, run_b)
 
     for function in (run, list_runs, get_finding, inspect, check_expectation, diff_runs):
-        server.add_tool(function)
+        server.add_tool(failing_on_error(function))
     return server
 
 

@@ -5,7 +5,7 @@ they can be drawn on pywebview's worker threads. The probability bars and
 amplitude table are drawn by the page itself; this module draws what needs
 3D: one Bloch sphere per qubit, from the vectors in
 :class:`qisdebug.core.query.StateView`. Qiskit's own circuit drawing comes
-from :func:`qisdebug.core.query.drawing`, since only the adapter may import
+from :func:`qisdebug.core.drawings.drawing`, since only the adapter may import
 Qiskit.
 """
 

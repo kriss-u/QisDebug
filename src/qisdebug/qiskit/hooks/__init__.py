@@ -20,7 +20,7 @@ from ...core.recorder import OpRecord, Recorder
 from ...core.source import SourceLocator
 from .. import convert
 
-_QISDEBUG_DIR = str(Path(__file__).resolve().parent.parent.parent) + os.sep
+QISDEBUG_DIR = str(Path(__file__).resolve().parent.parent.parent) + os.sep
 _CONTROL_FLOW_DIR = os.sep.join(("qiskit", "circuit", "controlflow")) + os.sep
 
 Site = tuple[SourceLoc, list[SourceLoc]]
@@ -73,7 +73,7 @@ class HookContext:
             if self.locator.is_user_code(code):
                 return self.locator.call_site(current)
             filename = code.co_filename
-            if not filename.startswith(_QISDEBUG_DIR) and _CONTROL_FLOW_DIR not in filename:
+            if not filename.startswith(QISDEBUG_DIR) and _CONTROL_FLOW_DIR not in filename:
                 owner = current.f_locals.get("self")
                 if owner is not circuit and getattr(owner, "circuit", None) is not circuit:
                     return None

@@ -90,7 +90,8 @@ def test_expectations_localize_the_bug(directory: Path, role: str, tmp_path: Pat
     checked = run_cli(
         ["check", str(run_path), "--expect", str(expect_file), "--json"], cwd=directory
     )
-    assert checked.returncode == 0, checked.stderr
     report = json.loads(checked.stdout)
+    failing = report["first_failing"] is not None
+    assert checked.returncode == (3 if failing else 0), checked.stderr
     assert report["first_failing"] == spec["with_expectations"]["first_failing"], report
     assert report["skipped"] == 0, report

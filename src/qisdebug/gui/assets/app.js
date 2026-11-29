@@ -585,6 +585,7 @@ function App({ api }) {
       <div class="banner">A newer run of this script was recorded (${whenText(newer[0].started)}).
         <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
     ${message && html`<div class="banner warn" onClick=${() => setMessage(null)}>${message}</div>`}
+    ${ov.raised && html`<div class="banner warn">${ov.raised[0].toUpperCase() + ov.raised.slice(1)}.</div>`}
     ${ov.analysis.state === "failed" && html`<div class="banner warn">Analysis failed${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
     ${ov.analysis.state !== "done" && ov.analysis.state !== "failed" && html`<div class="banner">Analysing the run… findings appear when the checks finish.</div>`}
     <main ref=${mainRef} style=${{ gridTemplateColumns: columns }}>

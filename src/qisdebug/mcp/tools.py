@@ -31,9 +31,11 @@ from pathlib import Path
 from typing import Any
 
 from ..core import comparison, query, runfile
+from ..core.catalogue import checked
 from ..core.checks.expectations import Expectation
 from ..core.config import Config
 from ..core.errors import QisDebugError
+from ..core.model import ScriptError
 from ..core.redact import Redactor
 
 TOP_FINDINGS = 10
@@ -80,10 +82,14 @@ def _compact(run_path: Path, summary: dict[str, Any]) -> dict[str, Any]:
     coverage = summary.get("coverage", {})
     checks = coverage.get("checks", {}) if isinstance(coverage, dict) else {}
     problems = sum(1 for f in findings if f.get("severity") == "problem")
+    raised = summary.get("raised")
+    exit_code = summary.get("exit_code")
     return {
         "run_id": query.run_id(run_path),
         "analysis": summary.get("analysis"),
-        "exit_code": summary.get("exit_code"),
+        "exit_code": exit_code,
+        "script_failed": exit_code not in (0, None) or raised is not None,
+        "script_raised": raised,
         "verdict": {"problems": problems, "warnings": len(findings) - problems},
         "findings": [
             {
@@ -96,11 +102,28 @@ def _compact(run_path: Path, summary: dict[str, Any]) -> dict[str, Any]:
             for f in findings[:TOP_FINDINGS]
         ],
         "more_findings": max(0, len(findings) - TOP_FINDINGS),
-        "skipped_checks": {k: v for k, v in checks.items() if str(v).startswith("skipped")},
+        "skipped_checks": _not_checked(checks, raised),
         "hooks_not_attached": [
             name for name, ok in (coverage.get("hooks") or {}).items() if not ok
         ],
     }
+
+
+def _not_checked(checks: dict[str, Any], raised: dict[str, Any] | None) -> dict[str, str]:
+    """Return what was not checked: skipped checks, the script's exception, and n/a reasons.
+
+    The n/a reasons are added only when no check ran at all.
+
+    An agent is told never to call a script correct while this is non-empty,
+    so a script that raised, or one in which nothing could be checked, must
+    never come back with it empty.
+    """
+    found = {k: str(v) for k, v in checks.items() if str(v).startswith("skipped")}
+    if raised is not None:
+        found["script"] = ScriptError.model_validate(raised).describe()
+    if not any(checked(str(v)) for v in checks.values()):
+        found.update({k: str(v) for k, v in checks.items() if str(v).startswith("n/a")})
+    return found
 
 
 def _tail(text: str) -> list[str]:
@@ -227,6 +250,8 @@ def _run_reply(workspace: Workspace, stdout: str, compared: Path | None) -> dict
     """Return the run's compact verdict (and baseline diff) from ``qisdebug run``'s stdout."""
     output, summary = _split_output(stdout)
     reply: dict[str, Any] = {"stdout_tail": _tail(output)}
+    if summary is not None and summary.get("stdout_tail"):
+        reply["stdout_tail"] = summary["stdout_tail"]
     if summary is None:
         reply["run_id"] = None
         reply["note"] = "the script ended without a run summary; see stderr"

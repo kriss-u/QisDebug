@@ -33,7 +33,7 @@ from textual.widget import Widget
 from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
-from ..core import query, runfile, viewer
+from ..core import drawings, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Finding, Run
 from ..core.query import ProgramView, RunDiff, StateView
@@ -340,6 +340,9 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             parts.append(Text("Running the script again…", style="yellow"))
         if self.message:
             parts.append(Text(self.message, style="yellow"))
+        overview = self.shown.overview
+        if overview is not None and overview.raised:
+            parts.append(Text(overview.raised[:1].upper() + overview.raised[1:], style="red"))
         if self.shown.newer:
             newest = self.shown.newer[0].id
             parts.append(Text(f"A newer run of this script was recorded: {newest}  (o opens it)"))
@@ -454,7 +457,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.shown.run is None:
             return
         try:
-            drawn = query.drawing_text(self.shown.run, program, upto, width)
+            drawn = drawings.drawing_text(self.shown.run, program, upto, width)
             shown = Text(drawn.text) if drawn.text else Text(f"Not drawn: {drawn.skipped}", "dim")
         except QisDebugError as error:
             shown = Text(str(error), style="yellow")

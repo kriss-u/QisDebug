@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 from _helpers import record_and_analyze, rules
 from qiskit import QuantumCircuit, transpile
 from qiskit.circuit import Parameter
+from qiskit.exceptions import QiskitError
+from qiskit.primitives import StatevectorSampler
 from qiskit.providers.basic_provider import BasicSimulator
+from qiskit.quantum_info import Clifford, DensityMatrix, Operator, Statevector
 
 SIM = BasicSimulator()
 
@@ -132,3 +137,69 @@ def test_device_transpiled_circuit_on_a_simulator_is_not_a_mismatch(simulator: s
     run = record_and_analyze(body)
     assert "P2" not in [rule for rule, _ in rules(run)]
     assert run.coverage.checks["P2"].startswith("ok")
+
+
+CONSUMERS: dict[str, Callable[[QuantumCircuit], object]] = {
+    "Statevector": Statevector,
+    "Statevector.from_instruction": Statevector.from_instruction,
+    "Statevector.evolve": lambda circuit: Statevector.from_label("000").evolve(circuit),
+    "DensityMatrix": DensityMatrix,
+    "Operator": Operator,
+    "to_gate": lambda circuit: circuit.to_gate(),
+}
+
+
+@pytest.mark.parametrize("consume", CONSUMERS.values(), ids=CONSUMERS.keys())
+def test_handing_a_derived_circuit_to_quantum_info_is_a_use(
+    consume: Callable[[QuantumCircuit], object],
+) -> None:
+    """``full = prep.compose(other)`` read by ``Statevector(full)`` and the like is not S1.
+
+    1.0.0b2 reported S1 (a problem) here: only runs, transpiles and
+    derivations counted as uses.
+    """
+
+    def body() -> None:
+        prep = QuantumCircuit(3)
+        prep.x(0)
+        other = QuantumCircuit(3)
+        other.h(range(3))
+        full = prep.compose(other)
+        assert full is not None
+        consume(full)
+
+    run = record_and_analyze(body)
+    assert "S1" not in [rule for rule, _ in rules(run)]
+    assert run.uses and run.uses[0].at is not None
+
+
+def test_a_clifford_read_is_a_use_and_unused_results_still_are_found() -> None:
+    """``Clifford(qc)`` is a use too; a compose result nobody reads is still S1."""
+
+    def body() -> None:
+        base = QuantumCircuit(2)
+        base.h(0)
+        extra = QuantumCircuit(2)
+        extra.cx(0, 1)
+        Clifford(base.compose(extra))
+        base.compose(extra)
+
+    run = record_and_analyze(body)
+    assert [rule for rule, _ in rules(run)].count("S1") == 1
+    assert [use.via for use in run.uses] == ["Clifford"]
+
+
+def test_structure_checks_read_a_circuit_whose_results_never_came_back() -> None:
+    """``result()`` raising (a mid-circuit measurement the sampler refuses) does not hide S3/S4."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 2)
+        qc.h(0)
+        qc.measure(0, 0)
+        qc.cx(0, 1)
+        qc.measure(1, 0)
+        with pytest.raises(QiskitError, match="mid-circuit"):
+            StatevectorSampler().run([qc], shots=10).result()
+
+    found = [rule for rule, _ in rules(record_and_analyze(body))]
+    assert "S3" in found and "S4" in found

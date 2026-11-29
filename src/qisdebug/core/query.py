@@ -15,7 +15,6 @@ the file may have changed (and gained a secret) after the run was recorded.
 
 from __future__ import annotations
 
-import base64
 import cmath
 import hashlib
 import json
@@ -148,17 +147,6 @@ class StateView(BaseModel):
     bloch: list[tuple[float, float, float]] = Field(default_factory=list)
     skipped: str | None = None
     bit_order: str = "qubit 0 is the rightmost character of each basis label"
-
-
-class Drawing(BaseModel):
-    """The SDK's own drawing of a program prefix, as base64 PNG bytes or as text."""
-
-    program: str
-    upto_op: int
-    png_b64: str | None = None
-    text: str | None = None
-    first_op: int = 0
-    skipped: str | None = None
 
 
 class HitView(BaseModel):
@@ -300,13 +288,24 @@ def coverage(run: Run) -> Coverage:
 
 
 def finding_by_id(run: Run, finding_id: str | int) -> Finding:
-    """Return a finding by id (``S1-1``) or by its 1-based position in the list."""
+    """Return a finding by id (``S1-1``), by its rule when one finding has it, or by position.
+
+    The findings table prints the rule (``S1``), so that works as a name
+    while it is unambiguous; with several findings of one rule the error
+    lists their ids.
+    """
     text = str(finding_id)
     for finding in run.findings:
         if finding.id == text:
             return finding
     if text.isdigit() and 1 <= int(text) <= len(run.findings):
         return run.findings[int(text) - 1]
+    same_rule = [f for f in run.findings if f.rule == text.upper()]
+    if len(same_rule) == 1:
+        return same_rule[0]
+    if same_rule:
+        ids = ", ".join(f.id for f in same_rule)
+        raise QisDebugError(f"{len(same_rule)} findings of {text.upper()}; give one id: {ids}")
     known = ", ".join(f.id for f in run.findings) or "none"
     raise QisDebugError(f"no finding '{finding_id}' in this run (findings: {known})")
 
@@ -475,7 +474,7 @@ def transpiled_ops(run: Run, program_id: str) -> list[Op]:
     """
     if program_id not in {t.output for t in run.transpiles}:
         return []
-    analysis = _analysis(run)
+    analysis = analysis_of(run)
     for data in locate.bytes_of(analysis.index, program_id):
         found = analysis.adapter.instructions(data)
         if isinstance(found, Skip):
@@ -554,7 +553,7 @@ def transpile(run: Run, program_id: str) -> list[Transpile]:
 
 
 @dataclass(frozen=True)
-class _Analysis:
+class Analysis:
     """The index, adapter and budget a reader needs to simulate, created once per run."""
 
     index: RunIndex
@@ -562,23 +561,23 @@ class _Analysis:
     budget: Budget
 
     @classmethod
-    def of(cls, run: Run) -> _Analysis:
+    def of(cls, run: Run) -> Analysis:
         """Build the index and load the adapter that recorded ``run``."""
         return cls(RunIndex(run), load_adapter(run.manifest.adapter), Budget(Config.from_env()))
 
 
-_ANALYSES: dict[int, tuple[Run, _Analysis]] = {}
+_ANALYSES: dict[int, tuple[Run, Analysis]] = {}
 MAX_CACHED_RUNS = 8
 
 
-def _analysis(run: Run) -> _Analysis:
+def analysis_of(run: Run) -> Analysis:
     """Return the cached adapter and index for ``run`` (the same object, not an equal one)."""
     cached = _ANALYSES.get(id(run))
     if cached is not None and cached[0] is run:
         return cached[1]
     if len(_ANALYSES) >= MAX_CACHED_RUNS:
         _ANALYSES.pop(next(iter(_ANALYSES)))
-    analysis = _Analysis.of(run)
+    analysis = Analysis.of(run)
     _ANALYSES[id(run)] = (run, analysis)
     return analysis
 
@@ -630,7 +629,7 @@ def amplitudes(
     run: Run, program_id: str, upto: int, still_wanted: Callable[[], bool] = lambda: True
 ) -> Amplitudes | Skip:
     """Return the whole state after the first ``upto`` instructions, or why it cannot be had."""
-    analysis = _analysis(run)
+    analysis = analysis_of(run)
     circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, program_id, upto)
     if circuit_b64 is None:
         return Skip(reason="no recorded circuit bytes hold this point")
@@ -643,7 +642,7 @@ def outcomes(run: Run, program_id: str, upto: int) -> dict[str, float] | Skip:
     Keyed like the SDK's counts when the prefix measures, otherwise by basis
     state over all qubits.
     """
-    analysis = _analysis(run)
+    analysis = analysis_of(run)
     circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, program_id, upto)
     if circuit_b64 is None:
         return Skip(reason="no recorded circuit bytes hold this point")
@@ -702,63 +701,6 @@ def _bloch(
     return vectors
 
 
-def drawing(run: Run, program_id: str, upto: int | None = None, dark: bool = False) -> Drawing:
-    """Return the SDK's drawing of the instructions before the cursor (``upto``; all if None).
-
-    At most the last ``IMAGE_WINDOW`` of them, so a long circuit stays
-    readable; ``first_op`` says where the drawing starts.
-    """
-    analysis = _analysis(run)
-    resolved = locate.program_by_ref(analysis.index, program_id)
-    length = len(analysis.index.resolved_ops(resolved)) if upto is None else upto
-    view = Drawing(program=resolved, upto_op=length)
-    circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, resolved, length)
-    if circuit_b64 is None:
-        return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
-    start = max(0, length - IMAGE_WINDOW)
-    image = analysis.adapter.draw(circuit_b64, length, dark, start)
-    if isinstance(image, Skip):
-        return view.model_copy(update={"skipped": image.reason})
-    encoded = base64.b64encode(image).decode("ascii")
-    return view.model_copy(update={"png_b64": encoded, "first_op": start})
-
-
-def drawing_text(run: Run, program_id: str, upto: int | None = None, width: int = 80) -> Drawing:
-    """Return the SDK's text drawing of the instructions before the cursor, ``width`` wide.
-
-    The drawing is unfolded and its right end (where the cursor is) shown,
-    with the wire labels, so a long circuit is one block, not hundreds.
-    """
-    analysis = _analysis(run)
-    resolved = locate.program_by_ref(analysis.index, program_id)
-    length = len(analysis.index.resolved_ops(resolved)) if upto is None else upto
-    view = Drawing(program=resolved, upto_op=length)
-    circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, resolved, length)
-    if circuit_b64 is None:
-        return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
-    text = analysis.adapter.draw_text(circuit_b64, length)
-    if isinstance(text, Skip):
-        return view.model_copy(update={"skipped": text.reason})
-    return view.model_copy(update={"text": right_end(text, width)})
-
-
-def right_end(text: str, width: int) -> str:
-    """Return an unfolded text drawing cut to its last ``width`` columns, wire labels kept.
-
-    The cursor is at the drawing's right end, so that is the part to show;
-    ``…`` marks where the cut is.
-    """
-    lines = text.splitlines()
-    starts = [
-        min((line.find(c) for c in WIRE_CHARS if c in line), default=-1) for line in lines
-    ]
-    label = max((s for s in starts if s > 0), default=0)
-    room = max(width - label - 1, 10)
-    if all(len(line) - label <= room for line in lines):
-        return text
-    return "\n".join(line[:label] + "…" + line[label:][-room:] for line in lines)
-
-
 # States computed so far: per circuit (its bytes), after how many instructions.
 # The most recently used circuit is last.
 _STATES: dict[str, dict[int, Amplitudes]] = {}
@@ -768,12 +710,10 @@ MOVED_ON = "not computed: the cursor moved on"
 # states consistent. A request waiting here makes the one running stop at
 # its next instruction (it is no longer wanted), so the wait is short.
 _STATES_LOCK = threading.Lock()
-IMAGE_WINDOW = 40
-WIRE_CHARS = "─═┤┼├"
 
 
 def _cached_state(
-    analysis: _Analysis, circuit_b64: str, upto: int, still_wanted: Callable[[], bool]
+    analysis: Analysis, circuit_b64: str, upto: int, still_wanted: Callable[[], bool]
 ) -> Amplitudes | Skip:
     """Return the state after ``upto`` instructions, stepped from the nearest saved one."""
     with _STATES_LOCK:
@@ -781,7 +721,7 @@ def _cached_state(
 
 
 def _stepped_state(
-    analysis: _Analysis, circuit_b64: str, upto: int, still_wanted: Callable[[], bool]
+    analysis: Analysis, circuit_b64: str, upto: int, still_wanted: Callable[[], bool]
 ) -> Amplitudes | Skip:
     """Step to ``upto`` from the nearest saved state (or from zero) and save the result."""
     saved = _STATES.pop(circuit_b64, {})
@@ -881,7 +821,7 @@ def check_expectations(
     run: Run, expectations: list[Expectation], base_dir: Path | None = None
 ) -> ExpectationReport:
     """Evaluate expectations at points of the run and report the first one that fails."""
-    analysis = _analysis(run)
+    analysis = analysis_of(run)
     return evaluate(analysis.index, analysis.adapter, expectations, analysis.budget, base_dir)
 
 

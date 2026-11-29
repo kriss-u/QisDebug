@@ -133,6 +133,7 @@ class Overview(BaseModel):
     can_rerun: bool = False
     rerun_refused: str | None = None
     baseline: str | None = None
+    raised: str | None = None
 
     @property
     def analysing(self) -> bool:
@@ -290,6 +291,7 @@ def summarize(path: Path, run: Run) -> Overview:
         can_rerun=reason is None,
         rerun_refused=reason,
         baseline=os.environ.get("QISDEBUG_BASELINE") or None,
+        raised=run.manifest.raised.describe() if run.manifest.raised else None,
     )
 
 

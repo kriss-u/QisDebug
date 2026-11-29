@@ -49,22 +49,34 @@ def _measured_at(ops: list[Op]) -> SourceLoc | None:
 
 
 def _measured_programs(index: RunIndex) -> Iterable[tuple[str, list[Op]]]:
+    """Yield each circuit sent to run that measures, as it was built, once per version.
+
+    A run whose results never came back (the script raised in ``result()``)
+    still counts: these checks read the circuit, not its outcomes.
+    """
     seen: set[tuple[str, int]] = set()
-    for _, _, item in index.measured_items():
+    for _, _, item in index.submitted_items():
         logical = index.logical_ops(item)
         if logical is None:
             continue
         program_id, ops = logical
         key = (program_id, len(ops))
+        if not any(op.name == "measure" for op in ops):
+            continue
         if key not in seen:
             seen.add(key)
             yield program_id, ops
 
 
 def unused_result(context: CheckContext) -> CheckResult:
-    """S1: a derived circuit that is never run, transpiled, composed, derived from or extended."""
+    """S1: a derived circuit that is never run, transpiled, composed, derived from or extended.
+
+    Handing it to ``Statevector``, ``Operator`` and the like (a recorded
+    use) counts as using it.
+    """
     run = context.run
     used = {item.program for e in run.executions for item in e.items}
+    used |= {use.program for use in run.uses}
     used |= {t.input for t in run.transpiles}
     used |= {edge.parent for edge in run.lineage if edge.parent != edge.child}
     used |= {edge.other for edge in run.lineage if edge.other}

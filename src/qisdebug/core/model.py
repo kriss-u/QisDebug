@@ -67,8 +67,28 @@ class AnalysisState(_Model):
     error: str | None = None
 
 
+class ScriptError(_Model):
+    """The exception that ended the recorded script: its type, message and the user's line."""
+
+    type: str
+    message: str
+    at: SourceLoc | None = None
+
+    def describe(self) -> str:
+        """Return one line saying the script raised, where, and what that means for the checks."""
+        where = f" at {self.at.file}:{self.at.line}" if self.at is not None else ""
+        return (
+            f"the script raised {self.type}{where} ({self.message}); "
+            "the checks saw only what ran before it"
+        )
+
+
 class Manifest(_Model):
-    """Who recorded the run, how, and with what."""
+    """Who recorded the run, how, and with what.
+
+    ``raised`` is set when the script ended with an uncaught exception, so
+    every surface can say the checks saw only what ran before it.
+    """
 
     qisdebug: str
     python: str
@@ -82,6 +102,7 @@ class Manifest(_Model):
     started: float
     ended: float | None = None
     started_by: Literal["start", "env", "run"] = "start"
+    raised: ScriptError | None = None
     analysis: AnalysisState = Field(default_factory=AnalysisState)
 
 
@@ -248,6 +269,20 @@ class Read(_Model):
     at: SourceLoc
 
 
+class Use(_Model):
+    """A circuit the user's code handed on, other than to run or transpile it.
+
+    ``Statevector(qc)``, ``Operator(qc)``, ``qc.to_gate()`` and the like:
+    the circuit is used, so S1 does not report it as never used. ``via``
+    names what the user called (``Statevector``).
+    """
+
+    program: str
+    version: int
+    via: str
+    at: SourceLoc | None = None
+
+
 class Assertion(_Model):
     """An expectation recorded by an ``assert_*`` call.
 
@@ -344,6 +379,7 @@ class Run(_Model):
     transpiles: list[Transpile] = Field(default_factory=list)
     executions: list[Execution] = Field(default_factory=list)
     reads: list[Read] = Field(default_factory=list)
+    uses: list[Use] = Field(default_factory=list)
     assertions: list[Assertion] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     coverage: Coverage = Field(default_factory=Coverage)

@@ -34,6 +34,7 @@ from .model import (
     Run,
     SourceLoc,
     Transpile,
+    Use,
 )
 
 MAX_HOOK_ERRORS = 50
@@ -75,6 +76,15 @@ class ProgramRecord:
 
 
 @dataclass
+class _Observed:
+    """What the user's code did with circuits and results: lookups, uses and assertions."""
+
+    reads: list[Read] = field(default_factory=list)
+    uses: list[Use] = field(default_factory=list)
+    assertions: list[Assertion] = field(default_factory=list)
+
+
+@dataclass
 class _State:
     """Everything the recorder accumulates."""
 
@@ -83,8 +93,7 @@ class _State:
     lineage: list[Lineage] = field(default_factory=list)
     transpiles: list[Transpile] = field(default_factory=list)
     executions: list[Execution] = field(default_factory=list)
-    reads: list[Read] = field(default_factory=list)
-    assertions: list[Assertion] = field(default_factory=list)
+    observed: _Observed = field(default_factory=_Observed)
 
 
 class Recorder:
@@ -217,19 +226,25 @@ class Recorder:
     def add_read(self, record: Read) -> None:
         """Record a counts key the user's code looked up."""
         with self._lock:
-            self._state.reads.append(record)
+            self._state.observed.reads.append(record)
         self._notify("read", record)
+
+    def add_use(self, record: Use) -> None:
+        """Record a circuit the user's code handed on (``Statevector(qc)`` and the like)."""
+        with self._lock:
+            self._state.observed.uses.append(record)
+        self._notify("use", record)
 
     def add_assertion(self, record: Assertion) -> None:
         """Record an expectation from an ``assert_*`` call."""
         with self._lock:
-            self._state.assertions.append(record)
+            self._state.observed.assertions.append(record)
         self._notify("assertion", record)
 
     def assertion_count(self) -> int:
         """Return how many assertions have been recorded."""
         with self._lock:
-            return len(self._state.assertions)
+            return len(self._state.observed.assertions)
 
     def hook_error(self, hook: str, error: BaseException) -> None:
         """Record an exception a hook swallowed, so the gap shows in coverage."""
@@ -282,7 +297,8 @@ class Recorder:
                 ops=ops,
                 transpiles=list(state.transpiles),
                 executions=list(state.executions),
-                reads=list(state.reads),
-                assertions=list(state.assertions),
+                reads=list(state.observed.reads),
+                uses=list(state.observed.uses),
+                assertions=list(state.observed.assertions),
                 coverage=coverage,
             )

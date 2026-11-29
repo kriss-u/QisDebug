@@ -152,6 +152,14 @@ class RunIndex:
         limit = item.version if item.version is not None else len(ops)
         return item.program, [op for op in ops if op.index < limit]
 
+    def submitted_items(self) -> list[tuple[Execution, int, ExecItem]]:
+        """Return every item sent to run, whether or not its results came back."""
+        return [
+            (execution, index, item)
+            for execution in self.run.executions
+            for index, item in enumerate(execution.items)
+        ]
+
     def measured_items(self) -> list[tuple[Execution, int, ExecItem]]:
         """Return every executed item that produced counts."""
         return [

@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..core import comparison, query, runfile, viewer
+from ..core import comparison, drawings, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Run
 from . import highlight, images
@@ -117,7 +117,8 @@ class Bridge:
     @_reported
     def drawing(self, program_id: str, upto: int, dark: bool = False) -> Payload:
         """Return the SDK's drawing of a circuit prefix as base64 PNG."""
-        return query.drawing(self._run(), program_id, int(upto), bool(dark)).model_dump(mode="json")
+        drawn = drawings.drawing(self._run(), program_id, int(upto), bool(dark))
+        return drawn.model_dump(mode="json")
 
     @_reported
     def bloch(self, program_id: str, upto: int, dark: bool = False) -> Payload:

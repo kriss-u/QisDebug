@@ -20,7 +20,7 @@ from ..core.recorder import Recorder
 from ..core.source import SourceLocator
 from . import checks, convert, hooks, shadow
 from .compat import distribution_version, resolve
-from .hooks import construction, execution, results, transpile
+from .hooks import construction, execution, results, transpile, uses
 
 
 class QiskitAdapter:
@@ -65,6 +65,15 @@ class QiskitAdapter:
             applied, missing = results.install(result_cls, counts_cls)
             report.missing.extend(missing)
             report.hooks["results"] = applied
+
+        clifford_cls = resolve("qiskit.quantum_info.operators.symplectic.clifford", "Clifford")
+        if circuit_cls is None or clifford_cls is None:
+            report.hooks["uses"] = False
+            report.missing.append("QuantumCircuit/Clifford")
+        else:
+            applied, missing = uses.install(circuit_cls, clifford_cls)
+            report.missing.extend(missing)
+            report.hooks["uses"] = applied
 
         hooks.CONTEXT = hooks.HookContext(recorder=recorder, locator=locator, config=config)
         return report

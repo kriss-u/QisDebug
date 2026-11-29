@@ -19,13 +19,16 @@ Install: `pip install qisdebug` (the `qisdebug` command). Runs are written to
 qisdebug run --json path/to/script.py [script args...]
 ```
 
-The JSON ends the output (the script's own prints come first). Read:
+Stdout is the JSON alone (the script's own prints go to stderr, and their
+last lines are in `stdout_tail`). Read:
 
 - `findings`: ranked, problems first. Each has `id`, `rule`, `severity`,
   `message`, `at` (`file`, `line`) and `next_step`.
 - `coverage.checks`: every check's status: `ok`, `problem`, `warning` or
   `skipped: <reason>`.
 - `run_id`: the name to pass to the other commands.
+- `raised`: set when the script ended with an exception (`type`,
+  `message`, `at`); the findings then cover only what ran before it.
 
 ## 2. A finding names a line: open it, fix it, confirm
 
@@ -85,7 +88,7 @@ qisdebug check RUN_ID --expect expectations.json --json
 ```
 
 `first_failing` is the earliest point, in circuit order, whose expectation
-fails. The bug is between the last passing point and that one. Add points
+fails (the command exits 3 when any point fails). The bug is between the last passing point and that one. Add points
 in between and check again until the failing point is a single line.
 
 ## Rules
@@ -96,6 +99,9 @@ in between and check again until the failing point is a single line.
   `skipped: ...` entry in `coverage.checks` means that check did not run
   (too large, dynamic circuit, noisy backend). Say which checks were
   skipped and why.
+- **A script that raised did not finish.** With `raised` set (or a non-zero
+  `exit_code`), say where it raised; the code is not shown correct by the
+  absence of findings.
 - **Warnings are leads, not conclusions.** Check a warning against the
   code before calling it a bug.
 - **Never paste full statevectors** into the conversation. Use the top-k

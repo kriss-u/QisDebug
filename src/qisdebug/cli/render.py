@@ -84,13 +84,19 @@ def verdict(run: Run, path: Path, *, top: int = TOP) -> str:
         return f"qisdebug: not analysed yet ({analysis.state}); run: qisdebug show {path}"
     width = shutil.get_terminal_size((100, 20)).columns
     skipped = {rule: s for rule, s in run.coverage.checks.items() if s.startswith("skipped")}
-    lines = _headline(run, sum(checked(s) for s in run.coverage.checks.values()))
+    ran = sum(checked(s) for s in run.coverage.checks.values())
+    lines = _headline(run, ran)
     lines.extend(_finding_lines(run, top, width))
     if len(run.findings) > top:
         lines.append(f"... and {len(run.findings) - top} more (qisdebug show {path})")
     for rule, status in sorted(skipped.items()):
         reason = f"{info(rule).title}: {status.removeprefix('skipped: ')}"
         lines.append(_wrap(f"skipped  {rule:<3} ", reason, width))
+    if ran == 0 and not run.findings:
+        for rule, status in sorted(run.coverage.checks.items()):
+            if status.startswith("n/a"):
+                reason = f"{info(rule).title}: {status.removeprefix('n/a: ')}"
+                lines.append(_wrap(f"n/a      {rule:<3} ", reason, width))
     lines.extend(_coverage_lines(run))
     lines.append(f"run file -> {path}")
     return "\n".join(lines)
@@ -103,9 +109,12 @@ def _headline(run: Run, ran: int) -> list[str]:
         f"qisdebug: {len(run.programs)} circuits recorded, {ran} checks run, "
         f"{problems} problem(s), {warnings} warning(s)"
     ]
+    raised = run.manifest.raised
+    if raised is not None:
+        lines.append(f"qisdebug: {raised.describe()}")
     if not run.findings:
         lines.append(
-            "qisdebug: nothing could be checked (see skipped checks below)"
+            "qisdebug: nothing could be checked (each check's reason is below)"
             if ran == 0
             else "qisdebug: no problems found by the checks that ran"
         )

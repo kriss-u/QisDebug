@@ -168,9 +168,23 @@ def resolve(index: RunIndex, text: str, program: str | None = None) -> Point:
         hit = found[parsed.iteration - 1]
     else:
         hit = found[-1]
-    at = SourceLoc(file=parsed.file, line=parsed.line, function="")
+    at = _recorded_at(index, hit.program, hit.op_end, (parsed.file, parsed.line))
     return Point(
         program=hit.program, upto=hit.op_end + 1, at=at, hits=len(found), iteration=hit.iteration
+    )
+
+
+def _recorded_at(index: RunIndex, program: str, op_index: int, where: tuple[str, int]) -> SourceLoc:
+    """Return the recorded location of line ``where`` behind an op, with its function and hash.
+
+    The line is the op's own, or one of its callers' when it called a
+    helper that added the op; a bare location is the fallback.
+    """
+    op = next((o for o in index.ops.get(program, []) if o.index == op_index), None)
+    recorded = [op.at, *op.callers] if op is not None and op.at is not None else []
+    return next(
+        (loc for loc in recorded if (loc.file, loc.line) == where),
+        SourceLoc(file=where[0], line=where[1], function=""),
     )
 
 

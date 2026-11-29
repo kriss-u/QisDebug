@@ -47,6 +47,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import deque
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -55,6 +56,7 @@ from pydantic import ValidationError
 from ..core import analyzer, comparison, query, runfile, session, viewer
 from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
+from ..core.redact import Redactor
 from ..core.errors import QisDebugError
 from ..core.model import Run
 from . import render
@@ -62,11 +64,16 @@ from .render import verdict
 
 EXIT_FINDINGS = 3
 EXIT_INTERRUPTED = 130
+TAIL_LINES = 40
 
 
 def _run_options(parser: argparse.ArgumentParser) -> None:
     """Add ``qisdebug run``'s own options, which may come before or after the script."""
-    parser.add_argument("--json", action="store_true", help="print a JSON summary on stdout")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print only a JSON summary on stdout (the script's own output goes to stderr)",
+    )
     parser.add_argument(
         "--dir", type=Path, help="directory for the run file (default .qisdebug/runs)"
     )
@@ -120,7 +127,11 @@ def _parser() -> argparse.ArgumentParser:
     show.add_argument("run", nargs="?")
     show.add_argument("--json", action="store_true")
     target = show.add_mutually_exclusive_group()
-    target.add_argument("--finding", metavar="ID", help="one finding in full (id or number)")
+    target.add_argument(
+        "--finding",
+        metavar="ID",
+        help="one finding in full: its id (S1-1), its rule when only one has it (S1), or number",
+    )
     target.add_argument("--at", metavar="FILE:LINE[#K]", help="what a line added, and the state")
     target.add_argument("--gui", action="store_true", help="open the run in the qisdebug window")
     target.add_argument("--tui", action="store_true", help="open the run in the terminal view")
@@ -292,6 +303,25 @@ def _save_baseline(args: argparse.Namespace, script: list[str], run_path: Path) 
     print(f"qisdebug: saved as the baseline -> {target}", file=sys.stderr)
 
 
+def _run_script(command: list[str], environment: dict[str, str], tail: deque[str] | None) -> int:
+    """Run the script and return its exit code.
+
+    With ``tail`` (``--json``), stdout must hold only the summary, so the
+    script's own output is passed on to stderr as it comes, and its last
+    lines are kept in ``tail`` for the summary's ``stdout_tail``.
+    """
+    if tail is None:
+        return subprocess.run(command, env=environment, check=False).returncode
+    with subprocess.Popen(
+        command, env=environment, stdout=subprocess.PIPE, text=True, errors="replace"
+    ) as process:
+        for line in process.stdout or ():
+            sys.stderr.write(line)
+            sys.stderr.flush()
+            tail.append(line.rstrip("\n"))
+        return process.wait()
+
+
 def _run(args: argparse.Namespace) -> int:
     script = _script_command(args)
     _choose_baseline(args, script)
@@ -310,9 +340,10 @@ def _run(args: argparse.Namespace) -> int:
         environment.pop("QISDEBUG_PID", None)
         if args.dir is not None:
             environment["QISDEBUG_DIR"] = str(args.dir.resolve())
+        tail: deque[str] = deque(maxlen=TAIL_LINES)
         try:
-            completed = subprocess.run(command, env=environment, check=False)
-            code = completed.returncode if completed.returncode >= 0 else 128 - completed.returncode
+            returncode = _run_script(command, environment, tail if args.json else None)
+            code = returncode if returncode >= 0 else 128 - returncode
         except KeyboardInterrupt:
             code = EXIT_INTERRUPTED
         run_path = Path(report.read_text(encoding="utf-8")) if report.exists() else None
@@ -331,6 +362,8 @@ def _run(args: argparse.Namespace) -> int:
     )
     if args.json:
         summary = _summary(run, run_path, code)
+        redactor = Redactor(Config.from_env().redact_patterns)
+        summary["stdout_tail"] = [redactor.scrub_text(line) for line in tail]
         if report is not None:
             summary["expectations"] = report.model_dump(mode="json")
         print(json.dumps(summary, indent=2))
@@ -393,7 +426,7 @@ def _check(args: argparse.Namespace) -> int:
         _print_json(report.model_dump(mode="json"))
     else:
         render.emit(render.expectation_report(report))
-    return 0
+    return EXIT_FINDINGS if report.failed else 0
 
 
 def _runs(args: argparse.Namespace) -> int:
@@ -421,6 +454,7 @@ def _summary(run: Run, path: Path, exit_code: int) -> dict[str, object]:
         "run": str(path),
         "run_id": query.run_id(path),
         "exit_code": exit_code,
+        "raised": run.manifest.raised.model_dump(mode="json") if run.manifest.raised else None,
         "programs": len(run.programs),
         "ops": len(run.ops),
         "transpiles": len(run.transpiles),

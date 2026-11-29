@@ -31,7 +31,7 @@ from . import patches, runfile
 from .adapter import DEFAULT_ADAPTER, Adapter, InstallReport, load_adapter
 from .config import Config
 from .errors import AssertionFailedError, QisDebugError
-from .model import Manifest
+from .model import Manifest, ScriptError
 from .recorder import Recorder
 from .redact import Redactor
 from .source import SourceLocator
@@ -85,6 +85,7 @@ class Session:
         self.locator = SourceLocator(self.config, cwd)
         self.adapter = adapter
         self.report = InstallReport()
+        self.raised: ScriptError | None = None
 
     def install(self) -> None:
         """Install the adapter's hooks and record which layers attached."""
@@ -117,6 +118,7 @@ class Session:
             started=self.recorder.started,
             ended=time.time(),
             started_by=self.origin.started_by,
+            raised=self.raised,
         )
 
     def _run_path(self) -> Path:
@@ -256,8 +258,37 @@ def recording() -> bool:
 
 
 def _at_exit() -> None:
-    if _STATE.active is not None:
+    session = _STATE.active
+    if session is not None:
+        session.raised = _uncaught(session.locator)
         end()
+
+
+MAX_MESSAGE = 500
+
+
+def _uncaught(locator: SourceLocator) -> ScriptError | None:
+    """Return the exception the script is ending with, if it is ending with one.
+
+    Python keeps an unhandled exception in ``sys.last_exc`` (``last_value``
+    before 3.12) once it has printed it; this is read only while the
+    process exits, so an exception caught long ago in a notebook is not
+    taken for the script's end. The line is the innermost one of the
+    user's code in its traceback.
+    """
+    error = getattr(sys, "last_exc", None) or getattr(sys, "last_value", None)
+    if not isinstance(error, BaseException) or isinstance(error, (SystemExit, KeyboardInterrupt)):
+        return None
+    at = None
+    trace = error.__traceback__
+    while trace is not None:
+        if locator.is_user_code(trace.tb_frame.f_code):
+            at = locator.location(trace.tb_frame).model_copy(update={"line": trace.tb_lineno})
+        trace = trace.tb_next
+    message = str(error)
+    if len(message) > MAX_MESSAGE:
+        message = message[: MAX_MESSAGE - 1] + "…"
+    return ScriptError(type=type(error).__name__, message=message, at=at)
 
 
 def _on_sigterm(signum: int, _frame: FrameType | None) -> None:

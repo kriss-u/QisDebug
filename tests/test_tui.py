@@ -21,7 +21,7 @@ from textual.widgets import OptionList, Static
 from textual.worker import WorkerCancelled
 
 from qisdebug import tui
-from qisdebug.core import query, viewer
+from qisdebug.core import drawings, query, viewer
 from qisdebug.core.model import Program
 from qisdebug.core.query import OpGroup, OpView, ProgramView
 from qisdebug.tui import app as app_module
@@ -643,7 +643,7 @@ def test_text_drawing_shows_its_right_end_with_wire_labels() -> None:
         "q_0: ┤ H ├" + "─" * 300 + "┤",
         "     └───┘" + " " * 300,
     ]
-    cut = query.right_end("\n".join(lines), 60).splitlines()
+    cut = drawings.right_end("\n".join(lines), 60).splitlines()
     assert all(len(line) <= 60 for line in cut)
     assert cut[1].startswith("q_0: ┤…") and cut[1].endswith("┤")
 

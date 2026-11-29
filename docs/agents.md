@@ -33,7 +33,7 @@ configuration.
 
 | Tool | Does | CLI equivalent |
 | --- | --- | --- |
-| `run(script, args=[], timeout_s=120, baseline=None)` | Records and analyses a script in a child process; returns the run id, verdict counts, findings with `file:line`, skipped checks and the last 40 lines of output. With `baseline` (a run id, or `saved` for the script's saved baseline), circuits whose outcomes changed are E2 findings, and `baseline_diff` gives each circuit's first differing gate | `qisdebug run --json --baseline-run RUN` |
+| `run(script, args=[], timeout_s=120, baseline=None)` | Records and analyses a script in a child process; returns the run id, verdict counts, findings with `file:line`, skipped checks and the last 40 lines of output. `script_failed` is true when the script exited non-zero, and `script_raised` gives its exception and line; `skipped_checks` then has a `script` entry, and when no check ran it lists every check's reason, so it is never empty for a script that did not finish. With `baseline` (a run id, or `saved` for the script's saved baseline), circuits whose outcomes changed are E2 findings, and `baseline_diff` gives each circuit's first differing gate | `qisdebug run --json --baseline-run RUN` |
 | `list_runs(limit=10)` | Recent runs with their verdicts | `qisdebug runs --json` |
 | `get_finding(run_id, finding_id)` | One finding with evidence, source excerpt, circuit excerpt and the state there; for E2 and P5 also `comparison`: each side's circuit, the gate the finding points at there, its outcomes and the state just after it, with the two states' fidelity | `qisdebug show RUN --finding ID --json` |
 | `inspect(run_id, at, top_k=8)` | What a line (`file:line`, `file:line#k`, `circuit:op`) added, and the top amplitudes after it | `qisdebug show RUN --at POINT --json` |
@@ -42,14 +42,17 @@ configuration.
 
 Every reply is cut to about 8 KB (the longest list loses its tail first,
 and the reply names what was cut), never contains a full statevector, and
-is scrubbed for secrets again before it is sent. A script that runs past
+is scrubbed for secrets again before it is sent. A tool that cannot answer
+(a script that is not there, a line that added nothing) fails the call
+(`isError`) with the reason, rather than returning it as a result. A script that runs past
 its timeout is stopped with `SIGTERM`, then `SIGKILL` five seconds later,
 together with any processes it started.
 
 ## The workflow
 
 1. `run` the script. Read `findings` (problems first) and every
-   `skipped: ...` entry in the coverage.
+   `skipped: ...` entry in the coverage. With `script_failed`, the script
+   did not finish: report where it raised before anything else.
 2. For a finding, `get_finding` gives the line and the evidence. Fix it,
    `run` again with `baseline` set to the first run, and check that the
    finding moved to `findings_only_in_a`.

@@ -39,7 +39,7 @@ Every view lists findings and coverage under these group names:
 
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
-| S1 Unused derived circuit | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power` is never used afterwards: not run, transpiled, composed, drawn or derived from | Program lineage: which circuit came from which call | p01 |
+| S1 Unused derived circuit | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power` is never used afterwards: not run, transpiled, composed, drawn, derived from, or read by `Statevector`, `DensityMatrix`, `Operator`, `Clifford` or `to_gate`/`to_instruction` | Program lineage: which circuit came from which call | p01 |
 | S2 Second register from measure_all | warning | `measure_all()` on a circuit that already had classical bits; Qiskit adds a second register and count keys become `"00 00"` | Classical bit count at the call | p03 |
 | S3 Gate after final measurement | warning | A gate acts on a qubit after its last measurement, with no later measurement, so it cannot change any result | Loop-resolved qubit indices per op | p06 |
 | S4 Overwritten classical bit | warning | A classical bit is written by two measurements with nothing reading it in between, so the first result is lost | Resolved clbit indices | p07 |
@@ -141,6 +141,15 @@ Expectations given to `qisdebug run --expect`, `qisdebug check` or the MCP
 `check_expectation` tool
 produce a report, not findings: each point passes or fails, and
 `first_failing` names the earliest failing point in circuit order.
+`qisdebug check` exits 3 when any point fails, so it can gate CI as
+`--fail-on-findings` does for findings.
+
+When the script raises, the checks still read every circuit it built and
+sent to run (S2–S5 do not need the results), and the run records the
+exception and the user's line it came from. The CLI's verdict, the MCP
+`run` reply (`script_failed`, `script_raised`, a `script` entry in
+`skipped_checks`) and both views' banners say so: the findings cover only
+what ran before it.
 
 ## What no rule catches
 

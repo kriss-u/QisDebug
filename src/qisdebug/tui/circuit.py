@@ -24,6 +24,8 @@ from textual.message import Message
 from textual.strip import Strip
 from textual.widget import Widget
 
+from .diagram import ROWS_PER_QUBIT
+
 SIDEWAYS_STEP = 4
 
 
@@ -120,4 +122,4 @@ class CircuitView(Widget):
         if sideways:
             self.post_message(self.Sideways(direction * SIDEWAYS_STEP))
         else:
-            self.scroll_rows(direction * 2)
+            self.scroll_rows(direction * ROWS_PER_QUBIT)

@@ -113,7 +113,7 @@ def test_draw_keeps_the_cursor_in_view() -> None:
     """A narrow drawing still holds the cursor's column, marked with ▼, and says what is hidden."""
     many = [_op(i, "h", [i % 3], "a.py:1") for i in range(60)]
     rows = diagram.draw(_view(many, [OpGroup(function="f", op_start=0, op_end=59)]), 30, 40)
-    assert len(rows) == 2 + 5
+    assert len(rows) == 2 + 3 * 3
     assert "▼" in rows[1].plain
     assert "more" in rows[0].plain and "before" in rows[0].plain
 
@@ -125,7 +125,7 @@ def test_a_scrolled_window_keeps_the_qubit_names_on_the_left() -> None:
     around = diagram.draw_window(view, 60, 40)
     scrolled = diagram.draw_window(view, 60, 40, diagram.Options(first=3))
     assert around.start > 3 and scrolled.start == 3 and scrolled.total == around.total
-    assert [row.plain.split()[0] for row in scrolled.rows[2::2]] == ["q0", "q1", "q2"]
+    assert [row.plain.split()[0] for row in scrolled.rows[3::3]] == ["q0", "q1", "q2"]
     assert "▼" not in scrolled.rows[1].plain
 
 
@@ -549,7 +549,7 @@ def test_circuit_scrolls_and_goes_full_screen(tmp_path: Path) -> None:
         await _settle(app, pilot)
         seen["scrolled"] = app.pane.window.start if app.pane.window else -1
         seen["top"] = pane.top
-        seen["first row"] = int(pane.render_line(2).text.split()[0].removeprefix("q"))
+        seen["first row"] = int(pane.render_line(3).text.split()[0].removeprefix("q"))
         await pilot.press("left")
         await _settle(app, pilot)
         seen["back"] = app.pane.window.start if app.pane.window else -1
@@ -568,7 +568,7 @@ def test_circuit_scrolls_and_goes_full_screen(tmp_path: Path) -> None:
     _drive(app, steps)
     # Near the end the window fills spare room by moving further left.
     assert seen["start"] > 8 and seen["scrolled"] <= seen["start"] - 8
-    assert seen["top"] == 2 and seen["first row"] == 1
+    assert seen["top"] == 3 and seen["first row"] == 1
     assert seen["back"] == seen["start"]
     assert seen["zoomed"] == 160 and "z or Esc: back" in heads[0]
     assert seen["restored"] == seen["width"]

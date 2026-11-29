@@ -40,6 +40,7 @@ from ..core.query import ProgramView, RunDiff, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
 from .circuit import CircuitView
+from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
 from .source import SourceView
 
@@ -180,8 +181,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         Binding("z", "zoom", "full screen"),
         Binding("shift+left", "scroll_circuit(-4, 0)", "scroll circuit", show=False),
         Binding("shift+right", "scroll_circuit(4, 0)", "scroll circuit right", show=False),
-        Binding("shift+up", "scroll_circuit(0, -2)", "scroll circuit up", show=False),
-        Binding("shift+down", "scroll_circuit(0, 2)", "scroll circuit down", show=False),
+        Binding("shift+up", f"scroll_circuit(0, -{QUBIT_ROWS})", "scroll circuit up", show=False),
+        Binding(
+            "shift+down", f"scroll_circuit(0, {QUBIT_ROWS})", "scroll circuit down", show=False
+        ),
         Binding("d", "qiskit_drawing", "Qiskit drawing"),
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),

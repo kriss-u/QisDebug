@@ -88,6 +88,10 @@ class Manifest(_Model):
 
     ``raised`` is set when the script ended with an uncaught exception, so
     every surface can say the checks saw only what ran before it.
+    ``exit_code`` is the script's exit status: ``qisdebug run`` writes it
+    once the script has exited, and a session that ends with an uncaught
+    exception sets 1 itself. It stays unset when nothing could know it,
+    such as a session ended by ``qisdebug.end()``.
     """
 
     qisdebug: str
@@ -103,6 +107,7 @@ class Manifest(_Model):
     ended: float | None = None
     started_by: Literal["start", "env", "run"] = "start"
     raised: ScriptError | None = None
+    exit_code: int | None = None
     analysis: AnalysisState = Field(default_factory=AnalysisState)
 
 

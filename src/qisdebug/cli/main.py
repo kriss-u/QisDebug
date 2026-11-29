@@ -322,6 +322,14 @@ def _run_script(command: list[str], environment: dict[str, str], tail: deque[str
         return process.wait()
 
 
+def _record_exit_code(run_path: Path, code: int) -> None:
+    """Write the script's exit code into its run file, before anything else reads it."""
+    run = runfile.read(run_path)
+    if run.manifest.exit_code != code:
+        run.manifest.exit_code = code
+        runfile.replace(run, run_path, Redactor(Config.from_env().redact_patterns))
+
+
 def _run(args: argparse.Namespace) -> int:
     script = _script_command(args)
     _choose_baseline(args, script)
@@ -351,6 +359,7 @@ def _run(args: argparse.Namespace) -> int:
     if run_path is None:
         print("qisdebug: the script ended without writing a run file", file=sys.stderr)
         return code
+    _record_exit_code(run_path, code)
     expectations = _expectations(args.expect) if args.expect is not None else None
     if args.gui or args.tui:
         viewer.open_view(run_path, "gui" if args.gui else "tui")
@@ -402,7 +411,7 @@ def _show(args: argparse.Namespace) -> int:
             render.emit(render.ops_at(view))
         return 0
     if args.json:
-        _print_json(_summary(run, path, 0) | {"exit_code": None})
+        _print_json(_summary(run, path, run.manifest.exit_code))
     else:
         render.emit(verdict(run, path))
     return 0
@@ -449,7 +458,7 @@ def _diff(args: argparse.Namespace) -> int:
     return 0
 
 
-def _summary(run: Run, path: Path, exit_code: int) -> dict[str, object]:
+def _summary(run: Run, path: Path, exit_code: int | None) -> dict[str, object]:
     return {
         "run": str(path),
         "run_id": query.run_id(path),

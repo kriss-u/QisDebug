@@ -13,7 +13,7 @@ from _helpers import CORPUS, record_script, run_cli
 from qisdebug import __version__
 from qisdebug.cli import main as cli
 from qisdebug.cli import render
-from qisdebug.core import viewer
+from qisdebug.core import runfile, viewer
 from qisdebug.core.model import SCHEMA_VERSION
 
 P01 = CORPUS / "p01_compose_not_inplace"
@@ -267,6 +267,15 @@ def test_a_script_that_raises_says_so_and_still_checks_its_circuits(tmp_path: Pa
     assert "S3" in text.stderr
     summary = json.loads(run_cli(["run", "--json", "crashing.py"], cwd=tmp_path).stdout)
     assert summary["raised"]["type"] == "QiskitError" and summary["raised"]["at"]["line"] == 10
+
+
+def test_the_run_file_keeps_the_scripts_exit_code(tmp_path: Path) -> None:
+    """The exit code is in the run file, so ``show --json`` reports it later, not ``null``."""
+    (tmp_path / "crashing.py").write_text(CRASHING, encoding="utf-8")
+    summary = json.loads(run_cli(["run", "--json", "crashing.py"], cwd=tmp_path).stdout)
+    assert runfile.read(Path(summary["run"])).manifest.exit_code == 1
+    shown = json.loads(run_cli(["show", summary["run"], "--json"], cwd=tmp_path).stdout)
+    assert shown["exit_code"] == 1
 
 
 def test_nothing_checked_lists_each_reason(tmp_path: Path) -> None:

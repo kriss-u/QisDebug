@@ -119,6 +119,7 @@ class Session:
             ended=time.time(),
             started_by=self.origin.started_by,
             raised=self.raised,
+            exit_code=1 if self.raised is not None else None,
         )
 
     def _run_path(self) -> Path:

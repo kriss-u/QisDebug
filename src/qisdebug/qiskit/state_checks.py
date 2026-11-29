@@ -5,7 +5,7 @@
   entangled with is lost. Uncomputing the qubit first is what was meant.
 * **S9** no gate before the circuit's first measurement changes the state
   (warning): every shot reads all zeros. Gates controlled by qubits still
-  in |0> are the usual cause.
+  in ``|0>`` are the usual cause.
 
 Both start from the all-zeros state and stop at the first measurement, so
 they say nothing about a circuit after it measures.

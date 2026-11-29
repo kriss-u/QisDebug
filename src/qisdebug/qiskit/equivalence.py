@@ -44,7 +44,7 @@ NUMPY_WORK = 2e9
 def fresh_reset(name: str, qubits: list[int], touched: set[int]) -> bool:
     """Return whether this is a ``reset`` of qubits no earlier instruction touched.
 
-    A qubit starts in |0>, so resetting it before anything acts on it does
+    A qubit starts in ``|0>``, so resetting it before anything acts on it does
     nothing; circuits that reset every qubit first (a common habit) can
     then still be simulated exactly instead of being skipped as dynamic.
     """

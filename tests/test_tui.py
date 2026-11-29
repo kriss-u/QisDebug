@@ -18,6 +18,7 @@ from _helpers import CORPUS, record_script, unanalysed_copy
 from textual.geometry import Region
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
+from textual.worker import WorkerCancelled
 
 from qisdebug import tui
 from qisdebug.core import query, viewer
@@ -157,9 +158,17 @@ def _drive(app: QisDebugApp, steps: Steps) -> None:
 
 
 async def _settle(app: QisDebugApp, pilot: Pilot[None]) -> None:
-    """Wait until every worker has finished and the screen has caught up."""
+    """Wait until every worker has finished and the screen has caught up.
+
+    An exclusive worker cancelled by a newer one of its group (the analysis
+    finishing while the runs list or a state is still being read) is not a
+    failure: the newer one is waited for on the next pass.
+    """
     for _ in range(3):
-        await app.workers.wait_for_complete()
+        try:
+            await app.workers.wait_for_complete()
+        except WorkerCancelled:
+            pass
         await pilot.pause(0.1)
 
 

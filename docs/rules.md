@@ -111,8 +111,12 @@ expectations; then it names the first line that departs from it.
   example) fires when its neighbours were all set up by one line.
 - **S6**: binding by a dictionary (`assign_parameters({theta: 1.0})`) never
   fires; only positional sequences do.
-- **P2 warning**: two backends with different targets that both support
-  everything the circuit uses produce a warning, not a problem.
+- **P2 warning**: two devices with different targets that both support
+  everything the circuit uses produce a warning, not a problem. A circuit
+  transpiled for a device and run on a simulator without a coupling map
+  (Qiskit's `BasicSimulator`, Aer's `AerSimulator`) gets no warning: any
+  qubits can interact there. `AerSimulator.from_backend(device)` has the
+  device's coupling map, so it is checked like the device.
 - **P4**: with very many executions, a few low p-values are expected; the
   Holm correction keeps the false alarm rate near alpha across the run.
 

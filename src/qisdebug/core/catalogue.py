@@ -103,6 +103,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "transpile",
         "transpiles",
     ),
+    "P6": CheckInfo(
+        "Gates added after the run",
+        "Gates added to a circuit after it last ran never ran; its results come from the "
+        "circuit without them.",
+        "circuit that ran",
+        "circuits that ran",
+    ),
     "C1": CheckInfo(
         "Bit order in a counts lookup",
         "Your code read a counts key whose bits look reversed (Qiskit puts bit 0 on the right).",

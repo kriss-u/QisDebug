@@ -1,0 +1,26 @@
+{
+  "id": "p16",
+  "title": "A measurement added after the circuit ran never ran",
+  "group": "pipeline",
+  "symptom": "Buggy prints 0 of 100 for qubit 2; fixed prints 100 of 100.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "P6",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 16,
+        "line_contains": "qc.measure(2, 2)"
+      }
+    ],
+    "allow": ["S3"]
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

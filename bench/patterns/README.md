@@ -32,7 +32,7 @@ Each pattern's `group` is the group of checks meant to catch it (see
 
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
-| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, n01 |
+| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, n01 |
 | `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, n02, s01 |
 | `results` (C) | The user's own result lookups | p04 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |

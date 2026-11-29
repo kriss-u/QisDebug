@@ -262,9 +262,40 @@ def test_structure_checks_read_a_circuit_whose_results_never_came_back() -> None
         qc.measure(0, 0)
         qc.cx(0, 1)
         qc.measure(1, 0)
-        qc.h(0)
+        qc.x(0)
         with pytest.raises(QiskitError, match="mid-circuit"):
             StatevectorSampler().run([qc], shots=10).result()
 
     found = [rule for rule, _ in rules(record_and_analyze(body))]
     assert "S3" in found and "S4" in found
+
+
+def test_a_measurement_added_after_the_run_is_p6() -> None:
+    """Bugs4Q 21 measures the teleported qubit only after running the circuit."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.cx(0, 1)
+        qc.measure(0, 0)
+        _run(qc)
+        qc.measure(1, 1)
+
+    found = rules(record_and_analyze(body))
+    assert [rule for rule, _ in found].count("P6") == 1
+
+
+def test_a_circuit_run_again_after_growing_is_not_p6() -> None:
+    """Running, adding gates and running again, or adding only a barrier, is fine."""
+
+    def body() -> None:
+        qc = QuantumCircuit(1, 1)
+        qc.h(0)
+        qc.measure(0, 0)
+        _run(qc)
+        qc.x(0)
+        qc.measure(0, 0)
+        _run(qc)
+        qc.barrier()
+
+    assert "P6" not in [rule for rule, _ in rules(record_and_analyze(body))]

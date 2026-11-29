@@ -151,8 +151,11 @@ def _terminate(process: subprocess.Popen[str]) -> None:
         process.wait()
 
 
-def _run_command(workspace: Workspace, script: Path, args: list[str]) -> list[str]:
-    """Return the ``qisdebug run --json`` command line for ``script``."""
+def _run_command(
+    workspace: Workspace, script: Path, args: list[str], baseline: Path | None = None
+) -> list[str]:
+    """Return the ``qisdebug run --json`` command for ``script``, compared with ``baseline``."""
+    compare = ["--baseline-run", str(baseline)] if baseline is not None else []
     return [
         sys.executable,
         "-m",
@@ -161,9 +164,17 @@ def _run_command(workspace: Workspace, script: Path, args: list[str]) -> list[st
         "--json",
         "--dir",
         str(workspace.run_dir),
+        *compare,
         str(script),
         *args,
     ]
+
+
+def _baseline_path(workspace: Workspace, script: Path, baseline: str) -> Path:
+    """Return the run file ``baseline`` names: ``saved`` for the script's saved baseline."""
+    if baseline == "saved":
+        return workspace.run_dir / "baselines" / f"{script.stem}{runfile.SUFFIX}"
+    return query.resolve_run(baseline, workspace.run_dir)
 
 
 def _run_child(command: list[str], cwd: Path, timeout: float) -> tuple[str, str, bool]:
@@ -201,24 +212,30 @@ def run(
         if not target.is_file():
             raise QisDebugError(f"no script at {script}")
         timeout = max(1.0, min(float(timeout_s), MAX_TIMEOUT_SECONDS))
+        compared = _baseline_path(workspace, target, baseline) if baseline is not None else None
         stdout, stderr, timed_out = _run_child(
-            _run_command(workspace, target, args or []), workspace.root, timeout
+            _run_command(workspace, target, args or [], compared), workspace.root, timeout
         )
-        output, summary = _split_output(stdout)
-        reply: dict[str, Any] = {"timed_out": timed_out, "timeout_s": timeout}
-        if summary is not None:
-            run_path = Path(str(summary["run"]))
-            reply |= _compact(run_path, summary)
-            if baseline is not None:
-                reply["baseline_diff"] = _diff(workspace, baseline, query.run_id(run_path))
-        else:
-            reply["run_id"] = None
-            reply["note"] = "the script ended without a run summary; see stderr"
-        reply["stdout_tail"] = _tail(output)
-        reply["stderr_tail"] = _tail(stderr)
+        reply = _run_reply(workspace, stdout, compared)
+        reply.update({"timed_out": timed_out, "timeout_s": timeout, "stderr_tail": _tail(stderr)})
         return _reply(reply)
     except QisDebugError as error:
         return _error(error)
+
+
+def _run_reply(workspace: Workspace, stdout: str, compared: Path | None) -> dict[str, Any]:
+    """Return the run's compact verdict (and baseline diff) from ``qisdebug run``'s stdout."""
+    output, summary = _split_output(stdout)
+    reply: dict[str, Any] = {"stdout_tail": _tail(output)}
+    if summary is None:
+        reply["run_id"] = None
+        reply["note"] = "the script ended without a run summary; see stderr"
+        return reply
+    run_path = Path(str(summary["run"]))
+    reply |= _compact(run_path, summary)
+    if compared is not None and compared.exists():
+        reply["baseline_diff"] = _diff(workspace, str(compared), query.run_id(run_path))
+    return reply
 
 
 def list_runs(workspace: Workspace, limit: int = 10) -> dict[str, Any]:

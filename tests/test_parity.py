@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _helpers import CORPUS, run_cli
+from _helpers import CORPUS, run_pattern
 from textual.widgets import OptionList
 
 from qisdebug.cli import main as cli
@@ -48,18 +48,7 @@ def _recorded(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         expected = _expected(directory)
         if "aer" in expected["requires"] and importlib.util.find_spec("qiskit_aer") is None:
             continue
-        result = run_cli(
-            [
-                "run",
-                "--json",
-                "--dir",
-                str(runs / directory.name),
-                expected["buggy"]["script"],
-                *expected.get("argv", []),
-            ],
-            cwd=directory,
-            env=expected.get("env"),
-        )
+        result = run_pattern(directory, expected["buggy"]["script"], runs / directory.name)
         assert result.returncode == 0, result.stderr
         summary = json.loads(result.stdout[result.stdout.index('{\n  "run"') :])
         paths[directory.name] = Path(summary["run"])

@@ -116,6 +116,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "assertion",
         "assertions",
     ),
+    "E2": CheckInfo(
+        "Differs from the baseline run",
+        "A circuit gives different outcomes from the same circuit in the baseline run "
+        "(`qisdebug run --save-baseline`, then `--baseline`).",
+        "circuit with a baseline",
+        "circuits with a baseline",
+    ),
 }
 
 

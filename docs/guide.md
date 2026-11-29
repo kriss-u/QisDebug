@@ -242,7 +242,29 @@ is one line. Changing `crz` to `cp` makes all four pass.
 
 ## A regression after an edit
 
-Record the script before and after the edit, then compare the two runs:
+Save a run you trust as the script's baseline, then compare later runs
+with it:
+
+```bash
+qisdebug run --save-baseline grover.py    # the known-good version
+# ... edit grover.py or a helper it uses ...
+qisdebug run --baseline grover.py         # E2 if any circuit's outcomes changed
+```
+
+```text
+PROBLEM  E2  grover.py:11  'w_state' gives different outcomes from the baseline run
+                           (exact total variation distance 0.667); the first gate that
+                           differs is `cx` on qubits 0, 1 here (the baseline had `cx` on
+                           qubits 1, 0 at grover.py:11)
+```
+
+The baseline is kept in `.qisdebug/runs/baselines/`; `--save-baseline`
+again replaces it. A change that keeps the outcomes, such as a refactor, is
+not a finding. `--baseline-run RUN` compares with any other run instead,
+and `qisdebug analyze RUN --baseline-run OTHER` adds the comparison to a
+run recorded earlier. See {doc}`rules` for how circuits are matched.
+
+To see everything that differs between two runs, not only outcomes:
 
 ```bash
 qisdebug runs
@@ -261,8 +283,8 @@ A run is named by its path, its id (the file name without `.qdrun`) or a
 unique prefix of the id. In the window, the Runs tab's **Compare** shows the
 same comparison; click the first different instruction to move the cursor
 there. In the terminal view, Tab into the runs list, highlight the other run
-and press `c`, then `j`. In this release, executions are paired in the order they ran; saved
-baselines and matching circuits by name come in 1.0.
+and press `c`, then `j`. `qisdebug diff` pairs executions in the order
+they ran; E2 matches circuits by name or creation line.
 
 ## Assertions left in shipped code
 

@@ -7,7 +7,7 @@ without importing the registry that imports the rule modules.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -46,6 +46,15 @@ class Detail(BaseModel):
     target: FindingTarget | None = None
     related: list[SourceLoc] = Field(default_factory=list)
     evidence: dict[str, Evidence] = Field(default_factory=dict)
+
+
+def flat(distribution: Mapping[str, float] | Mapping[str, int]) -> dict[str, float]:
+    """Return a distribution with register separators removed from its keys."""
+    joined: dict[str, float] = {}
+    for key, value in distribution.items():
+        bits = key.replace(" ", "")
+        joined[bits] = joined.get(bits, 0.0) + float(value)
+    return joined
 
 
 def make_finding(
@@ -154,6 +163,15 @@ class RunIndex:
 
 
 @dataclass
+class Baseline:
+    """The run E2 compares with: its file name, and the run or why it could not be read."""
+
+    label: str
+    run: Run | None = None
+    problem: str = ""
+
+
+@dataclass
 class CheckContext:
     """What a check may use: the run, its index, the SDK adapter and the analysis budget."""
 
@@ -161,8 +179,19 @@ class CheckContext:
     index: RunIndex
     adapter: Adapter
     budget: Budget
-    baseline: Run | None = None
+    baseline: Baseline | None = None
     _distributions: dict[tuple[str, str], dict[str, float] | str] = field(default_factory=dict)
+
+    def built_bytes(self, item: ExecItem) -> str | None:
+        """Return the bytes of the circuit as built behind an executed item.
+
+        For a transpiled circuit that is the transpile's input, so a
+        transpiler or layout fault shows as a difference from it.
+        """
+        transpile = self.index.transpile_by_output.get(item.program or "")
+        if transpile is not None and transpile.input_b64 is not None:
+            return transpile.input_b64
+        return item.circuit_b64
 
     def exact_distribution(
         self, circuit_b64: str | None, parameter_values: list[list[float]] | None

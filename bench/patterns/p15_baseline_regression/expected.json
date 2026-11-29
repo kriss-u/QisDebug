@@ -1,0 +1,27 @@
+{
+  "id": "p15",
+  "title": "A helper edited between two runs changes the results",
+  "group": "expectations",
+  "symptom": "baseline.py is the known-good version, recorded with --save-baseline. In buggy.py the helper's CX has its control and target swapped, so the W state's outcomes change (001 twice as often, 011 and 111 appear); E2 compares the exact distributions of the matched circuit ('w_state') and points at the first gate that differs, inside the helper. fixed.py rewrites the CX as H, CZ, H: the gates differ but the outcomes do not, so E2 stays quiet.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "baseline": "baseline.py",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "E2",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 11,
+        "line_contains": "qc.cx(source, target)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

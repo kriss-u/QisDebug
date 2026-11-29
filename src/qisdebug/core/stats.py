@@ -61,6 +61,39 @@ def g_test(counts: Mapping[str, int], exact: Mapping[str, float]) -> tuple[float
     return statistic, dof, chi2_sf(statistic, dof)
 
 
+def two_sample_g_test(
+    first: Mapping[str, int], second: Mapping[str, int]
+) -> tuple[float, int, float]:
+    """Return ``(G, degrees_of_freedom, p_value)`` for whether two count sets share a distribution.
+
+    A G-test of homogeneity on the 2-by-k table of outcomes. Outcomes whose
+    expected count is below ``MIN_EXPECTED`` in either row are pooled into
+    one bin. Returns ``(0.0, 0, 1.0)`` when there is nothing to test.
+    """
+    totals = (sum(first.values()), sum(second.values()))
+    if min(totals) == 0:
+        return 0.0, 0, 1.0
+    bins: list[tuple[float, float]] = []
+    pooled = (0.0, 0.0)
+    for key in set(first) | set(second):
+        pair = (float(first.get(key, 0)), float(second.get(key, 0)))
+        if sum(pair) * min(totals) / sum(totals) < MIN_EXPECTED:
+            pooled = (pooled[0] + pair[0], pooled[1] + pair[1])
+        else:
+            bins.append(pair)
+    if sum(pooled) > 0:
+        bins.append(pooled)
+    if len(bins) < 2:
+        return 0.0, 0, 1.0
+    statistic = 2.0 * sum(
+        observed * math.log(observed * sum(totals) / (sum(pair) * row))
+        for pair in bins
+        for observed, row in zip(pair, totals)
+        if observed > 0
+    )
+    return statistic, len(bins) - 1, chi2_sf(statistic, len(bins) - 1)
+
+
 def chi2_sf(statistic: float, dof: int) -> float:
     """Return the chi-square survival function P(X >= statistic) for ``dof`` degrees of freedom."""
     if statistic <= 0:

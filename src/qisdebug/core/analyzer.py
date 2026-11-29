@@ -28,8 +28,9 @@ from pathlib import Path
 from . import runfile
 from .adapter import load_adapter
 from .budget import Budget
-from .checks import CheckContext, RunIndex, run_checks
+from .checks import Baseline, CheckContext, RunIndex, run_checks
 from .config import Config
+from .errors import QisDebugError
 from .model import AnalysisState, Run
 from .redact import Redactor
 
@@ -109,6 +110,7 @@ def analyze(path: Path, *, force: bool = False, config: Config | None = None) ->
         context = CheckContext(
             run=run, index=RunIndex(run), adapter=adapter, budget=Budget(resolved)
         )
+        _attach_baseline(context, resolved.baseline)
         findings, checks, places = run_checks(context)
         coverage = run.coverage.model_copy(update={"checks": checks, "examined": places})
         state = AnalysisState(state="done", pid=os.getpid(), started=started, version=_version())
@@ -129,6 +131,22 @@ def analyze(path: Path, *, force: bool = False, config: Config | None = None) ->
     finally:
         _release(path)
     return run
+
+
+def _attach_baseline(context: CheckContext, baseline: Path | None) -> None:
+    """Load the baseline run into ``context``, or note why it could not be read."""
+    if baseline is None:
+        return
+    context.baseline = Baseline(label=baseline.name)
+    if not baseline.exists():
+        context.baseline.problem = (
+            f"no baseline at {baseline}; save one with `qisdebug run --save-baseline`"
+        )
+        return
+    try:
+        context.baseline.run = runfile.read(baseline)
+    except QisDebugError as error:
+        context.baseline.problem = f"could not read the baseline: {error}"
 
 
 def ensure_analyzed(path: Path) -> Run:

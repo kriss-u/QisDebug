@@ -15,6 +15,7 @@ the line that built the original gate, not the line that made the copy.
 from __future__ import annotations
 
 from .base import (
+    Baseline,
     Check,
     CheckContext,
     CheckResult,
@@ -26,6 +27,7 @@ from .. import catalogue
 from ..model import GROUP_ORDER, Finding, SourceLoc
 
 __all__ = [
+    "Baseline",
     "Check",
     "CheckContext",
     "CheckResult",
@@ -39,9 +41,15 @@ __all__ = [
 
 def core_checks() -> list[tuple[str, Check]]:
     """Return the SDK-neutral checks, as ``(rule id, check)`` pairs."""
-    from . import expectations, pipeline, reads, structure
+    from . import baseline, expectations, pipeline, reads, structure
 
-    return [*structure.CHECKS, *pipeline.CHECKS, *reads.CHECKS, *expectations.CHECKS]
+    return [
+        *structure.CHECKS,
+        *pipeline.CHECKS,
+        *reads.CHECKS,
+        *expectations.CHECKS,
+        *baseline.CHECKS,
+    ]
 
 
 def run_checks(

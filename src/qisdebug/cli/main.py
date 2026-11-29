@@ -10,7 +10,9 @@ Commands in this release:
   instead. The script's exit code becomes this command's exit code.
   ``--gui`` or ``--tui`` then opens the run in the window or the terminal
   view at once, while it is analysed; ``--expect FILE`` also evaluates
-  expectations, as ``qisdebug check`` does. These options may also follow
+  expectations, as ``qisdebug check`` does. ``--save-baseline`` keeps the
+  run as the script's baseline; ``--baseline`` compares with it (check E2)
+  and ``--baseline-run RUN`` with any other run. These options may also follow
   the script (``qisdebug run script.py --tui``); a ``--`` ends them, and
   everything after it goes to the script unchanged.
 * ``qisdebug show [RUN] [--json]`` -- print the verdict: findings, skipped
@@ -25,7 +27,8 @@ Commands in this release:
   one.
 * ``qisdebug runs`` -- list recorded runs, newest first.
 * ``qisdebug diff RUN_A RUN_B`` -- compare two runs circuit by circuit.
-* ``qisdebug analyze RUN [--force]`` -- run the checks on a run file again.
+* ``qisdebug analyze RUN [--force] [--baseline-run OTHER]`` -- run the checks
+  on a run file again, optionally comparing it with another run (E2).
 * ``qisdebug dump [RUN]`` -- print a run file as indented JSON.
 * ``qisdebug doctor`` -- report versions, extras, the startup hook and which
   hook layers attach on the installed Qiskit.
@@ -40,6 +43,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -74,6 +78,15 @@ def _run_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--gui", action="store_true", help="then open the run in the window")
     parser.add_argument("--tui", action="store_true", help="then open the run in the terminal")
     parser.add_argument("--expect", type=Path, help="also evaluate this expectations JSON file")
+    parser.add_argument(
+        "--save-baseline", action="store_true", help="keep this run as the script's baseline"
+    )
+    parser.add_argument(
+        "--baseline", action="store_true", help="compare with the script's saved baseline (E2)"
+    )
+    parser.add_argument(
+        "--baseline-run", metavar="RUN", help="compare with this run file or run id instead"
+    )
 
 
 def _after_script_parser() -> argparse.ArgumentParser:
@@ -133,6 +146,9 @@ def _parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--force", action="store_true", help="analyse again even if already analysed"
     )
+    analyze.add_argument(
+        "--baseline-run", metavar="RUN", help="also compare with this run (E2); analyses again"
+    )
 
     dump = commands.add_parser("dump", help="print a run file as JSON")
     dump.add_argument("run", nargs="?", type=Path)
@@ -163,7 +179,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _analyze(args: argparse.Namespace) -> int:
     path = query.resolve_run(args.run)
-    run = analyzer.analyze(path, force=args.force)
+    config = None
+    if args.baseline_run is not None:
+        config = Config(baseline=query.resolve_run(args.baseline_run, path.parent))
+    run = analyzer.analyze(path, force=args.force or config is not None, config=config)
     render.emit(verdict(run, path))
     return 0 if run.manifest.analysis.state == "done" else 1
 
@@ -229,8 +248,43 @@ def _script_command(args: argparse.Namespace) -> list[str]:
     return [*entry, *script_args]
 
 
+def _baseline_file(args: argparse.Namespace, script: list[str]) -> Path:
+    """Return where the script's saved baseline lives: ``<run dir>/baselines/<script>.qdrun``."""
+    run_dir = args.dir.resolve() if args.dir is not None else Config.from_env().run_dir.resolve()
+    name = script[1] if script[0] == "-m" else Path(script[0]).stem
+    return run_dir / "baselines" / f"{name}{runfile.SUFFIX}"
+
+
+def _choose_baseline(args: argparse.Namespace, script: list[str]) -> Path | None:
+    """Return the run to compare with (``--baseline`` or ``--baseline-run``), if any.
+
+    It goes in ``QISDEBUG_BASELINE`` so that whichever process analyses the
+    run (this one, the window or the terminal view) compares with it.
+    """
+    if args.baseline and args.baseline_run:
+        raise QisDebugError("run takes --baseline or --baseline-run, not both")
+    chosen = None
+    if args.baseline:
+        chosen = _baseline_file(args, script)
+    elif args.baseline_run:
+        directory = args.dir.resolve() if args.dir is not None else None
+        chosen = query.resolve_run(args.baseline_run, directory).resolve()
+    if chosen is not None:
+        os.environ["QISDEBUG_BASELINE"] = str(chosen)
+    return chosen
+
+
+def _save_baseline(args: argparse.Namespace, script: list[str], run_path: Path) -> None:
+    """Copy the run to the script's baseline file and say so."""
+    target = _baseline_file(args, script)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(run_path, target)
+    print(f"qisdebug: saved as the baseline -> {target}", file=sys.stderr)
+
+
 def _run(args: argparse.Namespace) -> int:
     script = _script_command(args)
+    _choose_baseline(args, script)
     command = [sys.executable, *script]
     if not startup_hook_fires():
         command = [sys.executable, "-m", "qisdebug._startup", *script]
@@ -274,6 +328,8 @@ def _run(args: argparse.Namespace) -> int:
         render.emit(verdict(run, run_path), sys.stderr)
         if report is not None:
             render.emit(render.expectation_report(report), sys.stderr)
+    if args.save_baseline:
+        _save_baseline(args, script, run_path)
     failed = any(f.severity == "problem" for f in run.findings) or bool(report and report.failed)
     if args.fail_on_findings and failed and code == 0:
         return EXIT_FINDINGS

@@ -46,7 +46,10 @@ def build(root: Path) -> MCPServer:
     ) -> dict[str, Any]:
         """Record and analyse a Python script in the workspace; return its ranked findings.
 
-        ``baseline`` is a run id to compare the new run with.
+        ``baseline`` is a run id, or ``saved`` for the script's saved baseline
+        (``qisdebug run --save-baseline``): circuits whose outcomes differ from
+        it are reported as E2 findings, and ``baseline_diff`` gives the first
+        differing gate of each circuit.
         """
         return tools.run(workspace, script, args, timeout_s, baseline)
 

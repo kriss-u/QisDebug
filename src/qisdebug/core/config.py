@@ -52,6 +52,10 @@ class Config(BaseModel):
     capture_property_set: SnapshotPolicy = Field(
         default="changed", description="Which transpiler passes record property-set changes."
     )
+    baseline: Path | None = Field(
+        default=None,
+        description="A run file to compare this run with (check E2); it is read at analysis.",
+    )
     view: Literal["gui", "tui"] | None = Field(
         default=None,
         description="Open the run in the window or the terminal view when recording ends.",
@@ -67,6 +71,9 @@ class Config(BaseModel):
         view = os.environ.get("QISDEBUG_VIEW")
         if view:
             values["view"] = view
+        baseline = os.environ.get("QISDEBUG_BASELINE")
+        if baseline:
+            values["baseline"] = Path(baseline)
         for key, variable in (("include", "QISDEBUG_INCLUDE"), ("exclude", "QISDEBUG_EXCLUDE")):
             raw = os.environ.get(variable)
             if raw:

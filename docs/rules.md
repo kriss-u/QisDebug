@@ -91,6 +91,7 @@ threshold would be a hidden expectation.
 | Rule | Severity | Fires when | Pattern |
 | --- | --- | --- | --- |
 | E1 Your assertions | problem | An `assert_state`, `assert_distribution` or `assert_equivalent` in your code does not hold for the circuit as it was at that line | p11, p12, p13 with assertions |
+| E2 Differs from the baseline run | problem | A circuit gives different outcomes from the same circuit in the baseline run. The finding is placed at the first gate that differs | p15 |
 
 How E1 decides. Each `assert_*` call records the circuit as it was at that
 line. Analysis simulates that circuit exactly (outside your program) and
@@ -107,6 +108,26 @@ compares:
 
 With no `assert_*` call in the run, E1 reports `n/a: no assertions in this
 run`: it has not checked anything.
+
+How E2 decides. The baseline is a run you trust, saved with
+`qisdebug run --save-baseline` (or any run, given with `--baseline-run`).
+Each circuit that ran and produced counts is matched with the baseline's:
+
+- by its name when you gave it one (`QuantumCircuit(..., name="grover")`);
+- otherwise by the line that created it and how many circuits that line
+  had created before it. Qiskit's generated names (`circuit-12`) change
+  between runs, so they are not used.
+
+A matched pair is compared by exact outcome distributions when both can be
+simulated: they differ when the total variation distance is above 1e-6.
+Otherwise a two-sample G-test compares the counts (alpha 1e-3). Aligning
+the two circuits' gates finds the first one that differs, and the finding
+points there.
+
+A circuit whose gates changed but whose outcomes did not, such as a
+refactor, is not a finding. Without a baseline, E2 reports `n/a: no
+circuits with a baseline in this run`. A missing baseline file is
+`skipped`, with the command that saves one.
 
 Expectations given to `qisdebug run --expect`, `qisdebug check` or the MCP
 `check_expectation` tool

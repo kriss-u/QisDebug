@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from .. import stats
 from ..model import ExecItem, Execution, Finding, FindingTarget
-from .base import CheckContext, CheckResult, Detail, make_finding
+from .base import CheckContext, CheckResult, Detail, flat, make_finding
 
 ALPHA = 1e-3
 MAX_LISTED = 4
@@ -61,21 +61,6 @@ def stale_transpile(context: CheckContext) -> CheckResult:
     return result
 
 
-def _reference(context: CheckContext, item: ExecItem) -> str | None:
-    transpile = context.index.transpile_by_output.get(item.program or "")
-    if transpile is not None and transpile.input_b64 is not None:
-        return transpile.input_b64
-    return item.circuit_b64
-
-
-def _flat(distribution: dict[str, float] | dict[str, int]) -> dict[str, float]:
-    joined: dict[str, float] = {}
-    for key, value in distribution.items():
-        flat = key.replace(" ", "")
-        joined[flat] = joined.get(flat, 0.0) + float(value)
-    return joined
-
-
 def _impossible(
     execution: Execution, item: ExecItem, counts: dict[str, int], impossible: list[str]
 ) -> Finding:
@@ -110,17 +95,17 @@ def sampled_counts(context: CheckContext) -> CheckResult:
         if not execution.backend.ideal:
             result.skipped.append("noisy or non-ideal backend")
             continue
-        exact = context.exact_distribution(_reference(context, item), item.parameter_values)
+        exact = context.exact_distribution(context.built_bytes(item), item.parameter_values)
         if isinstance(exact, str):
             result.skipped.append(exact)
             continue
         result.saw(execution.at)
-        counts = {k: int(v) for k, v in _flat(item.counts or {}).items()}
-        impossible = stats.impossible_outcomes(counts, _flat(exact))
+        counts = {k: int(v) for k, v in flat(item.counts or {}).items()}
+        impossible = stats.impossible_outcomes(counts, flat(exact))
         if impossible:
             result.findings.append(_impossible(execution, item, counts, impossible))
             continue
-        statistic, dof, p_value = stats.g_test(counts, _flat(exact))
+        statistic, dof, p_value = stats.g_test(counts, flat(exact))
         if dof:
             tested.append((execution, item, statistic, p_value))
     significant = stats.holm([entry[3] for entry in tested], ALPHA)

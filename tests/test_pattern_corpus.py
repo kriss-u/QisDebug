@@ -84,6 +84,7 @@ class Pattern(BaseModel):
     argv: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     forbidden_strings: list[str] = Field(default_factory=list)
+    baseline: str | None = None
     buggy: ScriptExpectation | None = None
     fixed: ScriptExpectation | None = None
     script: ScriptExpectation | None = None
@@ -187,7 +188,11 @@ def test_expected_json_is_consistent(directory: Path) -> None:
         if script.with_expectations is not None:
             assert pattern.group == "expectations"
             assert (directory / script.with_expectations.file).is_file()
-    if pattern.group == "expectations":
+    if pattern.baseline is not None:
+        assert (directory / pattern.baseline).is_file()
+    # Wrong-but-valid circuits report nothing unless an expectation is
+    # supplied, and a baseline run is one.
+    if pattern.group == "expectations" and pattern.baseline is None:
         assert all(not script.expect for script in pattern.scripts())
 
 
@@ -207,7 +212,7 @@ def test_scripts_run_and_show_their_symptom(directory: Path) -> None:
 
 @pytest.mark.parametrize(
     "directory",
-    [path for path in PATTERN_DIRS if load_pattern(path).group == "expectations"],
+    [path for path in PATTERN_DIRS if (path / "expectations.json").exists()],
     ids=lambda path: path.name,
 )
 def test_expectations_localize_the_bug(directory: Path) -> None:

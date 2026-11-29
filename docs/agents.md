@@ -33,7 +33,7 @@ configuration.
 
 | Tool | Does | CLI equivalent |
 | --- | --- | --- |
-| `run(script, args=[], timeout_s=120, baseline=None)` | Records and analyses a script in a child process; returns the run id, verdict counts, findings with `file:line`, skipped checks and the last 40 lines of output. With `baseline`, also the comparison with that run | `qisdebug run --json` |
+| `run(script, args=[], timeout_s=120, baseline=None)` | Records and analyses a script in a child process; returns the run id, verdict counts, findings with `file:line`, skipped checks and the last 40 lines of output. With `baseline` (a run id, or `saved` for the script's saved baseline), circuits whose outcomes changed are E2 findings, and `baseline_diff` gives each circuit's first differing gate | `qisdebug run --json --baseline-run RUN` |
 | `list_runs(limit=10)` | Recent runs with their verdicts | `qisdebug runs --json` |
 | `get_finding(run_id, finding_id)` | One finding with evidence, source excerpt, circuit excerpt and the state there | `qisdebug show RUN --finding ID --json` |
 | `inspect(run_id, at, top_k=8)` | What a line (`file:line`, `file:line#k`, `circuit:op`) added, and the top amplitudes after it | `qisdebug show RUN --at POINT --json` |

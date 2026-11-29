@@ -1,0 +1,133 @@
+"""E2: a run compared with a known-good earlier run of the same script (the baseline)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+from _helpers import record_path, run_cli
+from qiskit import QuantumCircuit
+from qiskit.providers.basic_provider import BasicSimulator
+
+from qisdebug.core import analyzer, runfile
+from qisdebug.core.config import Config
+from qisdebug.core.model import Run
+
+
+def _against(baseline: Path, body: Callable[[], object]) -> Run:
+    """Record ``body`` and analyse it against ``baseline``."""
+    return analyzer.analyze(record_path(body), force=True, config=Config(baseline=baseline))
+
+
+def _bell(swap: bool = False, name: str | None = "bell", shots: int = 500) -> Callable[[], None]:
+    """Return a body that runs a Bell-like circuit; ``swap`` flips its CX, changing outcomes."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2, name=name)
+        qc.h(0)
+        qc.ry(0.7, 1)
+        if swap:
+            qc.cx(1, 0)
+        else:
+            qc.cx(0, 1)
+        qc.measure([0, 1], [0, 1])
+        BasicSimulator().run(qc, shots=shots, seed_simulator=3).result()
+
+    return body
+
+
+def _e2(run: Run) -> list[str]:
+    return [f.message for f in run.findings if f.rule == "E2"]
+
+
+def test_a_changed_circuit_is_reported_at_its_first_differing_gate() -> None:
+    """Same named circuit, outcomes changed: E2 points at the gate that differs."""
+    baseline = record_path(_bell())
+    run = _against(baseline, _bell(swap=True))
+    [message] = _e2(run)
+    assert "'bell'" in message and "`cx` on qubits 1, 0" in message
+    finding = next(f for f in run.findings if f.rule == "E2")
+    assert finding.target is not None and finding.target.op_start == 2
+    assert finding.evidence["baseline"] == baseline.name
+
+
+def test_unnamed_circuits_are_matched_by_the_line_that_made_them() -> None:
+    """Qiskit's generated names (circuit-12) differ between runs, so the line is used."""
+    baseline = record_path(_bell(name=None))
+    assert _e2(_against(baseline, _bell(name=None))) == []
+    assert len(_e2(_against(baseline, _bell(name=None, swap=True)))) == 1
+
+
+def test_same_outcomes_are_not_a_finding() -> None:
+    """Rewriting the CX as H, CZ, H changes the gates but not the outcomes: nothing to report."""
+
+    def refactored() -> None:
+        qc = QuantumCircuit(2, 2, name="bell")
+        qc.h(0)
+        qc.ry(0.7, 1)
+        qc.h(1)
+        qc.cz(0, 1)
+        qc.h(1)
+        qc.measure([0, 1], [0, 1])
+        BasicSimulator().run(qc, shots=500, seed_simulator=3).result()
+
+    run = _against(record_path(_bell()), refactored)
+    assert _e2(run) == [] and run.coverage.checks["E2"] == "ok: 1 circuit with a baseline checked"
+
+
+def test_counts_are_compared_when_exact_outcomes_are_not_available() -> None:
+    """With exact simulation over budget, a two-sample test on the counts decides."""
+    baseline = record_path(_bell(shots=4000))
+    tiny = Config(baseline=baseline, max_sim_memory=1)
+    same = analyzer.analyze(record_path(_bell(shots=4000)), force=True, config=tiny)
+    changed = analyzer.analyze(record_path(_bell(swap=True, shots=4000)), force=True, config=tiny)
+    assert _e2(same) == []
+    assert len(_e2(changed)) == 1 and "the counts disagree" in _e2(changed)[0]
+
+
+def test_without_a_baseline_the_check_does_not_apply(tmp_path: Path) -> None:
+    """No baseline: n/a. A baseline that is missing: skipped, saying how to save one."""
+    plain = analyzer.analyze(record_path(_bell()), force=True)
+    assert plain.coverage.checks["E2"].startswith("n/a")
+    missing = _against(tmp_path / "nothing.qdrun", _bell())
+    status = missing.coverage.checks["E2"]
+    assert status.startswith("skipped") and "--save-baseline" in status
+
+
+SCRIPT = """
+from qiskit import QuantumCircuit
+from qiskit.providers.basic_provider import BasicSimulator
+
+qc = QuantumCircuit(2, 2, name="pair")
+qc.h(0)
+qc.cx(0, 1)
+qc.measure([0, 1], [0, 1])
+BasicSimulator().run(qc, shots=200, seed_simulator=1).result()
+"""
+
+
+def test_save_baseline_then_compare_after_an_edit(tmp_path: Path) -> None:
+    """``--save-baseline`` keeps the run; after an edit, ``--baseline`` compares with it."""
+    script = tmp_path / "pair.py"
+    script.write_text(SCRIPT, encoding="utf-8")
+    runs = tmp_path / "runs"
+    saved = run_cli(["run", "--dir", str(runs), "--save-baseline", "pair.py"], cwd=tmp_path)
+    assert saved.returncode == 0, saved.stderr
+    assert (runs / "baselines" / "pair.qdrun").is_file() and "saved as the baseline" in saved.stderr
+    script.write_text(SCRIPT.replace("qc.cx(0, 1)", "qc.cx(1, 0)"), encoding="utf-8")
+    compared = run_cli(["run", "--json", "--dir", str(runs), "pair.py", "--baseline"], cwd=tmp_path)
+    assert compared.returncode == 0, compared.stderr
+    summary = json.loads(compared.stdout[compared.stdout.index('{\n  "run"') :])
+    found = [(f["rule"], f["at"]["line"]) for f in summary["findings"]]
+    assert ("E2", 7) in found
+
+
+def test_analyze_compares_an_earlier_run_with_a_baseline(tmp_path: Path) -> None:
+    """``qisdebug analyze RUN --baseline-run OTHER`` adds E2 to a run recorded without it."""
+    baseline = record_path(_bell())
+    later = record_path(_bell(swap=True))
+    analyzer.analyze(later)
+    result = run_cli(["analyze", str(later), "--baseline-run", str(baseline)], cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert any(f.rule == "E2" for f in runfile.read(later).findings)

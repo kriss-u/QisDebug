@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
-from _helpers import run_cli
+from _helpers import run_cli, run_pattern
 
 CORPUS = Path(__file__).resolve().parent.parent / "bench" / "patterns"
 CASES = [
@@ -29,18 +29,7 @@ def test_pattern_findings(directory: Path, role: str, tmp_path: Path) -> None:
     if "aer" in expected["requires"] and importlib.util.find_spec("qiskit_aer") is None:
         pytest.skip("needs qiskit-aer")
     spec = expected[role]
-    result = run_cli(
-        [
-            "run",
-            "--json",
-            "--dir",
-            str(tmp_path / "runs"),
-            spec["script"],
-            *expected.get("argv", []),
-        ],
-        cwd=directory,
-        env=expected.get("env"),
-    )
+    result = run_pattern(directory, spec["script"], tmp_path / "runs")
     assert result.returncode == 0, result.stderr
     summary = _summary(result.stdout)
     findings = summary["findings"]

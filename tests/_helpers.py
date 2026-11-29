@@ -13,28 +13,27 @@ import qisdebug
 from qisdebug.core.model import Op, Program, Run
 
 
-def record(body: Callable[[], object]) -> Run:
-    """Start a session, call ``body``, end the session and return the loaded run."""
+def record_path(body: Callable[[], object]) -> Path:
+    """Start a session, call ``body``, end the session and return the run file's path."""
     qisdebug.start()
     try:
         body()
     finally:
         path = qisdebug.end()
     assert path is not None
-    return qisdebug.load_run(path)
+    return Path(path)
+
+
+def record(body: Callable[[], object]) -> Run:
+    """Record ``body`` in-process and return the loaded run."""
+    return qisdebug.load_run(record_path(body))
 
 
 def record_and_analyze(body: Callable[[], object]) -> Run:
     """Record ``body`` in-process, then analyse the run file and return the analysed run."""
     from qisdebug.core import analyzer
 
-    qisdebug.start()
-    try:
-        body()
-    finally:
-        path = qisdebug.end()
-    assert path is not None
-    return analyzer.analyze(path)
+    return analyzer.analyze(record_path(body))
 
 
 def rules(run: Run) -> list[tuple[str, str]]:
@@ -73,6 +72,31 @@ def run_cli(
         text=True,
         timeout=300,
         check=False,
+    )
+
+
+def run_pattern(
+    directory: Path, script: str, run_dir: Path
+) -> subprocess.CompletedProcess[str]:
+    """Run a corpus script with ``qisdebug run --json`` as its ``expected.json`` describes.
+
+    A pattern with a ``baseline`` script records that first, and the script
+    is then compared with it (``--baseline-run``).
+    """
+    expected = json.loads((directory / "expected.json").read_text(encoding="utf-8"))
+    compare: list[str] = []
+    if "baseline" in expected:
+        recorded = run_cli(
+            ["run", "--json", "--dir", str(run_dir / "baseline"), expected["baseline"]],
+            cwd=directory,
+        )
+        assert recorded.returncode == 0, recorded.stderr
+        summary = json.loads(recorded.stdout[recorded.stdout.index('{\n  "run"') :])
+        compare = ["--baseline-run", str(summary["run"])]
+    return run_cli(
+        ["run", "--json", "--dir", str(run_dir), *compare, script, *expected.get("argv", [])],
+        cwd=directory,
+        env=expected.get("env"),
     )
 
 

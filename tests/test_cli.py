@@ -243,6 +243,7 @@ qc.h(0)
 qc.measure(0, 0)
 qc.cx(0, 1)
 qc.measure(1, 0)
+qc.h(0)
 StatevectorSampler().run([qc], shots=10).result()
 """
 
@@ -263,10 +264,10 @@ def test_a_script_that_raises_says_so_and_still_checks_its_circuits(tmp_path: Pa
     (tmp_path / "crashing.py").write_text(CRASHING, encoding="utf-8")
     text = run_cli(["run", "crashing.py"], cwd=tmp_path)
     assert text.returncode == 1
-    assert "the script raised QiskitError at crashing.py:10" in text.stderr
+    assert "the script raised QiskitError at crashing.py:11" in text.stderr
     assert "S3" in text.stderr
     summary = json.loads(run_cli(["run", "--json", "crashing.py"], cwd=tmp_path).stdout)
-    assert summary["raised"]["type"] == "QiskitError" and summary["raised"]["at"]["line"] == 10
+    assert summary["raised"]["type"] == "QiskitError" and summary["raised"]["at"]["line"] == 11
 
 
 def test_the_run_file_keeps_the_scripts_exit_code(tmp_path: Path) -> None:

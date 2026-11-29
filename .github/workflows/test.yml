@@ -106,3 +106,26 @@ jobs:
           uv pip install --python /tmp/nosdk --no-deps dist/*.whl
           uv pip install --python /tmp/nosdk pydantic numpy pytest
           /tmp/nosdk/bin/python -m pytest -p no:cacheprovider tests/test_core_no_qiskit.py
+
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          python-version: "3.14"
+          activate-environment: true
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      # Only the docs extra, as Read the Docs installs it, so a module the
+      # docs import but the extra leaves out fails here instead of there.
+      - name: Install dependencies
+        run: uv pip install ".[docs]"
+
+      - name: Build the docs with warnings as errors
+        run: python -m sphinx -W --keep-going -b html docs docs/_build/html

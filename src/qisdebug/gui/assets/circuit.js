@@ -7,11 +7,11 @@ import htm from "htm";
 
 const html = htm.bind(h);
 
-const COL = 48;
-const ROW = 40;
-const LEFT = 52;
+const COL = 60;
+const ROW = 52;
+const LEFT = 60;
 const BAR = 24;
-const BOX = 30;
+const BOX = 40;
 const OVERSCAN = 8;
 
 const TARGET = {
@@ -58,8 +58,8 @@ function paramText(p, bindings) {
 }
 const paramsOf = (op, bindings) => op.params.map((p) => paramText(p, bindings)).join(",");
 
-const PARAM_CHAR = 5.6;
-const LABEL_CHAR = 6.8;
+const PARAM_CHAR = 6.7;
+const LABEL_CHAR = 8.5;
 
 // Each column is as wide as its widest gate needs, never narrower than COL,
 // so a parameter with its bound value is never cut off. Returns where each
@@ -69,7 +69,7 @@ export function columnGeometry(placed, bindings) {
   for (const item of placed.items) {
     if (item.kind !== "op") continue;
     const text = paramsOf(item.op, bindings);
-    const need = Math.max(text.length * PARAM_CHAR, Math.min(item.op.name.length, 5) * LABEL_CHAR) + 18;
+    const need = Math.max(text.length * PARAM_CHAR, Math.min(item.op.name.length, 5) * LABEL_CHAR) + 22;
     widths[item.col] = Math.max(widths[item.col], Math.ceil(need));
   }
   const starts = [];
@@ -144,8 +144,8 @@ function box(cx, w, y1, y2, label, params) {
   const boxWidth = Math.max(BOX + 8, w - 10);
   return html`
     <rect class="gate" x=${cx - boxWidth / 2} y=${top} width=${boxWidth} height=${height} rx="4" />
-    <text class="gate-label" x=${cx} y=${(y1 + y2) / 2 + (params ? -2 : 4)}>${label}</text>
-    ${params && html`<text class="gate-param" x=${cx} y=${(y1 + y2) / 2 + 10}>${params}</text>`}`;
+    <text class="gate-label" x=${cx} y=${(y1 + y2) / 2 + (params ? -3 : 5)}>${label}</text>
+    ${params && html`<text class="gate-param" x=${cx} y=${(y1 + y2) / 2 + 13}>${params}</text>`}`;
 }
 
 function drawOp(op, cx, w, y, bindings) {
@@ -171,17 +171,17 @@ function drawOp(op, cx, w, y, bindings) {
   const stem = op.qubits.length > 1 && (controls > 0 || target === "swap")
     ? html`<line class="wire-link" x1=${cx} x2=${cx} y1=${lo} y2=${hi} />`
     : null;
-  const dots = ys.slice(0, controls).map((cy) => html`<circle class="control" cx=${cx} cy=${cy} r="5" />`);
+  const dots = ys.slice(0, controls).map((cy) => html`<circle class="control" cx=${cx} cy=${cy} r="6" />`);
   const targets = ys.slice(controls);
   let head;
   if (target === "swap") {
-    head = targets.map((cy) => html`<path class="swap" d=${`M${cx - 6} ${cy - 6} L${cx + 6} ${cy + 6} M${cx + 6} ${cy - 6} L${cx - 6} ${cy + 6}`} />`);
+    head = targets.map((cy) => html`<path class="swap" d=${`M${cx - 8} ${cy - 8} L${cx + 8} ${cy + 8} M${cx + 8} ${cy - 8} L${cx - 8} ${cy + 8}`} />`);
   } else if (controls > 0 && target === "x") {
     const cy = targets[0];
-    head = html`<circle class="plus" cx=${cx} cy=${cy} r="11" />
-      <path class="plus-cross" d=${`M${cx - 11} ${cy} L${cx + 11} ${cy} M${cx} ${cy - 11} L${cx} ${cy + 11}`} />`;
+    head = html`<circle class="plus" cx=${cx} cy=${cy} r="14" />
+      <path class="plus-cross" d=${`M${cx - 14} ${cy} L${cx + 14} ${cy} M${cx} ${cy - 14} L${cx} ${cy + 14}`} />`;
   } else if (controls > 0 && target === "z") {
-    head = html`<circle class="control" cx=${cx} cy=${targets[0]} r="5" />`;
+    head = html`<circle class="control" cx=${cx} cy=${targets[0]} r="6" />`;
   } else if (controls > 0) {
     head = box(cx, w, Math.min(...targets), Math.max(...targets), target, params);
   } else {
@@ -285,7 +285,7 @@ export function Circuit(props) {
     </div>
     <svg class="circuit-labels" width=${LEFT - 8} height=${height} aria-hidden="true"
          style=${{ transform: `translateY(${-scrollTop}px)` }}>
-      ${labels.map(([text, at]) => html`<text class="wire-label" x="8" y=${at + 4}>${text}</text>`)}
+      ${labels.map(([text, at]) => html`<text class="wire-label" x="8" y=${at + 5}>${text}</text>`)}
     </svg>
     </div>`;
 }

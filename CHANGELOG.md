@@ -6,6 +6,165 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.0.0-beta.1 (2026-11-29)
+
+### Bug Fixes
+
+- No P2 warning when a device-transpiled circuit runs on a simulator
+  ([`1dd5198`](https://github.com/kriss-u/QisDebug/commit/1dd51980eb45d6df2b2f11b1b70ba1c60b6a757c))
+
+- No P2 warning when a device-transpiled circuit runs on an ideal simulator
+  ([`625e5c7`](https://github.com/kriss-u/QisDebug/commit/625e5c73ae27fafedef301d807fa1aee79066ac8))
+
+- One clear selected line, and readable runs and comparisons
+  ([`d836c61`](https://github.com/kriss-u/QisDebug/commit/d836c6102bf140ab13d177ef1ed2e4e3ad733f06))
+
+- Order runs written in the same timestamp tick by name
+  ([`1bfcd63`](https://github.com/kriss-u/QisDebug/commit/1bfcd63d5e4e4f5b9fde0dd5c4beb35d956a8799))
+
+- Rerun the script for real, and colour finding lines in the terminal view
+  ([`895677b`](https://github.com/kriss-u/QisDebug/commit/895677b530e10f69ca1ca717ef88922501f08856))
+
+- Say what [ ] does: skip a whole function's gates
+  ([`ec56651`](https://github.com/kriss-u/QisDebug/commit/ec56651fcb40e58c7cf27e36adbe658afae645dc))
+
+- Stop the whole script on a Windows timeout, and pass the tests on Windows
+  ([`2d9f6ce`](https://github.com/kriss-u/QisDebug/commit/2d9f6ce1fed00d9b9e93554cfcbd2e9edb2db584))
+
+- **docs**: Let sphinx-autodoc-typehints own parameter types
+  ([`eb4c525`](https://github.com/kriss-u/QisDebug/commit/eb4c525f9debb761f18c852c4a8a3deaed221376))
+
+- **gui**: Draw Bloch vectors as real arrows
+  ([`b3ad1e2`](https://github.com/kriss-u/QisDebug/commit/b3ad1e22904c0af01b339d9a89c980bf3e303e2d))
+
+- **gui**: Switching between the Bloch and Qiskit drawing tabs shows the right picture
+  ([`4a5ef85`](https://github.com/kriss-u/QisDebug/commit/4a5ef8591696b585ec553cd81ad48542090eb896))
+
+- **tui**: Opening two checks that examined the same line crashed the Coverage tab
+  ([`313ff7c`](https://github.com/kriss-u/QisDebug/commit/313ff7caf01a7440ac86a4a976b6c1a8def6ee12))
+
+- **tui**: Put the tab keys in the tab names (1 Findings, 2 Coverage, 3 Runs)
+  ([`004203a`](https://github.com/kriss-u/QisDebug/commit/004203a0b46dcca8d41630fc7975572f6a169273))
+
+- **tui**: Show the 1 2 3 tab keys in the footer
+  ([`cd02fcd`](https://github.com/kriss-u/QisDebug/commit/cd02fcd3b893ba887579276787c9885f12b1990f))
+
+- **tui**: Tab toggles the arrow keys between the open tab's list and the cursor
+  ([`9751163`](https://github.com/kriss-u/QisDebug/commit/9751163b1ec636387a94fbe1496e3759f482d148))
+
+- **tui**: The arrow keys stay with the cursor unless you Tab into a list
+  ([`d01d6d0`](https://github.com/kriss-u/QisDebug/commit/d01d6d06febc7453c79e06919de8c344744d843d))
+
+### Build System
+
+- Install Aer in the dev environment so CI lints and tests the Aer paths
+  ([`3c81d98`](https://github.com/kriss-u/QisDebug/commit/3c81d987cb6c2029869f92668aa0458d9a9549a0))
+
+### Code Style
+
+- A header that names the run, and the QisDebug name
+  ([`db7c06f`](https://github.com/kriss-u/QisDebug/commit/db7c06f4133bc67f36515dfb05d854a6d601cad6))
+
+- Restyle the window without coloured edges; up/down go through every clickable line
+  ([`c6db71d`](https://github.com/kriss-u/QisDebug/commit/c6db71d36b6abd7dfd028c795329eac39def77f8))
+
+- **tui**: Draw the tab keys as keycaps
+  ([`8296dd6`](https://github.com/kriss-u/QisDebug/commit/8296dd6c2bcf39fe2523c99cb8bdd1178d040742))
+
+- **tui**: Draw the tab keys like the footer's keys
+  ([`eca65d9`](https://github.com/kriss-u/QisDebug/commit/eca65d9f675ff8eb9ac7957e17d10ebbff8da79d))
+
+### Documentation
+
+- Add QisDebug 1.0 design document
+  ([`cb4f264`](https://github.com/kriss-u/QisDebug/commit/cb4f264a5aa38e58e1499abf087904c27d6598c4))
+
+- Add QisDebug 1.0 design RFC
+  ([`f6d8402`](https://github.com/kriss-u/QisDebug/commit/f6d8402713cfa151f8a2cb334ab44bf4786a649f))
+
+- Describe 1.0 in the citation metadata
+  ([`07fbe6f`](https://github.com/kriss-u/QisDebug/commit/07fbe6f1d47fd81c531ffc3466b10fd50143eaf1))
+
+- Fix the docs build (a backtick inside an inline literal)
+  ([`1194ad1`](https://github.com/kriss-u/QisDebug/commit/1194ad1a273b8fc34f8b0df9c635c80d70f1631d))
+
+- Say what changed from 0.2, and that 1.0 is a breaking release
+  ([`8bb55e9`](https://github.com/kriss-u/QisDebug/commit/8bb55e9cecc0074f652fb6b8cde9bc613eff6b94))
+
+### Features
+
+- A source legend in both views, and arrow keys that always move the cursor
+  ([`d17b4ad`](https://github.com/kriss-u/QisDebug/commit/d17b4adc8278e4f2503e2172a25c033ad3d0fb6e))
+
+- Analyse runs and report findings (1.0 stage 2)
+  ([`8af49bd`](https://github.com/kriss-u/QisDebug/commit/8af49bd5d4244813cfe2acd033e32043d2324dcd))
+
+- Assertions, expectations and the agent interface (1.0 stage 3a)
+  ([`3f2c51f`](https://github.com/kriss-u/QisDebug/commit/3f2c51fa4568089bc8452bbc2194745577e3913c))
+
+- Name and explain every check, and go from coverage to the lines checked
+  ([`5220650`](https://github.com/kriss-u/QisDebug/commit/5220650006d49a6e193930b9afc68c38a435f435))
+
+- Name checks by group (S, P, C, E) and list findings under their groups
+  ([`ccbe1d6`](https://github.com/kriss-u/QisDebug/commit/ccbe1d6206e67677b53d99de2667d2b81923b4de))
+
+- Record runs to .qdrun files (1.0 stage 1)
+  ([`4306568`](https://github.com/kriss-u/QisDebug/commit/4306568a9a8875eb8a8d8a96f7ee5dcb867b2e74))
+
+- Resize the panes in the window and the terminal view
+  ([`0ca7584`](https://github.com/kriss-u/QisDebug/commit/0ca7584a306f04d28b9d2fb3ecb81e64d4746a2b))
+
+- Scroll the circuit with the qubit names pinned, and show it full screen
+  ([`55d1f6b`](https://github.com/kriss-u/QisDebug/commit/55d1f6b7bbe513eb9022b4978bb6b7077d4bf316))
+
+- Show code as code, and times in 12-hour form
+  ([`703f1f0`](https://github.com/kriss-u/QisDebug/commit/703f1f047e4a2821b0cb1da4eadb91a8cb101ad3))
+
+- Show the values parameters were bound to on the circuit diagrams
+  ([`0e4c4ff`](https://github.com/kriss-u/QisDebug/commit/0e4c4ffe58454048bc1ebb54f0d54deb07ecb680))
+
+- Step onto finding lines, and open a view from plain python
+  ([`c9504eb`](https://github.com/kriss-u/QisDebug/commit/c9504eb23cdbc938a27562b618e9b28d8c791f70))
+
+- Take qisdebug run's options after the script too, and shade finding lines in the window
+  ([`2b1f10c`](https://github.com/kriss-u/QisDebug/commit/2b1f10cdb5facd271ade85033d25d9cd5f1079f5))
+
+- The qisdebug window, colour output and the 1.0 docs (1.0 stage 3b)
+  ([`09850e8`](https://github.com/kriss-u/QisDebug/commit/09850e853ea7b5326d7b059e4adc3fa3f27fe21a))
+
+- The terminal view and one-command viewing (1.0 stage 3c)
+  ([`b5f24b4`](https://github.com/kriss-u/QisDebug/commit/b5f24b434d1cee827e33f7036120b5eaf921d764))
+
+- View transpiled circuits, and keep large circuits readable
+  ([`680f34d`](https://github.com/kriss-u/QisDebug/commit/680f34d1b07b9c1e2fe8f5b7e2ae8304d4d33807))
+
+- **tui**: D shows Qiskit's own text drawing of the circuit
+  ([`a4eb139`](https://github.com/kriss-u/QisDebug/commit/a4eb13913b973e9484555155b0d1aa0a64ef0c52))
+
+- **tui**: In the left pane, Tab moves to the next tab
+  ([`73cd4c6`](https://github.com/kriss-u/QisDebug/commit/73cd4c64d51936049cb98542b5b39c3ed1acada2))
+
+### Performance Improvements
+
+- Step the state from the nearest one computed, and drop stale requests
+  ([`a6e976e`](https://github.com/kriss-u/QisDebug/commit/a6e976efdf2bfaa05c054aa1cc245a8a68aa9f8a))
+
+### Refactoring
+
+- Remove the 0.2 implementation ahead of the 1.0 rewrite
+  ([`a200e51`](https://github.com/kriss-u/QisDebug/commit/a200e51a690f9504d1f61cac5df1bfe622bdba61))
+
+### Testing
+
+- Add the 1.0 bug-pattern corpus (stage 0)
+  ([`e827081`](https://github.com/kriss-u/QisDebug/commit/e827081ebd5f1d0875cd3e7135ab34a24504e568))
+
+### Breaking Changes
+
+- The 0.2 API (QisDebug, Timeline, events, breakpoint conditions, qisdebug and qisdebug-mcp
+  commands) is removed. Use qisdebug<1 until 1.0 is released.
+
+
 ## v0.2.0 (2026-10-14)
 
 ### Documentation

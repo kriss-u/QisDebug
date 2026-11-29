@@ -29,5 +29,5 @@ keywords:
   - debugging
   - instrumentation
   - dynamic analysis
-version: 0.2.0
-date-released: "2026-10-14"
+version: 1.0.0-beta.1
+date-released: "2026-11-29"

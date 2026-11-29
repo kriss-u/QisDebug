@@ -50,6 +50,9 @@ dev = [
     "mcp>=2,<3",
     "rich>=13",
     "textual>=1.0",
+    # The shadow walks long stretches with Aer when it is installed, and the
+    # tests cover both paths; Python 3.10 resolves to Aer 0.17 (0.18 needs 3.11).
+    "qiskit-aer>=0.15",
     # pywebview pulls pythonnet on Windows, which lags new Python releases;
     # the bridge tests need no window, and pyright runs on Linux.
     "pywebview>=5; sys_platform != 'win32'",

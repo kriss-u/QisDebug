@@ -53,6 +53,53 @@ def test_a_changed_circuit_is_reported_at_its_first_differing_gate() -> None:
     assert finding.evidence["baseline"] == baseline.name
 
 
+def _chain(refactor: bool = False, swap: bool = False, angle: float = 0.7) -> Callable[[], None]:
+    """Return a body running a 3-qubit chain; each flag changes one part of it."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3, name="chain")
+        qc.h(0)
+        if refactor:
+            qc.h(1)
+            qc.cz(0, 1)
+            qc.h(1)
+        else:
+            qc.cx(0, 1)
+        qc.ry(angle, 2)
+        if swap:
+            qc.cx(2, 1)
+        else:
+            qc.cx(1, 2)
+        qc.measure(range(3), range(3))
+        BasicSimulator().run(qc, shots=500, seed_simulator=3).result()
+
+    return body
+
+
+def _placed(run: Run) -> tuple[object, int | None, object]:
+    """Return the E2 finding's gate, op index and how it was placed."""
+    finding = next(f for f in run.findings if f.rule == "E2")
+    target = finding.target.op_start if finding.target else None
+    return finding.evidence.get("gate"), target, finding.evidence["placed_by"]
+
+
+def test_a_refactor_before_the_bug_is_passed_over() -> None:
+    """A refactor earlier in the circuit leaves the state as it was: E2 goes to the later bug.
+
+    Comparing gates alone would point at the refactor, the first gate that
+    differs; simulating both circuits shows the states part only at the
+    swapped CX.
+    """
+    run = _against(record_path(_chain()), _chain(refactor=True, swap=True))
+    assert _placed(run) == ("`cx` on qubits 2, 1", 5, "state")
+
+
+def test_a_changed_angle_is_found() -> None:
+    """Same gates, one angle changed: the gate lists align, the states do not."""
+    run = _against(record_path(_chain()), _chain(refactor=True, angle=1.3))
+    assert _placed(run) == ("`ry` on qubit 2", 4, "state")
+
+
 def test_unnamed_circuits_are_matched_by_the_line_that_made_them() -> None:
     """Qiskit's generated names (circuit-12) differ between runs, so the line is used."""
     baseline = record_path(_bell(name=None))
@@ -134,7 +181,9 @@ def test_analyze_compares_an_earlier_run_with_a_baseline(tmp_path: Path) -> None
     assert any(f.rule == "E2" for f in runfile.read(later).findings)
 
 
-def test_a_view_opened_by_run_keeps_the_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_view_opened_by_run_keeps_the_baseline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """``run --baseline --tui``: the view may analyse first, so it must get the baseline.
 
     Views start without QISDEBUG_* variables so they do not record; once,

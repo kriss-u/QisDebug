@@ -91,7 +91,7 @@ threshold would be a hidden expectation.
 | Rule | Severity | Fires when | Pattern |
 | --- | --- | --- | --- |
 | E1 Your assertions | problem | An `assert_state`, `assert_distribution` or `assert_equivalent` in your code does not hold for the circuit as it was at that line | p11, p12, p13 with assertions |
-| E2 Differs from the baseline run | problem | A circuit gives different outcomes from the same circuit in the baseline run. The finding is placed at the first gate that differs | p15 |
+| E2 Differs from the baseline run | problem | A circuit gives different outcomes from the same circuit in the baseline run. The finding is placed where the two circuits' states part | p15 |
 
 How E1 decides. Each `assert_*` call records the circuit as it was at that
 line. Analysis simulates that circuit exactly (outside your program) and
@@ -120,9 +120,17 @@ Each circuit that ran and produced counts is matched with the baseline's:
 
 A matched pair is compared by exact outcome distributions when both can be
 simulated: they differ when the total variation distance is above 1e-6.
-Otherwise a two-sample G-test compares the counts (alpha 1e-3). Aligning
-the two circuits' gates finds the first one that differs, and the finding
-points there.
+Otherwise a two-sample G-test compares the counts (alpha 1e-3).
+
+The finding points where the two circuits' states part. Their gates are
+aligned, and both circuits are simulated to the end of each aligned
+stretch. An edit after which the states still agree, such as a refactor,
+is passed over; the finding goes to the edit after which they stop
+agreeing. A changed angle counts as an edit even though the gate lists
+line up. When the states cannot be simulated (too large, unbound
+parameters, or the change comes after a measurement), the finding goes to
+the first gate that differs instead. Its evidence says which: `placed_by`
+is `state` or `gates`.
 
 A circuit whose gates changed but whose outcomes did not, such as a
 refactor, is not a finding. Without a baseline, E2 reports `n/a: no

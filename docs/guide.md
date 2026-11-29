@@ -253,9 +253,9 @@ qisdebug run --baseline grover.py         # E2 if any circuit's outcomes changed
 
 ```text
 PROBLEM  E2  grover.py:11  'w_state' gives different outcomes from the baseline run
-                           (exact total variation distance 0.667); the first gate that
-                           differs is `cx` on qubits 0, 1 here (the baseline had `cx` on
-                           qubits 1, 0 at grover.py:11)
+                           (exact total variation distance 0.667); the state parts from
+                           the baseline's at `cx` on qubits 0, 1 here (the baseline had
+                           `cx` on qubits 1, 0 at grover.py:11)
 ```
 
 The baseline is kept in `.qisdebug/runs/baselines/`; `--save-baseline`

@@ -241,6 +241,8 @@ def _script_command(args: argparse.Namespace) -> list[str]:
         target = target[1:]
     if args.module is None and not target:
         raise QisDebugError("run needs a script, or -m module")
+    if args.module is None and not Path(target[0]).is_file():
+        raise QisDebugError(f"no script {target[0]} in {Path.cwd()}")
     entry = ["-m", args.module] if args.module else [target[0]]
     script_args = _split_options(args, target if args.module else target[1:])
     if args.gui and args.tui:
@@ -249,10 +251,11 @@ def _script_command(args: argparse.Namespace) -> list[str]:
 
 
 def _baseline_file(args: argparse.Namespace, script: list[str]) -> Path:
-    """Return where the script's saved baseline lives: ``<run dir>/baselines/<script>.qdrun``."""
-    run_dir = args.dir.resolve() if args.dir is not None else Config.from_env().run_dir.resolve()
-    name = script[1] if script[0] == "-m" else Path(script[0]).stem
-    return run_dir / "baselines" / f"{name}{runfile.SUFFIX}"
+    """Return where the script's saved baseline lives (see :func:`.runfile.baseline_file`)."""
+    run_dir = args.dir if args.dir is not None else Config.from_env().run_dir
+    if script[0] == "-m":
+        return runfile.baseline_file(run_dir, module=script[1])
+    return runfile.baseline_file(run_dir, Path(script[0]))
 
 
 def _choose_baseline(args: argparse.Namespace, script: list[str]) -> Path | None:

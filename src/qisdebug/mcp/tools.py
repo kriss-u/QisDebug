@@ -173,7 +173,7 @@ def _run_command(
 def _baseline_path(workspace: Workspace, script: Path, baseline: str) -> Path:
     """Return the run file ``baseline`` names: ``saved`` for the script's saved baseline."""
     if baseline == "saved":
-        return workspace.run_dir / "baselines" / f"{script.stem}{runfile.SUFFIX}"
+        return runfile.baseline_file(workspace.run_dir, script)
     return query.resolve_run(baseline, workspace.run_dir)
 
 

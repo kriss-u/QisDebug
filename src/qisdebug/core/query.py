@@ -270,7 +270,7 @@ def runs(directory: Path | None = None, limit: int | None = None) -> list[RunSum
         summaries.append(
             RunSummary(
                 id=run_id(path),
-                path=str(path),
+                path=str(path.resolve()),
                 script=run.manifest.script,
                 cwd=run.manifest.cwd,
                 started=run.manifest.started,

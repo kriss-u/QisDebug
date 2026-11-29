@@ -12,6 +12,7 @@ update a run with its findings. Every write passes through redaction.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import os
 import tempfile
@@ -130,3 +131,31 @@ def latest(run_dir: Path) -> Path:
     if not candidates:
         raise RunNotFoundError(f"no run files in {run_dir}")
     return candidates[-1]
+
+
+BASELINES = "baselines"
+RUN_DIR_HOME = ".qisdebug"
+
+
+def baseline_file(run_dir: Path, script: Path | None = None, module: str | None = None) -> Path:
+    """Return where the saved baseline of ``script`` (or of ``-m module``) lives in ``run_dir``.
+
+    A script is keyed by its path inside the project, the directory that
+    holds ``run_dir``'s ``.qisdebug`` (or ``run_dir``'s parent): two scripts
+    with one name in different folders keep separate baselines,
+    ``baselines/sub/main.qdrun`` and ``baselines/other/main.qdrun``. A
+    script outside the project (a run directory shared between projects)
+    is keyed by its whole path, a module by its name.
+    """
+    home = run_dir.resolve()
+    root = home.parent.parent if home.parent.name == RUN_DIR_HOME else home.parent
+    baselines = home / BASELINES
+    if module is not None:
+        return baselines / "_modules" / f"{module}{SUFFIX}"
+    if script is None:
+        raise ValueError("baseline_file needs a script or a module")
+    resolved = script.resolve()
+    if resolved.is_relative_to(root):
+        return baselines / resolved.relative_to(root).with_suffix(SUFFIX)
+    digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
+    return baselines / "_outside" / f"{resolved.stem}-{digest}{SUFFIX}"

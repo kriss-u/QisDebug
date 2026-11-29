@@ -188,3 +188,42 @@ def test_baseline_without_a_saved_one_stops_before_running(tmp_path: Path) -> No
         and "--save-baseline pair.py" in result.stderr
     )
     assert not list(runs.glob("*.qdrun"))
+
+
+def test_baselines_are_kept_per_script_path(tmp_path: Path) -> None:
+    """Scripts named alike in different folders, modules and outside scripts each get their own."""
+    run_dir = tmp_path / "project" / ".qisdebug" / "runs"
+    project = tmp_path / "project"
+    first = runfile.baseline_file(run_dir, project / "a" / "main.py")
+    second = runfile.baseline_file(run_dir, project / "b" / "main.py")
+    assert first == run_dir.resolve() / "baselines" / "a" / "main.qdrun"
+    assert second == run_dir.resolve() / "baselines" / "b" / "main.qdrun"
+    module = runfile.baseline_file(run_dir, module="pkg.main")
+    assert module.parent.name == "_modules" and module.name == "pkg.main.qdrun"
+    outside = runfile.baseline_file(run_dir, tmp_path / "elsewhere" / "main.py")
+    assert outside.parent.name == "_outside" and outside.name.startswith("main-")
+    assert outside != runfile.baseline_file(run_dir, tmp_path / "other" / "main.py")
+
+
+def test_two_scripts_with_one_name_compare_with_their_own_baselines(tmp_path: Path) -> None:
+    """``a/pair.py`` and ``b/pair.py`` in one project: saving one does not replace the other."""
+    for folder in ("a", "b"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "pair.py").write_text(SCRIPT, encoding="utf-8")
+    for folder in ("a", "b"):
+        saved = run_cli(["run", "--save-baseline", f"{folder}/pair.py"], cwd=tmp_path)
+        assert saved.returncode == 0, saved.stderr
+    baselines = tmp_path / "runs" / "baselines"
+    assert (baselines / "a" / "pair.qdrun").is_file() and (baselines / "b" / "pair.qdrun").is_file()
+    edited = SCRIPT.replace("qc.cx(0, 1)", "qc.cx(1, 0)")
+    (tmp_path / "b" / "pair.py").write_text(edited, encoding="utf-8")
+    plain = run_cli(["run", "--baseline", "a/pair.py"], cwd=tmp_path)
+    changed = run_cli(["run", "--baseline", "b/pair.py"], cwd=tmp_path)
+    assert "E2" not in plain.stdout + plain.stderr
+    assert "E2" in changed.stdout + changed.stderr
+
+
+def test_run_with_a_missing_script_says_so(tmp_path: Path) -> None:
+    """A script that is not there is named, before any baseline is looked for."""
+    result = run_cli(["run", "--baseline", "nowhere.py"], cwd=tmp_path)
+    assert result.returncode == 2 and "no script nowhere.py" in result.stderr

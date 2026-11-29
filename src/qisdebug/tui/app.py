@@ -814,11 +814,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Fill the runs tab."""
         found = query.runs(self.path.parent)
         baseline = self.shown.overview.baseline if self.shown.overview else None
-        # By file name: the two paths may be spelled differently (relative, resolved).
-        chosen = Path(baseline).name if baseline else None
+        here = self.path.resolve()
         options = [
             Option(
-                views.run_label(r, Path(r.path) == self.path, Path(r.path).name == chosen),
+                views.run_label(r, Path(r.path) == here, r.path == baseline),
                 id=r.id,
             )
             for r in found

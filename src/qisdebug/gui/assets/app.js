@@ -236,7 +236,7 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline }) {
       ${list.runs.map((r) => {
         const current = r.path === list.current;
         // By file name: the two paths may be spelled differently (relative, resolved).
-        const isBaseline = Boolean(ov.baseline) && ov.baseline.split(/[\\/]/).pop() === r.path.split(/[\\/]/).pop();
+        const isBaseline = Boolean(ov.baseline) && ov.baseline === r.path;
         return html`
           <li class=${`run ${current ? "current" : ""}`} title=${r.id}>
             <div class="run-top">

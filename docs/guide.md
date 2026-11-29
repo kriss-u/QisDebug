@@ -276,8 +276,10 @@ PROBLEM  E2  grover.py:11  'w_state' gives different outcomes from the baseline 
                            `cx` on qubits 1, 0 at grover.py:11)
 ```
 
-The baseline is kept in `.qisdebug/runs/baselines/`; `--save-baseline`
-again replaces it. With no baseline saved yet, `--baseline` stops before
+The baseline is kept in `.qisdebug/runs/baselines/`, under the script's
+path in the project (`sub/main.py` saves `baselines/sub/main.qdrun`), so
+scripts with the same name in different folders each keep their own;
+`--save-baseline` again replaces it. With no baseline saved yet, `--baseline` stops before
 running the script and prints the `--save-baseline` command to run first. A change that keeps the outcomes, such as a refactor, is
 not a finding. `--baseline-run RUN` compares with any other run instead,
 and `qisdebug analyze RUN --baseline-run OTHER` adds the comparison to a

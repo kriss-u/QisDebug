@@ -1,5 +1,8 @@
 # Migrating from 0.2
 
+{doc}`whats-new` summarises what changed and why; this page maps each 0.2
+name to its 1.0 replacement.
+
 1.0 is a rewrite. 0.2 recorded a timeline per circuit and let you replay
 it; 1.0 records a run file per session and reports findings. Code written
 against 0.2 needs changes, but most of it gets shorter: 1.0 needs no

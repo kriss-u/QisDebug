@@ -18,6 +18,7 @@ See {doc}`install` for every extra and for installing from source, and
 :maxdepth: 2
 :caption: Contents
 
+whats-new
 install
 guide
 rules

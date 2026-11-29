@@ -17,8 +17,10 @@ reports **findings**: short statements of what looks wrong, with the numbers
 behind them and the line of your own Python code that caused it.
 
 > **1.0 is in beta.** Install the pre-release with `pip install --pre qisdebug`.
-> 1.0 replaces 0.2's API (see the
-> [migration guide](https://qisdebug.readthedocs.io/en/latest/migration.html));
+> **1.0 is a breaking release**: it replaces 0.2's API, CLI options and MCP
+> tools, and needs Qiskit 2. See
+> [what's new in 1.0](https://qisdebug.readthedocs.io/en/latest/whats-new.html)
+> and the [migration guide](https://qisdebug.readthedocs.io/en/latest/migration.html);
 > 0.2 stays available with `pip install "qisdebug<1"`.
 
 QisDebug 0.2 recorded everything and let you replay it. Replay turned out not

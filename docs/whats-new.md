@@ -1,0 +1,71 @@
+# What's new in 1.0
+
+**1.0 is a breaking release.** It is a rewrite, not an update of 0.2: code
+written against 0.2's Python API, CLI options or MCP tools stops working.
+If you need 0.2 unchanged, pin it:
+
+```bash
+pip install "qisdebug<1"
+```
+
+## Why it changed
+
+0.2 recorded everything that happened to a circuit and let you replay it.
+Used on real code, replay did not find bugs: the record was complete, but
+nothing in it said which event was wrong. 1.0 keeps the recording and
+reports **findings** instead: short statements of what looks wrong, with
+the numbers behind them and the line of your own code that caused it.
+
+## What breaks
+
+| Area | 0.2 | 1.0 | What to do |
+| --- | --- | --- | --- |
+| Qiskit | `qiskit>=1.0` | `qiskit>=2.0` | Upgrade Qiskit, or stay on 0.2 |
+| Starting a recording | `QisDebug()` object, `debug.start()` / `debug.end()` | No code at all (`qisdebug run script.py`, or `QISDEBUG=1 python script.py`), or the flat `qisdebug.start()` / `qisdebug.end()` | Delete the `QisDebug` lines, or swap them for the flat calls |
+| Reading a recording | `Timeline`, event classes, `debug.get()`, `debug.timelines()` | One run file per session; `qisdebug.load_run(path)` returns a `Run` | See {doc}`migration` for each call |
+| Saved recordings | `debug.export(...)` files | `.qisdebug/runs/*.qdrun` run files | 0.2 exports cannot be opened by 1.0; record again |
+| Breakpoints | `add_breakpoint`, `wait_for_breakpoint`, `resume`, the condition classes | Removed (no live pause) | Step through the recording after the run, or write an `assert_state` |
+| CLI | `qisdebug run script.py --frontend gui --circuit NAME`, `qisdebug version` | `qisdebug run --gui script.py` (or `--tui`), `qisdebug -V`, plus `show`, `check`, `runs`, `diff`, `analyze`, `dump`, `doctor` | Replace `--frontend` with `--gui` or `--tui`; `--circuit` is gone (every circuit is recorded) |
+| Extras | `viz`, `gui`, `mcp>=1` | `gui` (window), `tui` (terminal view), `pretty`, `aer`, `mcp>=2,<3`, `all` | Install `qisdebug[gui]` where you installed `qisdebug[viz]` |
+| MCP server | 26 tools over timelines and events | 6 findings-first tools (see {doc}`agents`) | Update agent prompts and configs to the new tools |
+| Errors | `TimelineNotFoundError` and others | `RunNotFoundError`, `RunSchemaError`, `AssertionFailedError`, `ExtraMissingError`; all still subclass `QisDebugError` | Catch `QisDebugError` to cover both versions |
+
+The full mapping from each 0.2 name to its 1.0 replacement is in
+{doc}`migration`.
+
+## What's new
+
+- **Findings.** After a run, `qisdebug run` prints what looks wrong, with
+  the line that caused it. The checks come in four groups: circuit
+  structure (S), what ran (P), reading results (C), and your expectations
+  (E). See {doc}`rules`.
+- **Coverage.** Every check ends as `ok`, `problem`, or `skipped` with a
+  reason, and lists the lines it examined. When nothing could be checked,
+  the report says so instead of saying "no problems".
+- **Run-time facts.** The checks use what static tools cannot see:
+  resolved qubit indices, which copy of a circuit actually ran, the
+  circuit a transpile produced, and the keys your code read from the
+  counts.
+- **Exact references from a shadow simulation.** Exact probabilities, the
+  state at any instruction, and equivalence are computed outside your
+  program, which never gets an extra job.
+- **Assertions.** `assert_state`, `assert_distribution` and
+  `assert_equivalent` record what you expect at a line; leftover assertions
+  never turn recording on.
+- **The window and the terminal view.** `qisdebug run --gui script.py`
+  (or `--tui` without a display) records the script and opens one view:
+  findings, the source with the lines that built gates, and the circuit
+  with the state at a cursor you step through. This includes the circuit
+  the transpiler produced.
+- **Comparing runs.** `qisdebug diff` and the Runs tab show what changed
+  between two runs of a script.
+- **Tests.** `pytest --qisdebug` records each test; a failing test's
+  report lists its problem findings, and the summary lists every test that
+  had any.
+- **Secrets stay out.** Run files never hold environment variables, service
+  or job objects, or token-like strings; there is no switch to turn this off.
+
+## Check ids from pre-releases
+
+Development builds before `1.0.0b1` used other check ids (R1–R9, A1, A2,
+D1). Run files recorded with them are upgraded when read; see {doc}`rules`.

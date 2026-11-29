@@ -55,6 +55,26 @@ Every view lists findings and coverage under these group names:
 | P2 Transpiled for a different backend | problem / warning | A circuit transpiled for one backend ran on another: it uses qubit pairs or gates the second one lacks (problem), or the targets merely differ (warning). Backends are compared by coupling map and basis gates, never by name | The transpile target and the executing backend's target | p09 |
 | P3 Impossible or unlikely counts | problem | An ideal backend returned an outcome the circuit cannot produce (exact probability below 1e-12). For a transpiled circuit the reference is the circuit as it was when transpiled, so a transpiler or layout fault shows here | Shadow simulation of the recorded circuit | none (n01 for the skip) |
 | P4 Counts that do not fit the circuit | warning | The counts are far less likely than shot noise allows under the exact distribution (G-test, alpha 1e-3, Holm-corrected across executions) | Shadow simulation and the counts | none |
+| P5 Transpiled circuit does something else | problem | The circuit a transpile (`transpile()` or any `PassManager.run`) returned does not do what the circuit it was given does. The finding names the first pass after which they differ | The transpile's input and output, and the snapshots kept for passes that changed the circuit | p14 |
+
+P5 compares the two circuits on three random product states, simulating
+only the qubits either one touches. Inputs go onto the qubits the initial
+layout chose, with ancillas at `|0⟩`:
+
+- A circuit that ends in measurements is compared by its outcome
+  distribution over the classical bits. The transpiler may drop diagonal
+  gates before a measurement, or remove a final swap by measuring the
+  other qubit; those change the state but no outcome.
+- A circuit without measurements is compared state for state, reading each
+  qubit where the final layout says it ended, up to a global phase.
+
+To name the pass, P5 splits the pass snapshots at the passes that
+relabel qubits (layout and routing) and bisects within each stretch. If
+every stretch holds together, the finding lists the relabelling passes
+instead. Circuits that measure part way, reset or branch are
+`skipped: dynamic`; a check too large for the memory budget is skipped
+with the size. Without Aer, large ones are skipped with `install Aer to
+check`; with it, 24 qubits and 4,000 gates take about a minute.
 
 P3 and P4 skip noisy and non-ideal backends (`skipped: noisy or non-ideal
 backend`, pattern n01): their output always differs from ideal, so any

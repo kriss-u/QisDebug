@@ -7,12 +7,16 @@
   or the two targets simply differ (warning). Backends are compared by their
   coupling maps and basis gates, never by name, because device-like backends
   often share a name.
+* **P5** the circuit a transpile returned does not do what the circuit it
+  was given does (problem), with the first pass after which it differs.
+  See :mod:`.equivalence` for what "does the same" means.
 """
 
 from __future__ import annotations
 
 from ..core.adapter import Skip
 from ..core.checks import CheckContext, CheckResult, Detail, make_finding
+from ..core.checks.base import Evidence
 from ..core.model import Execution, ExecItem, Finding, FindingTarget, Layout, Target, Transpile
 from . import shadow
 
@@ -143,4 +147,108 @@ def _mismatch(
     return None
 
 
-CHECKS = [("S7", unmapped_observable), ("P2", target_mismatch)]
+# Passes that legitimately relabel or widen the circuit: a snapshot after one
+# is compared with what follows it, never with what came before.
+RELABELLING_PASSES = frozenset(
+    {
+        "ApplyLayout",
+        "SabreLayout",
+        "SabreSwap",
+        "BasicSwap",
+        "LookaheadSwap",
+        "StochasticSwap",
+        "ElidePermutations",
+        "StarPreRouting",
+        "FullAncillaAllocation",
+        "EnlargeWithAncilla",
+    }
+)
+
+
+def transpile_equivalence(context: CheckContext) -> CheckResult:
+    """P5: a transpile whose output does not do what its input does."""
+    result = CheckResult()
+    for transpile in context.run.transpiles:
+        if transpile.input_b64 is None or transpile.output_b64 is None:
+            continue
+        verdict = shadow.transpile_equivalence(
+            transpile.input_b64, transpile.output_b64, context.budget
+        )
+        if isinstance(verdict, Skip):
+            result.skipped.append(verdict.reason)
+            continue
+        result.saw(transpile.at)
+        if not verdict.equivalent:
+            result.findings.append(_not_equivalent(context, transpile, verdict.difference))
+    return result
+
+
+def _not_equivalent(context: CheckContext, transpile: Transpile, difference: str) -> Finding:
+    """Build the P5 finding, naming the first pass after which the circuit differs."""
+    culprits = _first_bad_pass(context, transpile)
+    message = f"the transpiled circuit does not do what the circuit given to it does: {difference}"
+    evidence: dict[str, Evidence] = {"difference": difference}
+    total = len(transpile.passes)
+    if len(culprits) == 1:
+        name, position = culprits[0]
+        message += f"; it first differs after the pass `{name}` (pass {position} of {total})"
+        evidence.update({"pass": name, "pass_index": position})
+        step = f"Transpile without `{name}` and compare; if you wrote it, check what it does."
+    elif culprits:
+        names = ", ".join(f"`{name}`" for name, _ in culprits)
+        message += f"; it changes at one of the layout and routing passes {names}"
+        evidence["passes"] = ", ".join(name for name, _ in culprits)
+        step = "Check any custom layout or routing pass, and the layout you passed in."
+    else:
+        step = "Keep pass snapshots (`Config(transpile_snapshots='changed')`) to find the pass."
+    detail = Detail(
+        next_step=step,
+        target=FindingTarget(program=transpile.output or "", stage="transpiled"),
+        evidence=evidence,
+    )
+    return make_finding("P5", "problem", message, transpile.at, detail)
+
+
+def _first_bad_pass(context: CheckContext, transpile: Transpile) -> list[tuple[str, int]]:
+    """Return the pass (name, 1-based position) after which the circuit first differs.
+
+    The snapshots kept for passes that changed the circuit are split into
+    stretches at relabelling passes (layout, routing). Within a stretch every
+    snapshot should do what its first one does, so a binary search finds
+    the first that does not. If every stretch holds together, the change
+    happened at one of the relabelling passes, and all of them are returned
+    (a snapshot on new qubits cannot be compared with one on the old).
+    Without snapshots the list is empty.
+    """
+    snapshots = [(0, "the input", transpile.input_b64 or "")] + [
+        (n, p.name, p.circuit_b64) for n, p in enumerate(transpile.passes, 1) if p.circuit_b64
+    ]
+    if len(snapshots) < 2:
+        return []
+    stretches: list[list[tuple[int, str, str]]] = [[snapshots[0]]]
+    for snapshot in snapshots[1:]:
+        if snapshot[1] in RELABELLING_PASSES:
+            stretches.append([snapshot])
+        else:
+            stretches[-1].append(snapshot)
+
+    def same(first: str, second: str) -> bool:
+        verdict = shadow.transpile_equivalence(first, second, context.budget, use_layout=False)
+        return isinstance(verdict, Skip) or verdict.equivalent
+
+    for stretch in stretches:
+        head = stretch[0][2]
+        if len(stretch) < 2 or same(head, stretch[-1][2]):
+            continue
+        low, high = 1, len(stretch) - 1
+        while low < high:
+            middle = (low + high) // 2
+            if same(head, stretch[middle][2]):
+                low = middle + 1
+            else:
+                high = middle
+        return [(stretch[low][1], stretch[low][0])]
+    return [(stretch[0][1], stretch[0][0]) for stretch in stretches[1:]]
+
+
+CHECKS = [("S7", unmapped_observable), ("P2", target_mismatch), ("P5", transpile_equivalence)]

@@ -96,6 +96,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "run with counts",
         "runs with counts",
     ),
+    "P5": CheckInfo(
+        "Transpiled circuit does something else",
+        "The circuit a transpile returned does not do what the circuit it was given does "
+        "(compared on random inputs, up to global phase and layout).",
+        "transpile",
+        "transpiles",
+    ),
     "C1": CheckInfo(
         "Bit order in a counts lookup",
         "Your code read a counts key whose bits look reversed (Qiskit puts bit 0 on the right).",

@@ -41,12 +41,11 @@ from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
 import numpy as np
-from numpy.typing import NDArray
 
 from ..core.adapter import Amplitudes, Evolved, Instruction, Skip
 from ..core.budget import Budget
 from ..core.model import Op
-from . import convert
+from . import convert, equivalence, statevector
 
 MAX_BINDINGS = 16
 CACHED_CIRCUITS = 32
@@ -311,11 +310,9 @@ def evolve(
     if refused is not None:
         return refused
     if start is None:
-        state = np.zeros(2 ** max(circuit.num_qubits, 1), dtype=np.complex128)
-        state[0] = 1
-        start = (0, state)
+        start = (0, statevector.zero_state(circuit.num_qubits))
     try:
-        if abs(upto - start[0]) > AER_WALK and importlib.util.find_spec("qiskit_aer"):
+        if abs(upto - start[0]) > AER_WALK and statevector.aer_installed():
             if not still_wanted():
                 return Evolved(*start)
             return _walk_with_aer(circuit, start, upto)
@@ -349,56 +346,48 @@ def _step(
         back = upto < position
         instruction = circuit.data[position - 1 if back else position]
         if instruction.operation.name not in IGNORED:
-            matrix = _matrix(instruction.operation)
+            matrix = statevector.matrix_of(instruction.operation)
             qubits = [circuit.find_bit(q).index for q in instruction.qubits]
-            state = _apply(state, matrix.conj().T if back else matrix, qubits, width)
+            state = statevector.apply(state, matrix.conj().T if back else matrix, qubits, width)
         position += -1 if back else 1
     return Evolved(position, state)
 
 
 def _walk_with_aer(circuit: Any, start: tuple[int, Amplitudes], upto: int) -> Evolved:
     """Go from ``start`` to ``upto`` in one Aer run (inverses, in reverse, going back)."""
-    from qiskit import QuantumCircuit
-    from qiskit_aer import AerSimulator
-    from qiskit_aer.library import SaveStatevector, SetStatevector
-
     position, state = start
+    back = upto < position
+    span = circuit.data[upto:position][::-1] if back else circuit.data[position:upto]
+    gates = [
+        (
+            instruction.operation.inverse() if back else instruction.operation,
+            [circuit.find_bit(q).index for q in instruction.qubits],
+        )
+        for instruction in span
+        if instruction.operation.name not in IGNORED
+    ]
     width = max(circuit.num_qubits, 1)
-    walk = QuantumCircuit(width)
-    if position:
-        walk.append(SetStatevector(state), walk.qubits)
-    span = circuit.data[upto:position][::-1] if upto < position else circuit.data[position:upto]
-    for instruction in span:
-        if instruction.operation.name in IGNORED:
-            continue
-        operation = instruction.operation.inverse() if upto < position else instruction.operation
-        walk.append(operation, [circuit.find_bit(q).index for q in instruction.qubits])
-    walk.append(SaveStatevector(width), walk.qubits)
-    result = AerSimulator(method="statevector").run(walk).result()
-    return Evolved(upto, np.asarray(result.get_statevector(), dtype=np.complex128))
+    return Evolved(upto, statevector.run(state, gates, width, use_aer=True))
 
 
-def _matrix(operation: Any) -> NDArray[np.complex128]:
-    """Return an instruction's unitary matrix, qubit 0 the lowest bit (Qiskit's order)."""
-    from qiskit.quantum_info import Operator
+@_serialised
+def transpile_equivalence(
+    source_b64: str, transpiled_b64: str, budget: Budget, use_layout: bool = True
+) -> equivalence.Verdict | Skip:
+    """Return whether a transpiled circuit does what its source does (see :mod:`.equivalence`).
 
-    return np.asarray(Operator(operation).data, dtype=np.complex128)
-
-
-def _apply(
-    state: Amplitudes, matrix: NDArray[np.complex128], qubits: list[int], width: int
-) -> Amplitudes:
-    """Return ``state`` with ``matrix`` applied to ``qubits`` (a new array; the input is kept).
-
-    The state is viewed as a tensor with one axis per qubit, qubit 0 last,
-    and the matrix contracted with the axes of its qubits.
+    With ``use_layout`` false, two snapshots of one transpile are compared
+    qubit for qubit.
     """
-    count = len(qubits)
-    tensor = state.reshape([2] * width)
-    axes = [width - 1 - q for q in reversed(qubits)]
-    gate = matrix.reshape([2] * (2 * count))
-    out = np.tensordot(gate, tensor, axes=(list(range(count, 2 * count)), axes))
-    return np.ascontiguousarray(np.moveaxis(out, list(range(count)), axes)).reshape(-1)
+    source, transpiled = _load(source_b64), _load(transpiled_b64)
+    if isinstance(source, Skip):
+        return source
+    if isinstance(transpiled, Skip):
+        return transpiled
+    try:
+        return equivalence.compare(source, transpiled, budget, use_layout)
+    except Exception as error:  # a non-unitary or unsupported instruction
+        return Skip(reason=f"cannot simulate exactly ({type(error).__name__})")
 
 
 @_serialised

@@ -1,0 +1,33 @@
+{
+  "id": "p14",
+  "title": "A custom transpiler pass that changes what the circuit does",
+  "group": "pipeline",
+  "symptom": "A hand-written pass added to the preset pipeline removes two CX gates on the same qubits although an RY sits between them. The run returns '10' about 16% of the time, an outcome the built circuit cannot produce (it gives '11' instead). P5 compares the transpiled circuit with the one given to the pass manager on random inputs and bisects the pass snapshots to name CancelCXPairs; P3 reports the impossible outcome at the run.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "P5",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 37,
+        "line_contains": "isa = pm.run(qc)"
+      },
+      {
+        "rule": "P3",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 38,
+        "line_contains": "counts = BasicSimulator().run(isa, shots=1000, seed_simulator=1234).result().get_counts()"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

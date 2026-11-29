@@ -21,19 +21,14 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field
 from rich.console import RenderableType
-from rich.style import Style
-from rich.syntax import Syntax
 from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.events import Click, Resize
+from textual.events import Resize
 from textual.css.scalar import Scalar
-from textual.geometry import Size
 from textual.message import Message
-from textual.scroll_view import ScrollView
-from textual.strip import Strip
 from textual.widget import Widget
 from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
@@ -41,22 +36,15 @@ from textual.widgets.option_list import Option, OptionDoesNotExist
 from ..core import query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Finding, Run
-from ..core.query import ProgramView, RunDiff, SourceExcerpt, StateView
+from ..core.query import ProgramView, RunDiff, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
 from .circuit import CircuitView
 from .coverage import CoveragePane
+from .source import SourceView
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
-LINE_STYLES = {
-    "problem": Style(bgcolor="#3e1c1c"),
-    "warning": Style(bgcolor="#3b3112"),
-}
-CURSOR_LINE = Style(bgcolor="#234a7d", bold=True)
-SHOWN_LINE = Style(bgcolor="#33373d")
-CURSOR_MARK = "▶ "
-RUNS_HINT = "Highlight a run: Enter opens it, c compares."
 
 
 def tab_title(key: str, name: str) -> str:
@@ -68,15 +56,6 @@ KEY_OWNERS = {"finding-list": "Findings", "coverage-list": "Coverage", "run-list
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
 
 
-class Marks(BaseModel):
-    """What the source pane highlights: findings by line, the selected one, and the cursor."""
-
-    findings: dict[int, str] = Field(default_factory=dict)
-    selected: int | None = None
-    cursor: int | None = None
-    shown: int | None = None
-
-
 class Pane(VerticalScroll):
     """A scrolling pane that never takes the keyboard, so the arrow keys keep moving the cursor.
 
@@ -86,122 +65,13 @@ class Pane(VerticalScroll):
     can_focus = False
 
 
-class SourceView(ScrollView):
-    """A source file with a gutter, drawn a line at a time so long files stay fast.
-
-    It never takes the keyboard (the arrow keys move the cursor, not the
-    view); the mouse wheel scrolls it, and a click on a line that added
-    instructions or has a finding moves the cursor there.
-    """
-
-    can_focus = False
-
-    class Picked(Message):
-        """A line that added instructions, or has a finding, was clicked."""
-
-        def __init__(self, file: str, line: int) -> None:
-            super().__init__()
-            self.file = file
-            self.line = line
-
-    def __init__(self, widget_id: str | None = None) -> None:
-        super().__init__(id=widget_id)
-        self.file: str | None = None
-        self.excerpt: SourceExcerpt | None = None
-        self.highlighted: list[Text] = []
-        self.marks = Marks()
-        self.notice = "No source recorded."
-
-    def show(self, file: str | None, excerpt: SourceExcerpt | None, notice: str = "") -> None:
-        """Show ``excerpt`` of ``file``, or ``notice`` when there is nothing to show."""
-        self.file, self.excerpt, self.notice = file, excerpt, notice
-        self.highlighted = []
-        if excerpt is not None:
-            code = "\n".join(line.text for line in excerpt.lines)
-            lines = Syntax(code, "python", theme="ansi_dark").highlight(code).split(
-                "\n", allow_blank=True
-            )
-            self.highlighted = list(lines)[: len(excerpt.lines)]
-        width = max((len(line.text) for line in excerpt.lines), default=0) if excerpt else 0
-        self.virtual_size = Size(width + 8, len(excerpt.lines) if excerpt else 1)
-        self.refresh()
-
-    def mark(
-        self,
-        findings: dict[int, str],
-        selected: int | None,
-        cursor_line: int | None,
-        focus: int | None,
-    ) -> None:
-        """Colour every finding's line by severity, the selected one brighter, and mark the cursor.
-
-        ``findings`` maps a line in this file to the worst severity reported
-        on it. The cursor's line gets ``▶`` in the gutter; it is shaded blue
-        only when no finding is on it, so a finding's colour always shows.
-        Then ``focus`` is scrolled into the middle.
-        """
-        self.marks = Marks(findings=findings, selected=selected, cursor=cursor_line)
-        if focus is not None:
-            self.scroll_to(y=max(focus - 1 - self.size.height // 2, 0), animate=False)
-        self.refresh()
-
-    def render_line(self, y: int) -> Strip:
-        """Return row ``y`` of the view: gutter, line number and highlighted code."""
-        width = self.size.width
-        if self.excerpt is None:
-            text = Text(self.notice if y == 0 else "", style="dim")
-            return Strip(list(text.render(self.app.console))).extend_cell_length(width)
-        scroll_x, scroll_y = self.scroll_offset
-        index = scroll_y + y
-        if index >= len(self.excerpt.lines):
-            return Strip.blank(width)
-        line = self.excerpt.lines[index]
-        if line.number == self.marks.cursor:
-            text = Text(CURSOR_MARK, style="bold cyan")
-        else:
-            text = Text("● " if line.marked else "  ", style="cyan")
-        text.append(f"{line.number:>4} ", style="dim")
-        if index < len(self.highlighted):
-            text.append_text(self.highlighted[index])
-        else:
-            text.append(line.text)
-        strip = Strip(list(text.render(self.app.console))).crop(scroll_x, scroll_x + width)
-        strip = strip.extend_cell_length(width)
-        severity = self.marks.findings.get(line.number)
-        if line.number == self.marks.cursor:
-            strip = strip.apply_style(CURSOR_LINE)
-        elif severity is not None:
-            strip = strip.apply_style(LINE_STYLES.get(severity, LINE_STYLES["warning"]))
-        elif line.number == self.marks.shown:
-            strip = strip.apply_style(SHOWN_LINE)
-        return strip
-
-    def clickable(self) -> list[int]:
-        """Return the lines a click (or ↑ ↓) can go to: dotted lines and finding lines, in order."""
-        if self.excerpt is None:
-            return []
-        return [
-            line.number
-            for line in self.excerpt.lines
-            if line.marked or line.number in self.marks.findings
-        ]
-
-    def on_click(self, event: Click) -> None:
-        """Ask the app to move the cursor to a clicked line that built gates or has a finding."""
-        offset = event.get_content_offset(self)
-        if self.excerpt is None or self.file is None or offset is None:
-            return
-        index = self.scroll_offset.y + offset.y
-        if 0 <= index < len(self.excerpt.lines):
-            line = self.excerpt.lines[index]
-            if line.marked or line.number in self.marks.findings:
-                self.post_message(self.Picked(self.file, line.number))
-
-
 class RunsList(OptionList):
     """The runs in the run's directory; Enter opens one, ``c`` compares it with the open run."""
 
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("c", "compare", "Compare")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("c", "compare", "Compare"),
+        Binding("b", "baseline", "Use as baseline"),
+    ]
 
     class Compare(Message):
         """Compare the open run with the highlighted one."""
@@ -210,13 +80,30 @@ class RunsList(OptionList):
             super().__init__()
             self.run_id = run_id
 
+    class Baseline(Message):
+        """Analyse the open run again with the highlighted one as its baseline."""
+
+        def __init__(self, run_id: str) -> None:
+            super().__init__()
+            self.run_id = run_id
+
+    def _highlighted_id(self) -> str | None:
+        """Return the id of the highlighted run, if any."""
+        if self.highlighted is None:
+            return None
+        return self.get_option_at_index(self.highlighted).id
+
     def action_compare(self) -> None:
         """Post a request to compare the highlighted run with the open one."""
-        if self.highlighted is None:
-            return
-        option = self.get_option_at_index(self.highlighted)
-        if option.id is not None:
-            self.post_message(self.Compare(option.id))
+        run_id = self._highlighted_id()
+        if run_id is not None:
+            self.post_message(self.Compare(run_id))
+
+    def action_baseline(self) -> None:
+        """Post a request to use the highlighted run as the open run's baseline."""
+        run_id = self._highlighted_id()
+        if run_id is not None:
+            self.post_message(self.Baseline(run_id))
 
 
 class Shown(BaseModel):
@@ -339,7 +226,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                     with TabPane(tab_title("3", "Runs"), id="runs"):
                         yield RunsList(id="run-list")
                         with Pane(id="comparison-box"):
-                            yield Static(RUNS_HINT, id="comparison")
+                            yield Static(views.runs_hint(None), id="comparison")
             yield panes.Divider("left")
             with Vertical(id="middle"):
                 yield Static("", id="source-head")
@@ -406,7 +293,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         else:
             self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
         self.query_one(CoveragePane).show(overview.coverage, overview.checks_by_group)
-        self.query_one("#comparison", Static).update(RUNS_HINT)
+        self.query_one("#comparison", Static).update(views.runs_hint(overview.baseline))
         self._list_runs()
         self._show_banner()
         first = next((f for f in overview.findings if f.target is not None), None)
@@ -905,7 +792,16 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def _list_runs(self) -> None:
         """Fill the runs tab."""
         found = query.runs(self.path.parent)
-        options = [Option(views.run_label(r, Path(r.path) == self.path), id=r.id) for r in found]
+        baseline = self.shown.overview.baseline if self.shown.overview else None
+        # By file name: the two paths may be spelled differently (relative, resolved).
+        chosen = Path(baseline).name if baseline else None
+        options = [
+            Option(
+                views.run_label(r, Path(r.path) == self.path, Path(r.path).name == chosen),
+                id=r.id,
+            )
+            for r in found
+        ]
         self.call_from_thread(self._fill_runs, options)
 
     def _fill_runs(self, options: list[Option]) -> None:
@@ -920,6 +816,25 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if event.option.id is not None and event.option.id != query.run_id(self.path):
             self.set_focus(None)
             self._open_run(event.option.id)
+
+    @on(RunsList.Baseline)
+    def _baseline_chosen(self, event: RunsList.Baseline) -> None:
+        """Analyse the open run again, compared with the highlighted run."""
+        self._say("Comparing with the new baseline…")
+        self._analyse_against(event.run_id)
+
+    @work(thread=True, exclusive=True, group="baseline")
+    def _analyse_against(self, other: str) -> None:
+        """Re-analyse with ``other`` as the baseline, then show the new findings."""
+        try:
+            overview = viewer.use_baseline(self.path, query.resolve_run(other, self.path.parent))
+            run = query.load(self.path)[1]
+        except QisDebugError as error:
+            self.call_from_thread(self._say, str(error))
+            return
+        self.call_from_thread(self._say, None)
+        self.call_from_thread(self._start, run, overview)
+        self._list_runs()
 
     @on(RunsList.Compare)
     def _compare_runs(self, event: RunsList.Compare) -> None:

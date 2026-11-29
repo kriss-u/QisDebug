@@ -167,3 +167,18 @@ def test_open_window_needs_the_gui_extra(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(gui.importlib.util, "find_spec", lambda name: None)
     with pytest.raises(gui.ExtraMissingError, match=r'qisdebug\[gui\]'):
         gui.open_window("x.qdrun")
+
+
+def test_use_baseline_reanalyses_with_the_chosen_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Runs tab's Use as baseline: the open run is analysed again with E2 against it."""
+    monkeypatch.setenv("QISDEBUG_BASELINE", "")
+    p15 = CORPUS / "p15_baseline_regression"
+    baseline = record_script("baseline.py", p15, tmp_path)
+    edited = record_script("buggy.py", p15, tmp_path)
+    api = Bridge(edited)
+    assert not any(f["rule"] == "E2" for f in api.analyse()["findings"])
+    overview = api.use_baseline(baseline.stem)
+    assert any(f["rule"] == "E2" for f in overview["findings"])
+    assert overview["baseline"] == str(baseline.resolve())

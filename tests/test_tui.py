@@ -25,8 +25,9 @@ from qisdebug.core.model import Program
 from qisdebug.core.query import OpGroup, OpView, ProgramView
 from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
-from qisdebug.tui.app import QisDebugApp, SourceView
+from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.circuit import CircuitView
+from qisdebug.tui.source import SourceView
 
 Steps = Callable[[Pilot[None]], Awaitable[None]]
 
@@ -572,6 +573,41 @@ def test_circuit_scrolls_and_goes_full_screen(tmp_path: Path) -> None:
     assert seen["zoomed"] == 160 and "z or Esc: back" in heads[0]
     assert seen["restored"] == seen["width"]
     assert seen["pane"] - 6 <= seen["drawn"] <= seen["pane"]
+
+
+P15 = CORPUS / "p15_baseline_regression"
+
+
+def test_b_in_the_runs_tab_makes_a_run_the_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Highlighting the known-good run and pressing b re-analyses the open run against it."""
+    monkeypatch.setenv("QISDEBUG_BASELINE", "")
+    directory = tmp_path / "runs"
+    record_script("baseline.py", P15, directory)
+    edited = record_script("buggy.py", P15, directory)
+    app = QisDebugApp(edited)
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[None]) -> None:
+        seen["before"] = "\n".join(_options(app.query_one("#finding-list", OptionList)))
+        await pilot.press("3", "tab")
+        await _settle(app, pilot)
+        runs = app.query_one("#run-list", OptionList)
+        runs.highlighted = next(
+            i for i, text in enumerate(_options(runs)) if text.startswith("baseline.py")
+        )
+        await pilot.press("b")
+        await _settle(app, pilot)
+        seen["after"] = "\n".join(_options(app.query_one("#finding-list", OptionList)))
+        seen["hint"] = _text(app, "#comparison")
+        seen["runs"] = "\n".join(_options(runs))
+
+    _drive(app, steps)
+    assert "E2" not in seen["before"] and "E2" in seen["after"]
+    assert "Findings compare with the baseline" in seen["hint"]
+    rows = seen["runs"].split("\n")
+    assert any(line.startswith("baseline.py") and "baseline" in line[12:] for line in rows)
 
 
 def test_transpiled_circuits_can_be_stepped_through(tmp_path: Path) -> None:

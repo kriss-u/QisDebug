@@ -218,20 +218,27 @@ function Verdict({ analysis, problems, warnings }) {
     ${warnings > 0 && html`<span class="pill warning">${plural(warnings, "warning")}</span>`}`;
 }
 
-function Runs({ api, ov, onOpen, onCompared }) {
+function Runs({ api, ov, onOpen, onCompared, onBaseline }) {
   const [list, setList] = useState(null);
-  useEffect(() => { api.runs().then(setList); }, [ov.path]);
+  // Listed again when the open run is analysed anew (a new baseline), not only when it changes.
+  useEffect(() => { api.runs().then(setList); }, [ov.path, ov.baseline, ov.problems, ov.warnings]);
   if (list === null) return html`<p class="muted">Listing runs…</p>`;
   if (list.error) return html`<p class="muted">${list.error}</p>`;
   return html`
+    <p class="muted runs-note">${ov.baseline
+      ? html`Findings compare with the baseline <code class="inline">${ov.baseline.split(/[\\/]/).pop()}</code> (E2).`
+      : "No baseline: pick a run below to compare every circuit's outcomes with it (E2)."}</p>
     <ul class="runs">
       ${list.runs.map((r) => {
         const current = r.path === list.current;
+        // By file name: the two paths may be spelled differently (relative, resolved).
+        const isBaseline = Boolean(ov.baseline) && ov.baseline.split(/[\\/]/).pop() === r.path.split(/[\\/]/).pop();
         return html`
           <li class=${`run ${current ? "current" : ""}`} title=${r.id}>
             <div class="run-top">
               <span class="run-script">${r.script || "(no script)"}</span>
               ${current && html`<span class="pill accent">Open</span>`}
+              ${isBaseline && html`<span class="pill">Baseline</span>`}
               <span class="run-ago">${agoText(r.started)}</span>
             </div>
             <div class="run-when">${whenText(r.started)}</div>
@@ -240,6 +247,7 @@ function Runs({ api, ov, onOpen, onCompared }) {
               <div class="actions">
                 <button onClick=${() => onOpen(r.id)}>Open</button>
                 <button onClick=${() => api.compare(r.id).then((d) => onCompared({ ...d, other: r }))}>Compare with this run</button>
+                ${!isBaseline && html`<button title="Analyse the open run again, comparing each circuit's outcomes with this run (E2)" onClick=${() => onBaseline(r.id)}>Use as baseline</button>`}
               </div>`}
           </li>`;
       })}
@@ -593,7 +601,8 @@ function App({ api }) {
                 <${FindingCard} finding=${f} selected=${f.id === selected} detail=${f.id === selected ? detail : null}
                                 onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} onGo=${goTo} />`}
-          ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff} />`}
+          ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff}
+                                           onBaseline=${(ref) => api.use_baseline(ref).then((done) => (done.error ? setMessage(done.error) : start(done)))} />`}
         </div>
       </aside>
       <${Splitter} onDrag=${dragLeft} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />

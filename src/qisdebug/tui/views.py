@@ -6,6 +6,8 @@ be tested without a terminal and read the same as the window's panes.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from rich.table import Table
 from rich.text import Text
 
@@ -200,12 +202,24 @@ def _plural(number: int, word: str) -> str:
     return f"{number} {word}{'' if number == 1 else 's'}"
 
 
-def run_label(summary: RunSummary, current: bool) -> Text:
-    """Return a run as its list entry."""
+def runs_hint(baseline: str | None) -> Text:
+    """Return the runs tab's hint: its keys, and which baseline findings compare with."""
+    text = Text("Highlight a run: Enter opens it, c compares, b makes it the baseline (E2).")
+    if baseline:
+        text.append("\nFindings compare with the baseline ")
+        text.append(Path(baseline).name, style=CODE_STYLE)
+        text.append(".")
+    return text
+
+
+def run_label(summary: RunSummary, current: bool, baseline: bool = False) -> Text:
+    """Return a run as its list entry, marked when it is the open run or the baseline."""
     text = Text()
     text.append(summary.script or "(no script)", style="bold")
     if current:
         text.append("  open", style="bold cyan")
+    if baseline:
+        text.append("  baseline", style="bold")
     text.append(f"  {ago_text(summary.started)}", style="dim")
     text.append(f"\n{when_text(summary.started)}  ", style="cyan")
     if summary.analysis != "done":

@@ -262,7 +262,11 @@ The baseline is kept in `.qisdebug/runs/baselines/`; `--save-baseline`
 again replaces it. A change that keeps the outcomes, such as a refactor, is
 not a finding. `--baseline-run RUN` compares with any other run instead,
 and `qisdebug analyze RUN --baseline-run OTHER` adds the comparison to a
-run recorded earlier. See {doc}`rules` for how circuits are matched.
+run recorded earlier. In the window, the Runs tab's **Use as baseline**
+does the same for the open run; in the terminal view, Tab into the runs
+list, highlight the run and press `b`. Either way the baseline is marked
+in the list, and **Rerun** keeps comparing with it. See {doc}`rules` for
+how circuits are matched.
 
 To see everything that differs between two runs, not only outcomes:
 

@@ -133,6 +133,12 @@ class Bridge:
         return self.overview()
 
     @_reported
+    def use_baseline(self, other: str) -> Payload:
+        """Analyse this run again, compared with ``other`` as its baseline; return the overview."""
+        other_path = query.resolve_run(other, self._path.parent)
+        return viewer.use_baseline(self._path, other_path).model_dump(mode="json")
+
+    @_reported
     def compare(self, other: str) -> Payload:
         """Compare this run (as ``a``) with another run in the same directory (as ``b``)."""
         other_path, other_run = query.load(other, self._path.parent)

@@ -132,6 +132,7 @@ class Overview(BaseModel):
     files: list[str] = Field(default_factory=list)
     can_rerun: bool = False
     rerun_refused: str | None = None
+    baseline: str | None = None
 
     @property
     def analysing(self) -> bool:
@@ -270,12 +271,23 @@ def summarize(path: Path, run: Run) -> Overview:
         files=files,
         can_rerun=reason is None,
         rerun_refused=reason,
+        baseline=os.environ.get("QISDEBUG_BASELINE") or None,
     )
 
 
 def overview(path: Path) -> Overview:
     """Return the overview of the run file at ``path`` without analysing it."""
     return summarize(path, runfile.read(path))
+
+
+def use_baseline(path: Path, baseline: Path) -> Overview:
+    """Analyse the run at ``path`` again, compared with ``baseline`` (E2); return its overview.
+
+    The baseline also goes in ``QISDEBUG_BASELINE`` for the rest of this
+    process, so a rerun from the view compares with it too.
+    """
+    os.environ["QISDEBUG_BASELINE"] = str(baseline.resolve())
+    return summarize(path, analyzer.analyze(path, force=True))
 
 
 def analysed_overview(path: Path) -> Overview:

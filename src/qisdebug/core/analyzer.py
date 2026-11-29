@@ -137,7 +137,7 @@ def _attach_baseline(context: CheckContext, baseline: Path | None) -> None:
     """Load the baseline run into ``context``, or note why it could not be read."""
     if baseline is None:
         return
-    context.baseline = Baseline(label=baseline.name)
+    context.baseline = Baseline(label=baseline.name, path=str(baseline.resolve()))
     if not baseline.exists():
         context.baseline.problem = (
             f"no baseline at {baseline}; save one with `qisdebug run --save-baseline`"

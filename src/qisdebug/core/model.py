@@ -271,6 +271,24 @@ class Assertion(_Model):
     reference_b64: str | None = None
 
 
+class ComparedWith(_Model):
+    """The circuit a finding compares its own with, for a side-by-side view.
+
+    E2's is the matched circuit in the baseline run (``run`` is that run
+    file's path); P5's is the circuit as built, in this run (``run`` is
+    None). ``length`` and ``own_length`` are how many instructions of each
+    were compared (a circuit can grow after it ran), and ``op`` is the
+    instruction on the other side matching the finding's own ``op_start``.
+    """
+
+    label: str
+    program: str
+    run: str | None = None
+    length: int
+    own_length: int | None = None
+    op: int | None = None
+
+
 class FindingTarget(_Model):
     """The part of the circuit a finding is about."""
 
@@ -278,6 +296,7 @@ class FindingTarget(_Model):
     op_start: int | None = None
     op_end: int | None = None
     stage: Stage = "built"
+    compared_with: ComparedWith | None = None
 
 
 class Finding(_Model):

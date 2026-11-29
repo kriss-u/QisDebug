@@ -7,6 +7,7 @@ import { h, render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { Circuit } from "./circuit.js";
+import { CompareView } from "./compare.js";
 import { StatePane } from "./state.js";
 
 const html = htm.bind(h);
@@ -102,7 +103,7 @@ function Header({ ov, busy, onRerun }) {
     </header>`;
 }
 
-function FindingCard({ finding, selected, detail, onSelect, onSource }) {
+function FindingCard({ finding, selected, detail, onSelect, onSource, onCompare }) {
   const evidence = Object.entries(finding.evidence)
     .filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0));
   return html`
@@ -119,6 +120,9 @@ function FindingCard({ finding, selected, detail, onSelect, onSource }) {
           ${evidence.length > 0 && html`
             <dl>${evidence.map(([k, v]) => html`<dt>${k}</dt><dd>${short(v)}</dd>`)}</dl>`}
           ${finding.next_step && html`<p class="next-step">${withCode(finding.next_step)}</p>`}
+          ${finding.target && finding.target.compared_with && html`
+            <button class="small" onClick=${() => onCompare(finding.id)}>
+              Compare with ${finding.target.compared_with.label} side by side</button>`}
           ${finding.related.length > 0 && html`
             <p class="related">Related:
               ${finding.related.map((r) => html` <a onClick=${() => onSource(r.file, r.line)}>${loc(r)}</a>`)}
@@ -358,6 +362,8 @@ function App({ api }) {
   const [full, setFull] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [diff, setDiff] = useState(null);
+  // The finding whose two circuits are shown side by side (E2, P5), if any.
+  const [comparing, setComparing] = useState(null);
   const [newer, setNewer] = useState([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -490,7 +496,7 @@ function App({ api }) {
 
   useEffect(() => {
     const onKey = (event) => {
-      if (!cursor || !view || view.error || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+      if (comparing || !cursor || !view || view.error || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
       if (event.key === "Escape" && full) { setFull(false); return; }
       const n = ops.length;
       const code = document.querySelector(".source .code");
@@ -533,7 +539,7 @@ function App({ api }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cursor, view, file, marked, ov, full]);
+  }, [cursor, view, file, marked, ov, full, comparing]);
 
   const widthOf = (selector) => mainRef.current.querySelector(selector).getBoundingClientRect().width;
   // A side pane may grow until the middle and the other side pane are at
@@ -599,7 +605,8 @@ function App({ api }) {
                 ${(i === 0 || ov.findings[i - 1].group !== f.group) && html`
                   <li class="group-heading">${ov.group_titles[f.group] || f.group}</li>`}
                 <${FindingCard} finding=${f} selected=${f.id === selected} detail=${f.id === selected ? detail : null}
-                                onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }} />`)}</ul>`)}
+                                onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }}
+                                onCompare=${setComparing} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} onGo=${goTo} />`}
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff}
                                            onBaseline=${(ref) => api.use_baseline(ref).then((done) => (done.error ? setMessage(done.error) : start(done)))} />`}
@@ -658,6 +665,7 @@ function App({ api }) {
                       return { ...all, [cursor.program]: next };
                     })} />
       </div>`}
+    ${comparing && html`<${CompareView} api=${api} findingId=${comparing} onClose=${() => setComparing(null)} />`}
     <footer>
       ${cursor && view && !view.error
         ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${cursor.line ? ` · at ${cursor.line}, which added nothing to this circuit` : currentOp ? ` · last: ${currentOp.name} ${currentOp.at ? `at ${currentOp.at}` : "(made by the transpiler)"}` : ""}</span>`

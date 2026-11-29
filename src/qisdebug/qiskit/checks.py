@@ -17,7 +17,16 @@ from __future__ import annotations
 from ..core.adapter import Skip
 from ..core.checks import CheckContext, CheckResult, Detail, make_finding
 from ..core.checks.base import Evidence
-from ..core.model import Execution, ExecItem, Finding, FindingTarget, Layout, Target, Transpile
+from ..core.model import (
+    ComparedWith,
+    Execution,
+    ExecItem,
+    Finding,
+    FindingTarget,
+    Layout,
+    Target,
+    Transpile,
+)
 from . import shadow
 
 NOT_GATES = frozenset({"measure", "barrier", "delay", "reset"})
@@ -203,7 +212,13 @@ def _not_equivalent(context: CheckContext, transpile: Transpile, difference: str
         step = "Keep pass snapshots (`Config(transpile_snapshots='changed')`) to find the pass."
     detail = Detail(
         next_step=step,
-        target=FindingTarget(program=transpile.output or "", stage="transpiled"),
+        target=FindingTarget(
+            program=transpile.output or "",
+            stage="transpiled",
+            compared_with=ComparedWith(
+                label="as built", program=transpile.input, length=transpile.input_version
+            ),
+        ),
         evidence=evidence,
     )
     return make_finding("P5", "problem", message, transpile.at, detail)

@@ -29,7 +29,7 @@ function qubitOrder(n) {
   return n > 6 ? `${labels[0]} … q0` : labels.join(" ");
 }
 
-function Bars({ state }) {
+export function Bars({ state }) {
   return html`
     <div class="bar-axis">basis |${qubitOrder(state.num_qubits)}⟩, qubit 0 on the right</div>
     <div class="bars">

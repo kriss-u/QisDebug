@@ -164,11 +164,12 @@ class RunIndex:
 
 @dataclass
 class Baseline:
-    """The run E2 compares with: its file name, and the run or why it could not be read."""
+    """The run E2 compares with: its file name and path, and the run or why it could not be read."""
 
     label: str
     run: Run | None = None
     problem: str = ""
+    path: str | None = None
 
 
 @dataclass

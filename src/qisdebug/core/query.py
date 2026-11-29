@@ -599,30 +599,55 @@ def state(
     for later, and the view is ``skipped`` with :data:`MOVED_ON`.
     """
     top_k = max(1, min(top_k, MAX_TOP_K))
-    analysis = _analysis(run)
     view = StateView(program=program_id, upto_op=upto)
-    circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, program_id, upto)
-    if circuit_b64 is None:
-        return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
-    amplitudes = _cached_state(analysis, circuit_b64, upto, still_wanted)
-    if isinstance(amplitudes, Skip):
-        return view.model_copy(update={"skipped": amplitudes.reason})
-    width = int(round(np.log2(len(amplitudes))))
-    probabilities = amplitudes.real**2 + amplitudes.imag**2
+    found = amplitudes(run, program_id, upto, still_wanted)
+    if isinstance(found, Skip):
+        return view.model_copy(update={"skipped": found.reason})
+    return summarize_state(view, found, top_k)
+
+
+def summarize_state(view: StateView, vector: Amplitudes, top_k: int) -> StateView:
+    """Return ``view`` filled from a full state: its top amplitudes, P(1) and Bloch vectors."""
+    width = int(round(np.log2(len(vector))))
+    probabilities = vector.real**2 + vector.imag**2
     order = _largest(probabilities, top_k)
     top = [
         Amplitude(
             basis=format(int(i), f"0{max(width, 1)}b"),
-            magnitude=float(abs(amplitudes[i])),
-            phase=float(cmath.phase(complex(amplitudes[i]))),
+            magnitude=float(abs(vector[i])),
+            phase=float(cmath.phase(complex(vector[i]))),
             probability=float(probabilities[i]),
         )
         for i in order
         if probabilities[i] > 1e-12
     ]
     p1 = _ones(probabilities, width)
-    bloch = _bloch(amplitudes, p1, float(probabilities.sum()))
+    bloch = _bloch(vector, p1, float(probabilities.sum()))
     return view.model_copy(update={"num_qubits": width, "top": top, "p1": p1, "bloch": bloch})
+
+
+def amplitudes(
+    run: Run, program_id: str, upto: int, still_wanted: Callable[[], bool] = lambda: True
+) -> Amplitudes | Skip:
+    """Return the whole state after the first ``upto`` instructions, or why it cannot be had."""
+    analysis = _analysis(run)
+    circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, program_id, upto)
+    if circuit_b64 is None:
+        return Skip(reason="no recorded circuit bytes hold this point")
+    return _cached_state(analysis, circuit_b64, upto, still_wanted)
+
+
+def outcomes(run: Run, program_id: str, upto: int) -> dict[str, float] | Skip:
+    """Return the exact outcome distribution of the first ``upto`` instructions of a program.
+
+    Keyed like the SDK's counts when the prefix measures, otherwise by basis
+    state over all qubits.
+    """
+    analysis = _analysis(run)
+    circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, program_id, upto)
+    if circuit_b64 is None:
+        return Skip(reason="no recorded circuit bytes hold this point")
+    return analysis.adapter.prefix_distribution(circuit_b64, upto, analysis.budget)
 
 
 def _largest(probabilities: NDArray[np.float64], count: int) -> NDArray[np.intp]:
@@ -660,18 +685,18 @@ def _ones(probabilities: NDArray[np.float64], width: int) -> list[float]:
 
 
 def _bloch(
-    amplitudes: Amplitudes, ones: list[float], total: float
+    vector: Amplitudes, ones: list[float], total: float
 ) -> list[tuple[float, float, float]]:
     """Return each qubit's Bloch vector, from its reduced density matrix.
 
     ``z`` is P(0) - P(1), which is ``total - 2 * P(1)`` with ``total`` the
     state's squared norm; the coherence takes one pass per qubit.
     """
-    conjugate = amplitudes.conj()
+    conjugate = vector.conj()
     vectors = []
     for qubit, one in enumerate(ones):
         left = conjugate.reshape(-1, 2, 2**qubit)[:, 0, :]
-        right = amplitudes.reshape(-1, 2, 2**qubit)[:, 1, :]
+        right = vector.reshape(-1, 2, 2**qubit)[:, 1, :]
         coherence = complex(np.einsum("ij,ij->", left, right))
         vectors.append((2 * coherence.real, 2 * coherence.imag, total - 2 * one))
     return vectors

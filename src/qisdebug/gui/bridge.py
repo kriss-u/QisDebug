@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..core import query, runfile, viewer
+from ..core import comparison, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Run
 from . import highlight, images
@@ -48,6 +48,7 @@ class Bridge:
         self._path = run_path
         self._runner = runner
         self._latest = viewer.Latest()
+        self._compared: comparison.Comparison | None = None
 
     def _run(self) -> Run:
         return query.load(self._path)[1]
@@ -78,6 +79,21 @@ class Bridge:
         wanted = self._latest.want(program_id, int(upto))
         view = query.state(self._run(), program_id, int(upto), int(top_k), wanted)
         return view.model_dump(mode="json")
+
+    @_reported
+    def comparison(self, finding_id: str) -> Payload:
+        """Return the two circuits an E2 or P5 finding compares, side by side."""
+        self._compared = comparison.comparison(self._path, self._run(), finding_id)
+        return self._compared.model_dump(mode="json")
+
+    @_reported
+    def compared_state(self, before: int, after: int) -> Payload:
+        """Return the states at the cursors of the open comparison, and their fidelity."""
+        if self._compared is None:
+            raise QisDebugError("no comparison is open")
+        wanted = self._latest.want(f"compare:{int(before)}", int(after))
+        pair = comparison.pair_state(self._compared, (int(before), int(after)), still_wanted=wanted)
+        return pair.model_dump(mode="json")
 
     @_reported
     def source(self, file: str) -> Payload:

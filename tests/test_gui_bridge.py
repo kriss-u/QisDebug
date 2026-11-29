@@ -182,3 +182,21 @@ def test_use_baseline_reanalyses_with_the_chosen_run(
     overview = api.use_baseline(baseline.stem)
     assert any(f["rule"] == "E2" for f in overview["findings"])
     assert overview["baseline"] == str(baseline.resolve())
+
+
+def test_comparison_opens_both_circuits_and_steps_their_states(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An E2 finding opens the baseline next to this run; the states come for both cursors."""
+    monkeypatch.setenv("QISDEBUG_BASELINE", "")
+    p15 = CORPUS / "p15_baseline_regression"
+    baseline = record_script("baseline.py", p15, tmp_path)
+    api = Bridge(record_script("buggy.py", p15, tmp_path))
+    finding = next(f for f in api.use_baseline(baseline.stem)["findings"] if f["rule"] == "E2")
+    assert "error" in api.compared_state(0, 0)
+    compared = api.comparison(finding["id"])
+    assert compared["before"]["title"] == f"baseline ({baseline.name})"
+    assert compared["after"]["title"] == "this run"
+    pair = api.compared_state(*compared["start"])
+    assert pair["before"]["top"] and pair["after"]["top"] and pair["fidelity"] < 0.99
+    assert "no finding" in api.comparison("Z9-9")["error"]

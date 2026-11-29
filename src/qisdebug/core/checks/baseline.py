@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from .. import stats
 from ..adapter import Amplitudes, Skip
 from ..compare import align_ops, compare_states
-from ..model import Execution, ExecItem, Finding, FindingTarget, Op, SourceLoc
+from ..model import ComparedWith, Execution, ExecItem, Finding, FindingTarget, Op, SourceLoc
 from .base import (
     CheckContext,
     CheckResult,
@@ -319,7 +319,19 @@ def _finding(
     detail = Detail(
         next_step="Compare this line with the baseline's; if the change is intended, "
         "save a new baseline with `qisdebug run --save-baseline`.",
-        target=FindingTarget(program=current.program, op_start=op_index, op_end=op_index),
+        target=FindingTarget(
+            program=current.program,
+            op_start=op_index,
+            op_end=op_index,
+            compared_with=ComparedWith(
+                label="baseline",
+                program=before.program,
+                run=context.baseline.path if context.baseline else None,
+                length=len(before.ops),
+                own_length=len(current.ops),
+                op=place.then if place else None,
+            ),
+        ),
         related=[loc for loc in (current.execution.at,) if loc and loc != at],
         evidence=evidence,
     )

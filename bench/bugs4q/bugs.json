@@ -1,0 +1,29 @@
+{
+  "source": "https://github.com/Z-928/Bugs4Q-Framework",
+  "source_commit": "e596a251ec723e58a042557277d584d56ffa1781",
+  "bugs": [
+    {"id": "b05", "bugs4q": 5, "kind": "silent", "caught_by": "none", "note": "`qc.from_qasm_str(...)` on an instance returns a new circuit that is thrown away; nothing is run, so no check sees a circuit"},
+    {"id": "b08", "bugs4q": 8, "kind": "intent", "caught_by": "expectation", "note": "`crz` control and target swapped; only `Operator` is built, nothing runs"},
+    {"id": "b12", "bugs4q": 12, "kind": "silent", "caught_by": "S2", "note": "`measure_all()` adds a second register; keys become `\"01 00\"`"},
+    {"id": "b17", "bugs4q": 17, "kind": "intent", "caught_by": "expectation", "note": "qubits measured into the classical bits in an unintended order"},
+    {"id": "b21", "bugs4q": 21, "kind": "silent", "caught_by": "none", "note": "qubit 2 is measured only after the circuit ran, so classical bit 2 is never written"},
+    {"id": "b25", "bugs4q": 25, "kind": "intent", "caught_by": "expectation", "note": "Toffoli written for basis labels with qubit 0 on the left"},
+    {"id": "b26", "bugs4q": 26, "kind": "intent", "caught_by": "expectation", "note": "`h` where `x` was meant"},
+    {"id": "b27", "bugs4q": 27, "kind": "intent", "caught_by": "expectation", "note": "hand-written inverse QFT with the swaps in the wrong place"},
+    {"id": "b29", "bugs4q": 29, "kind": "intent", "caught_by": "expectation", "note": "inverse QFT with wrong rotation targets and no swaps"},
+    {"id": "b30", "bugs4q": 30, "kind": "silent", "caught_by": "none", "note": "helper qubits reset while still entangled with the search register, instead of uncomputed"},
+    {"id": "b31", "bugs4q": 31, "kind": "intent", "caught_by": "expectation", "note": "counts read with qubit 0 on the left; the script only prints them"},
+    {"id": "b34", "bugs4q": 34, "kind": "intent", "caught_by": "none", "note": "`Statevector.from_label` with qubit 0 on the left; no circuit is built"},
+    {"id": "b39", "bugs4q": 39, "kind": "silent", "caught_by": "none", "note": "only controlled gates on qubits still in |0>; the circuit does nothing"}
+  ],
+  "out_of_scope": {
+    "raises": {
+      "ids": [1, 2, 3, 4, 6, 9, 13, 15, 18, 19, 20, 24, 28, 33, 35, 36, 37, 38, 40, 41, 42],
+      "reason": "Qiskit raises an exception, or the API no longer exists in Qiskit 2; the traceback already names the line"
+    },
+    "not_user_code": {
+      "ids": [7, 10, 11, 14, 16, 22, 23, 32],
+      "reason": "a bug in Qiskit itself, DAG-level code, drawing or plotting, simulator performance options, or reading a statevector after measurement (which Qiskit 2 rejects)"
+    }
+  }
+}

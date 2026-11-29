@@ -42,44 +42,44 @@ can catch.
 
 `python bench/bugs4q/evaluate.py` from the repository root prints this table.
 `rule:line` is a finding; "none (N ran)" means no finding, with N checks run.
-These are the results for QisDebug 1.0.1.
 
 | Bug | Kind | Expected | Buggy | Fixed | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | b05 | silent | none | none (0 ran) | none (0 ran) | missed |
 | b08 | intent | expectation | none (0 ran) | none (0 ran) | needs an expectation |
-| b12 | silent | S2 | S2:13 | none (8 ran) | caught |
-| b17 | intent | expectation | none (8 ran) | none (8 ran) | needs an expectation |
-| b21 | silent | none | S3:24 | S3:24 | missed |
-| b25 | intent | expectation | none (6 ran) | none (6 ran) | needs an expectation |
-| b26 | intent | expectation | none (8 ran) | none (8 ran) | needs an expectation |
-| b27 | intent | expectation | none (8 ran) | S1:22 | needs an expectation |
-| b29 | intent | expectation | none (8 ran) | none (8 ran) | needs an expectation |
-| b30 | silent | none | none (6 ran) | none (6 ran) | missed |
-| b31 | intent | expectation | S5:22 | S5:22 | needs an expectation |
+| b12 | silent | S2 | S2:13 | none (10 ran) | caught |
+| b17 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b21 | silent | P6 | S3:24, P6:29 | none (7 ran) | caught |
+| b25 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b26 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b27 | intent | expectation | none (10 ran) | none (11 ran) | needs an expectation |
+| b29 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b30 | silent | S8 | S8:41 | S8:60 | caught |
+| b31 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
 | b34 | intent | none | none (0 ran) | none (0 ran) | missed |
-| b39 | silent | none | none (8 ran) | none (8 ran) | missed |
+| b39 | silent | S9 | S9:10 | none (10 ran) | caught |
 
-Three findings on fixed scripts are false positives:
+Four of the five silent bugs are caught, with no false positive on a fixed
+script. S8 on b30's fixed version is correct: Bugs4Q's fix still resets two
+helper qubits while they are entangled (purity 0.53 and 0.70), because its
+uncomputation runs after the search qubits have been flipped back; its
+counts stay close to uniform. `bugs.json` marks that finding as expected.
 
-- **S1 on b27 (problem).** The inverse QFT returned by `inverse()` is passed
-  to `compose(..., inplace=True)`, which S1 does not count as a use.
-- **S3 on b21.** Qubit 1 is only the control of `cx(1, 2)` after it is
-  measured; the gate still changes qubit 2, so "cannot change the results"
-  is wrong. It also fires on the buggy version, for the wrong reason.
-- **S5 on b31.** Qubit 2 is a spare qubit. S5 fires because one `cx(0, 1)`
-  touched both other qubits, but its premise is a loop one turn short, which
-  a single two-qubit gate is not.
+b05 (`qc.from_qasm_str(...)` called on an instance, throwing away the
+circuit it returns) is not caught: nothing runs, and catching it means
+telling a call through an instance from a call through the class.
 
-The misses point at checks QisDebug does not have:
+## History
 
-| Bug | What went wrong | A check that would name it |
-| --- | --- | --- |
-| b05 | `qc.from_qasm_str(...)` builds a new circuit and the result is thrown away | S1 for constructors called on an instance |
-| b21 | qubit 2 is measured only after the circuit ran, so classical bit 2 is always 0 | a classical bit that no measurement wrote, in counts the code reads |
-| b30 | `reset` on helper qubits still entangled with the search register | a reset of an entangled qubit |
-| b39 | every gate is controlled by a qubit still in \|0>, so the circuit does nothing | a circuit that leaves its input state unchanged |
+The first run, on QisDebug 1.0.1, caught only b12 and reported three
+findings on fixed scripts. Each became a fix or a check:
 
-P3 and P5 were skipped on b21, b25 and b30 as dynamic circuits, because of
-`reset`. In b25 the resets come first, on qubits nothing has touched, where
-a reset does nothing; that circuit could be checked exactly.
+| Finding | Change |
+| --- | --- |
+| S1 on b27's fixed version: an inverse passed to `compose(..., inplace=True)` counted as never used | `compose(inplace=True)` records a use of the circuit composed in |
+| S3 on b21: `cx(1, 2)` after measuring qubit 1 still flips qubit 2 | S3 skips a gate that also acts on a qubit measured later |
+| S5 on b31: a spare qubit beside one `cx(0, 1)` | S5 needs a line that put a separate gate on each other qubit |
+| P3 and P5 skipped on b25 as dynamic, for resets before any gate | resets on qubits nothing has touched are ignored |
+| b21 missed: a measurement added after the circuit ran | P6, gates added after the run |
+| b30 missed: helper qubits reset while entangled | S8, reset of an entangled qubit |
+| b39 missed: controlled gates on qubits still in \|0> | S9, a circuit that does nothing |

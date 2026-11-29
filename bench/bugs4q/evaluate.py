@@ -3,7 +3,8 @@
 Each pair is recorded with ``qisdebug run --json`` and no expectations, so
 the table shows what the checks find on their own. A bug counts as caught
 when the check named in ``bugs.json`` reports on the buggy script; any
-finding on the fixed script is a false positive.
+finding on the fixed script is a false positive, unless ``bugs.json``
+lists its check in ``fixed_expected`` (a "fixed" version that is not).
 
 Run with ``python bench/bugs4q/evaluate.py`` from the repository root.
 """
@@ -17,7 +18,7 @@ import tempfile
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 HERE = Path(__file__).resolve().parent
 
@@ -30,6 +31,7 @@ class Bug(BaseModel):
     kind: Literal["silent", "intent"]
     caught_by: str
     note: str
+    fixed_expected: list[str] = Field(default_factory=list)
 
 
 class Manifest(BaseModel):
@@ -87,7 +89,11 @@ def main() -> None:
                 side: record(HERE / bug.id / f"{side}.py", Path(scratch) / f"{bug.id}-{side}")
                 for side in ("buggy", "fixed")
             }
-            false_positives += len(outcomes["fixed"].findings)
+            false_positives += sum(
+                1
+                for label in outcomes["fixed"].findings
+                if label.split(":")[0] not in bug.fixed_expected
+            )
             cells = [
                 ", ".join(outcomes[side].findings) or f"none ({outcomes[side].checks_ran} ran)"
                 for side in ("buggy", "fixed")

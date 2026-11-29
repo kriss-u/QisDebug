@@ -183,3 +183,36 @@ def test_any_gate_sequence_is_recorded_exactly(sequence: list[str]) -> None:
     expected = [i.operation.name for i in built[0].data]
     assert [o.name for o in ops_of(run, program_named(run, "random"))] == expected
     assert all(run.coverage.op_count_match.values())
+
+
+QASM = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[1];\ncreg c[1];\nh q[0];\nmeasure q -> c;'
+
+
+def test_a_static_constructor_called_on_a_circuit_derives_from_it() -> None:
+    """``qc.from_qasm_str`` is recorded as derived from ``qc``; the class call is not.
+
+    Both record the loaded circuit's instructions, at the line that loaded it.
+    """
+
+    def body() -> None:
+        QuantumCircuit.from_qasm_str(QASM)
+        holder = QuantumCircuit(1, name="holder")
+        holder.from_qasm_str(QASM)
+
+    run = record(body)
+    loaded_line = _line_of("QuantumCircuit.from_qasm_str(QASM)", exact=True)
+    assert [o.name for o in run.ops if o.at and o.at.line == loaded_line] == ["h", "measure"]
+    assert all(run.coverage.op_count_match.values())
+    (edge,) = [e for e in run.lineage if e.via == "from_qasm_str"]
+    assert edge.parent == program_named(run, "holder").id
+    assert edge.at is not None and edge.at.line == _line_of("holder.from_qasm_str(QASM)")
+    assert [o.name for o in run.ops if o.program == edge.child] == ["h", "measure"]
+
+
+def test_static_constructors_are_static_again_after_the_session() -> None:
+    """Restoring a patched staticmethod keeps it static, so instance calls still work after."""
+    record(lambda: QuantumCircuit(1).from_qasm_str(QASM))
+    import inspect
+
+    assert isinstance(inspect.getattr_static(QuantumCircuit, "from_qasm_str"), staticmethod)
+    assert len(QuantumCircuit(1).from_qasm_str(QASM).data) == 2

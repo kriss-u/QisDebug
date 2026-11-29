@@ -45,7 +45,7 @@ can catch.
 
 | Bug | Kind | Expected | Buggy | Fixed | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| b05 | silent | none | none (0 ran) | none (0 ran) | missed |
+| b05 | silent | S1 | S1:14 | none (0 ran) | caught |
 | b08 | intent | expectation | none (0 ran) | none (0 ran) | needs an expectation |
 | b12 | silent | S2 | S2:13 | none (10 ran) | caught |
 | b17 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
@@ -59,15 +59,14 @@ can catch.
 | b34 | intent | none | none (0 ran) | none (0 ran) | missed |
 | b39 | silent | S9 | S9:10 | none (10 ran) | caught |
 
-Four of the five silent bugs are caught, with no false positive on a fixed
+All five silent bugs are caught, with no false positive on a fixed
 script. S8 on b30's fixed version is correct: Bugs4Q's fix still resets two
 helper qubits while they are entangled (purity 0.53 and 0.70), because its
 uncomputation runs after the search qubits have been flipped back; its
 counts stay close to uniform. `bugs.json` marks that finding as expected.
 
-b05 (`qc.from_qasm_str(...)` called on an instance, throwing away the
-circuit it returns) is not caught: nothing runs, and catching it means
-telling a call through an instance from a call through the class.
+The eight intent bugs are valid circuits that do something other than what
+their author meant; no check reports them without an expectation.
 
 ## History
 
@@ -83,3 +82,4 @@ findings on fixed scripts. Each became a fix or a check:
 | b21 missed: a measurement added after the circuit ran | P6, gates added after the run |
 | b30 missed: helper qubits reset while entangled | S8, reset of an entangled qubit |
 | b39 missed: controlled gates on qubits still in \|0> | S9, a circuit that does nothing |
+| b05 missed: `qc.from_qasm_str(...)` on a circuit, its result dropped | S1 covers `from_qasm_str`, `from_qasm_file` and `from_instructions` called on a circuit; circuits they load are recorded op by op |

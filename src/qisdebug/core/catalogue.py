@@ -28,8 +28,8 @@ class CheckInfo(NamedTuple):
 CATALOGUE: dict[str, CheckInfo] = {
     "S1": CheckInfo(
         "Unused derived circuit",
-        "A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power` "
-        "is never used.",
+        "A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse`, `power`, "
+        "or `from_qasm_str` called on a circuit, is never used.",
         "derived circuit",
         "derived circuits",
     ),

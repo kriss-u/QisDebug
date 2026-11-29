@@ -2,7 +2,7 @@
   "source": "https://github.com/Z-928/Bugs4Q-Framework",
   "source_commit": "e596a251ec723e58a042557277d584d56ffa1781",
   "bugs": [
-    {"id": "b05", "bugs4q": 5, "kind": "silent", "caught_by": "none", "note": "`qc.from_qasm_str(...)` on an instance returns a new circuit that is thrown away; nothing is run, so no check sees a circuit"},
+    {"id": "b05", "bugs4q": 5, "kind": "silent", "caught_by": "S1", "note": "`qc.from_qasm_str(...)` on an instance returns a new circuit that is thrown away, and `qc` stays empty"},
     {"id": "b08", "bugs4q": 8, "kind": "intent", "caught_by": "expectation", "note": "`crz` control and target swapped; only `Operator` is built, nothing runs"},
     {"id": "b12", "bugs4q": 12, "kind": "silent", "caught_by": "S2", "note": "`measure_all()` adds a second register; keys become `\"01 00\"`"},
     {"id": "b17", "bugs4q": 17, "kind": "intent", "caught_by": "expectation", "note": "qubits measured into the classical bits in an unintended order"},

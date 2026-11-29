@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -36,7 +36,17 @@ def group_of(rule: str) -> Group:
     """Return the group a check belongs to, from the first letter of its id (S, P, C, E)."""
     return GROUP_LETTERS.get(rule[:1], "structure")
 Stage = Literal["built", "transpiled", "executed"]
-LineageVia = Literal["copy", "assign_parameters", "compose", "inverse", "power", "transpile"]
+LineageVia = Literal[
+    "copy",
+    "assign_parameters",
+    "compose",
+    "inverse",
+    "power",
+    "transpile",
+    "from_qasm_str",
+    "from_qasm_file",
+    "from_instructions",
+]
 ParamValue = float | str
 OpOrigin = Literal["append", "compose", "derived"]
 AssertionKind = Literal["state", "distribution", "equivalent"]

@@ -39,7 +39,7 @@ Every view lists findings and coverage under these group names:
 
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
-| S1 Unused derived circuit | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power` is never used afterwards: not run, transpiled, composed, drawn, derived from, or read by `Statevector`, `DensityMatrix`, `Operator`, `Clifford` or `to_gate`/`to_instruction` | Program lineage: which circuit came from which call | p01 |
+| S1 Unused derived circuit | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power`, or by `from_qasm_str`, `from_qasm_file` or `from_instructions` called on a circuit (which leaves that circuit unchanged), is never used afterwards: not run, transpiled, composed, drawn, derived from, or read by `Statevector`, `DensityMatrix`, `Operator`, `Clifford` or `to_gate`/`to_instruction` | Program lineage: which circuit came from which call | p01, p19 |
 | S2 Second register from measure_all | warning | `measure_all()` on a circuit that already had classical bits; Qiskit adds a second register and count keys become `"00 00"` | Classical bit count at the call | p03 |
 | S3 Gate after final measurement | warning | A gate acts on a qubit after its last measurement, and on no qubit measured later, so it cannot change any result (a `cx` whose measured control flips a qubit measured later is not reported) | Loop-resolved qubit indices per op | p06 |
 | S4 Overwritten classical bit | warning | A classical bit is written by two measurements with nothing reading it in between, so the first result is lost | Resolved clbit indices | p07 |

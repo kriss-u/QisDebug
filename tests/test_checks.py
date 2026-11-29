@@ -362,3 +362,19 @@ def test_a_circuit_followed_by_its_inverse_is_not_s9() -> None:
         _run(qc)
 
     assert "S9" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_from_qasm_str_on_a_circuit_with_its_result_dropped_is_s1() -> None:
+    """Bugs4Q 5: ``qc.from_qasm_str(text)`` leaves ``qc`` empty and the loaded circuit unused."""
+    text = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[1];\ncreg c[1];\nmeasure q -> c;'
+
+    def dropped() -> None:
+        qc = QuantumCircuit()
+        qc.from_qasm_str(text)
+
+    def assigned() -> None:
+        qc = QuantumCircuit.from_qasm_str(text)
+        _run(qc)
+
+    assert [rule for rule, _ in rules(record_and_analyze(dropped))] == ["S1"]
+    assert "S1" not in [rule for rule, _ in rules(record_and_analyze(assigned))]

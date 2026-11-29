@@ -1,0 +1,26 @@
+{
+  "id": "p19",
+  "title": "from_qasm_str called on a circuit returns the loaded circuit, which is dropped",
+  "group": "structure",
+  "symptom": "Buggy prints {'0': 100}: the loaded X never runs; fixed prints {'1': 100}.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S1",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 14,
+        "line_contains": "qc.from_qasm_str(PROGRAM)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

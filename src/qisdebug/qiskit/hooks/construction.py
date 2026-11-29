@@ -19,6 +19,7 @@ import functools
 import inspect
 import sys
 from collections.abc import Callable, Mapping
+from types import FrameType
 from typing import Any
 
 from ...core import patches
@@ -32,6 +33,13 @@ DERIVATIONS: tuple[tuple[str, LineageVia], ...] = (
     ("assign_parameters", "assign_parameters"),
     ("inverse", "inverse"),
     ("power", "power"),
+)
+
+
+STATIC_CONSTRUCTORS: tuple[tuple[str, LineageVia], ...] = (
+    ("from_qasm_str", "from_qasm_str"),
+    ("from_qasm_file", "from_qasm_file"),
+    ("from_instructions", "from_instructions"),
 )
 
 
@@ -53,6 +61,9 @@ def install(circuit_cls: Any) -> tuple[bool, list[str]]:
         missing.append("QuantumCircuit.compose")
     for attribute, via in DERIVATIONS:
         if not patches.patch(circuit_cls, attribute, _derivation_factory(via)):
+            missing.append(f"QuantumCircuit.{attribute}")
+    for attribute, via in STATIC_CONSTRUCTORS:
+        if not patches.patch(circuit_cls, attribute, _instance_call_factory(via)):
             missing.append(f"QuantumCircuit.{attribute}")
     return applied, missing
 
@@ -172,6 +183,84 @@ def _derivation_factory(via: LineageVia) -> Callable[[Callable[..., Any]], Calla
             return result
 
         return wrapper
+
+    return factory
+
+
+class _StaticConstructor:
+    """A static constructor (``from_qasm_str`` and the like), watched from both sides.
+
+    These build a circuit outside ``append`` (QASM is parsed in Rust), so
+    the circuit they return is recorded here, its instructions at the line
+    that called the constructor. Called as ``QuantumCircuit.from_qasm_str``
+    that is all. Called through a circuit, as ``qc.from_qasm_str(text)``,
+    it still returns a new circuit and leaves ``qc`` unchanged, which is
+    easy to miss, so the new circuit is recorded as derived from ``qc`` and
+    S1 reports it if it is never used.
+    """
+
+    _via: LineageVia
+
+    def __init__(self, function: Callable[..., Any], via: LineageVia) -> None:
+        self._function = function
+        self._via = via
+
+        @functools.wraps(function)
+        def through_class(*args: Any, **kwargs: Any) -> Any:
+            # Fast frame access; inspect.stack() reads every frame's source.
+            return self._call_through_class(sys._getframe(1), *args, **kwargs)  # pylint: disable=protected-access
+
+        self._through_class = through_class
+        functools.update_wrapper(self, function)
+
+    def __get__(self, instance: Any, owner: type | None = None) -> Callable[..., Any]:
+        if instance is None:
+            return self._through_class
+        return functools.partial(self._call_through, instance)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        return self._function(*args, **kwargs)
+
+    def _call_through_class(self, frame: FrameType, *args: Any, **kwargs: Any) -> Any:
+        """Call the constructor and record the circuit it built, if ``frame`` is the user's code."""
+        context = active()
+        if context is None:
+            return self._function(*args, **kwargs)
+        with Reentry():
+            with context.recorder.suspended():
+                result = self._function(*args, **kwargs)
+            try:
+                if context.locator.is_user_code(frame.f_code) and hasattr(result, "data"):
+                    site = context.site(frame)
+                    if site is not None:
+                        program_id = context.ensure_program(result, site[0], baseline=0)
+                        context.record_instructions(result, program_id, 0, site, "append")
+            except Exception as error:  # never let recording break the user's circuit building
+                context.recorder.hook_error("construction", error)
+        return result
+
+    def _call_through(self, instance: Any, *args: Any, **kwargs: Any) -> Any:
+        """Call the constructor for ``instance.<name>(...)`` and record what it returned."""
+        context = active()
+        if context is None:
+            return self._function(*args, **kwargs)
+        # Fast frame access; inspect.stack() reads every frame's source.
+        frame = sys._getframe(1)  # pylint: disable=protected-access
+        with Reentry():
+            with context.recorder.suspended():
+                result = self._function(*args, **kwargs)
+            try:
+                site = context.append_site(instance, frame)
+                if site is not None and hasattr(result, "data"):
+                    context.derive(instance, result, self._via, site)
+            except Exception as error:  # never let recording break the user's circuit building
+                context.recorder.hook_error("construction", error)
+        return result
+
+
+def _instance_call_factory(via: LineageVia) -> Callable[[Callable[..., Any]], _StaticConstructor]:
+    def factory(original: Callable[..., Any]) -> _StaticConstructor:
+        return _StaticConstructor(original, via)
 
     return factory
 

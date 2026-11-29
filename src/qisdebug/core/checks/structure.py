@@ -8,7 +8,8 @@ broadcasting, which circuit actually ran, and the parameter objects behind a
 binding.
 
 * **S1** a circuit returned by ``compose``/``copy``/``assign_parameters``/
-  ``inverse``/``power`` is never used (problem)
+  ``inverse``/``power``, or by ``from_qasm_str``/``from_qasm_file``/
+  ``from_instructions`` called on a circuit, is never used (problem)
 * **S2** ``measure_all()`` on a circuit that already had classical bits (warning)
 * **S3** a gate after a qubit's final measurement (warning)
 * **S4** a classical bit written twice with no read in between (warning)
@@ -37,9 +38,17 @@ DERIVING = {
     "inverse": "`inverse()` returned a circuit that is never used",
     "power": "`power()` returned a circuit that is never used",
 }
+STATIC = ("from_qasm_str", "from_qasm_file", "from_instructions")
+DERIVING |= {
+    via: (
+        f"`{via}()` builds and returns a new circuit, which is never used; "
+        "calling it on a circuit leaves that circuit unchanged"
+    )
+    for via in STATIC
+}
 NEXT_STEPS = {
     "compose": "Pass `inplace=True`, or assign the result and run that circuit.",
-}
+} | {via: f"Assign the result: `qc = QuantumCircuit.{via}(...)`." for via in STATIC}
 MEASURE_ALL_REGISTER = "meas"
 
 

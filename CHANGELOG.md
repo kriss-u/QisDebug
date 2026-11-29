@@ -6,6 +6,14 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.0.0-beta.3 (2026-11-29)
+
+### Bug Fixes
+
+- Problems found testing 1.0.0b2
+  ([`43bf02f`](https://github.com/kriss-u/QisDebug/commit/43bf02f3d2c493f0981133b9e2b7116ad2955cdc))
+
+
 ## v1.0.0-beta.2 (2026-11-29)
 
 ### Bug Fixes

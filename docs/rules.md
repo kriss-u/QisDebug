@@ -43,7 +43,7 @@ Every view lists findings and coverage under these group names:
 | S2 Second register from measure_all | warning | `measure_all()` on a circuit that already had classical bits; Qiskit adds a second register and count keys become `"00 00"` | Classical bit count at the call | p03 |
 | S3 Gate after final measurement | warning | A gate acts on a qubit after its last measurement, and on no qubit measured later, so it cannot change any result (a `cx` whose measured control flips a qubit measured later is not reported) | Loop-resolved qubit indices per op | p06 |
 | S4 Overwritten classical bit | warning | A classical bit is written by two measurements with nothing reading it in between, so the first result is lost | Resolved clbit indices | p07 |
-| S5 Measured qubit never touched | warning | A measured qubit no gate touched, while the qubits measured with it were all touched by one line, as a loop one turn short leaves it | Resolved indices and the line that added each op | p05 |
+| S5 Measured qubit never touched | warning | A measured qubit no gate touched, while one line put a separate gate on each of the qubits measured with it, as a loop one turn short leaves it (a single two-qubit gate is not such a line) | Resolved indices and the line that added each op | p05 |
 | S6 Parameters bound by position | warning | Positional `assign_parameters([...])` where the parameters were created in a different order than the alphabetical order Qiskit binds in | Parameter objects and their creation order | p02 |
 | S7 Observable not mapped to the layout | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
 

@@ -237,6 +237,22 @@ def test_a_gate_whose_qubits_are_never_measured_again_is_s3() -> None:
     assert "S3" in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
+def test_a_spare_qubit_beside_one_two_qubit_gate_is_not_s5() -> None:
+    """One ``cx(0, 1)`` is not a loop cut short, so an idle measured qubit 2 is left alone.
+
+    Bugs4Q 31 measures a spare third qubit this way.
+    """
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3)
+        qc.x(0)
+        qc.cx(0, 1)
+        qc.measure([0, 1, 2], [0, 1, 2])
+        _run(qc)
+
+    assert "S5" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
 def test_structure_checks_read_a_circuit_whose_results_never_came_back() -> None:
     """``result()`` raising (a mid-circuit measurement the sampler refuses) does not hide S3/S4."""
 

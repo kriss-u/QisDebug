@@ -217,8 +217,30 @@ def _gate_lines_and_measures(
     return touched, groups
 
 
+def _separate_ops(ops: list[Op], line: tuple[str, int], qubits: list[int]) -> int:
+    """Return how many ops from ``line`` act on any of ``qubits``.
+
+    A loop or a broadcast (``h([0, 1])``) leaves one op per qubit; a single
+    two-qubit gate such as ``cx(0, 1)`` touches both qubits with one op and
+    is not a layer a loop could have cut short.
+    """
+    wanted = set(qubits)
+    return sum(
+        1
+        for op in ops
+        if op.at is not None
+        and (op.at.file, op.at.line) == line
+        and op.name not in NOT_GATES
+        and wanted.intersection(op.qubits)
+    )
+
+
 def untouched_measured_qubit(context: CheckContext) -> CheckResult:
-    """S5: a measured qubit left out of a gate layer every other measured qubit got."""
+    """S5: a measured qubit left out of a gate layer every other measured qubit got.
+
+    The layer is one line that put a separate gate on each of the other
+    measured qubits, as a loop or a broadcast does.
+    """
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
         result.saw(_measured_at(ops))
@@ -227,9 +249,13 @@ def untouched_measured_qubit(context: CheckContext) -> CheckResult:
             qubits = [op.qubits[0] for op in group if op.qubits]
             missing = [q for q in qubits if q not in touched]
             present = [q for q in qubits if q in touched]
-            shared = (
-                set.intersection(*(touched[q] for q in present)) if len(present) >= 2 else set()
-            )
+            shared = {
+                line
+                for line in (
+                    set.intersection(*(touched[q] for q in present)) if len(present) >= 2 else set()
+                )
+                if _separate_ops(ops, line, present) >= 2
+            }
             if not missing or not shared:
                 continue
             file, line = sorted(shared)[0]

@@ -25,8 +25,12 @@ def patch(owner: Any, attribute: str, factory: Callable[[Callable[..., Any]], An
         return False
     with _lock:
         defined_locally = attribute in vars(owner)
+        # Keep the attribute as the class holds it: getattr unwraps a
+        # staticmethod into a plain function, which restored as-is would be
+        # bound to the instance on the next call.
+        saved = vars(owner)[attribute] if defined_locally else original
         setattr(owner, attribute, factory(original))
-        _installed.append((owner, attribute, original, defined_locally))
+        _installed.append((owner, attribute, saved, defined_locally))
     return True
 
 

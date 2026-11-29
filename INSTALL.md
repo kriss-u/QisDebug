@@ -57,7 +57,6 @@ On macOS and Windows it uses the system's web view and needs nothing else.
 ```bash
 git clone https://github.com/kriss-u/QisDebug.git
 cd QisDebug
-git switch rewrite/1.0
 pip install -e ".[dev]"        # test, lint and release toolchain
 pip install -e ".[docs]"       # Sphinx toolchain for building documentation
 ```

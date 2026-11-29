@@ -7,11 +7,11 @@ way are especially welcome.
 
 ## Status
 
-QisDebug 1.0 is in beta. It is built on the `rewrite/1.0` branch, in the
-stages of
-[`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/rewrite/1.0/docs/designs/qisdebug_1_0_design.md),
-whose Detailed Implementation Plan lists every file each stage creates or
-changes. A contribution should name the stage and the files it implements.
+QisDebug 1.0 is released. Its design is
+[`docs/designs/qisdebug_1_0_design.md`](https://github.com/kriss-u/QisDebug/blob/main/docs/designs/qisdebug_1_0_design.md),
+which a change should follow; a change that departs from it updates the
+design document in the same pull request. A new check starts with a
+buggy/fixed pair in `bench/patterns/` and its expected finding.
 
 ## Ground rules
 
@@ -80,8 +80,7 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
 
 ## Development workflow
 
-1. Create a branch off `rewrite/1.0` while the rewrite is in progress
-   (off `main` once 1.0 is released).
+1. Create a branch off `main`.
 2. Make your change.
 3. Add or update tests. Hooks are tested in isolation, one test module per
    hook, since they are the parts most likely to break across Qiskit
@@ -112,20 +111,19 @@ version number by hand.
 
 | Commit                                   | Effect on version         |
 | ---------------------------------------- | ------------------------- |
-| `fix: ...`, `perf: ...`                  | patch (`0.1.0` → `0.1.1`) |
-| `feat: ...`                              | minor (`0.1.0` → `0.2.0`) |
-| `feat!: ...` or a `BREAKING CHANGE:` footer | minor while on `0.x`, major from `1.0` on |
+| `fix: ...`, `perf: ...`                  | patch (`1.0.0` → `1.0.1`) |
+| `feat: ...`                              | minor (`1.0.0` → `1.1.0`) |
+| `feat!: ...` or a `BREAKING CHANGE:` footer | major (`1.0.0` → `2.0.0`) |
 | `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `build:`, `style:` | no release |
 
 Pull requests are squash-merged, so the PR title becomes the commit on
 `main` and is what decides the release; CI rejects titles that don't follow
 the convention. Pushing to the `beta` branch publishes prereleases such as
-`1.0.0b1`.
+`1.1.0b1`. Bring `beta` up to date with `main` before starting a new
+prerelease series, so its version is counted from the latest release.
 
-Releases run only on pushes to `main` and `beta`. Work on `rewrite/1.0` and
-other branches never publishes anything. `major_on_zero = true` in
-`pyproject.toml` makes semantic-release turn the rewrite's breaking change
-into 1.0.0 rather than 0.3.0.
+Releases run only on pushes to `main` and `beta`; work on any other branch
+never publishes anything.
 
 The release job pushes its version-bump and changelog commit directly to the
 protected `main` branch, so instead of the default `GITHUB_TOKEN` it mints a

@@ -11,8 +11,8 @@ Python code that caused it.
 0.2 recorded everything and offered replay. Its author used it on real code
 and found that replay "doesn't help me identify any bugs": the record was
 complete, but nothing said which event was wrong. 1.0 is a rebuild around
-findings. It breaks the 0.2 API and ships as 1.0.0, with `1.0.0bN`
-pre-releases first.
+findings. It broke the 0.2 API and shipped as 1.0.0 (2026-11-29), after
+four `1.0.0bN` pre-releases.
 
 The audience is anyone writing Qiskit code who suspects a bug in their
 circuits, transpilation or simulation, and coding agents asked to find such
@@ -23,8 +23,8 @@ maintained library, not a demo.
 
 ## Status
 
-The `rewrite/1.0` branch has removed the 0.2 implementation and is building
-1.0 in stages. Stages 0 (pattern corpus), 1 (recording core), 2 (shadow
+1.0.0 is released; it was built in stages on the `rewrite/1.0` branch.
+Stages 0 (pattern corpus), 1 (recording core), 2 (shadow
 simulation, analyzer, rules S1-S7, P1-P4, C1), 3a (assertions and E1,
 `core.query`, `qisdebug check`/`runs`/`diff`/`show --finding`/`--at`, the
 6-tool MCP server, the skill, `pytest --qisdebug`), 3b (the pywebview
@@ -32,8 +32,9 @@ window, `show --gui`, colour through `rich`, findings parity tests, ported
 examples, the 1.0 docs) and 3c (the Textual terminal view, `run --gui/--tui`,
 `run --expect`, `core.viewer`) are done and released as `1.0.0b1`. Stage 4
 (P5 transpile equivalence, E2 baseline with `run --save-baseline` /
-`--baseline` / `--baseline-run`, the baseline picker in both views) is
-done; merging to `main` releases `1.0.0`.
+`--baseline` / `--baseline-run`, the baseline picker in both views)
+followed and shipped in `1.0.0`. Work after 1.0 adds checks and fixes on
+branches off `main`.
 The source of truth for the design is:
 
 - `docs/designs/qisdebug_1_0_design.md`: the design document, including the
@@ -45,10 +46,9 @@ The source of truth for the design is:
 When this file and the design document disagree, the design document wins;
 update this file to match.
 
-Releases run on pushes to `main` and `beta` only. The rewrite stays on
-`rewrite/1.0` (or branches off it) until a stage is ready to release.
-`major_on_zero = true` in `pyproject.toml` makes the breaking change 1.0.0,
-not 0.3.0.
+Releases run on pushes to `main` and `beta` only. Work happens on branches
+off `main`; it goes to `beta` for a pre-release (bring `beta` up to date
+with `main` first) and to `main` for a release.
 
 ## Core Design
 

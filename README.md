@@ -207,9 +207,9 @@ pre-commit install
 pytest
 ```
 
-Work happens on the `rewrite/1.0` branch, in the stages listed in the design
-document's implementation plan. Pushes to `main` and `beta` publish releases,
-so the rewrite is merged there only when a stage is ready to release. See
+Work happens on short-lived branches off `main`. Pushes to `main` and `beta`
+publish releases: a change goes to `beta` first when it should be tried as a
+pre-release, and to `main` when it is ready. See
 [CONTRIBUTING.md](https://github.com/kriss-u/QisDebug/blob/main/CONTRIBUTING.md).
 
 ## Documentation

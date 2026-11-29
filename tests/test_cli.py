@@ -313,10 +313,17 @@ def test_check_exits_3_when_an_expectation_fails(tmp_path: Path, p01_run: Path) 
 
 
 def test_the_version_is_in_pep_440_form() -> None:
-    """``__version__`` is canonical PEP 440 (``1.0.0b2``), as pip and the metadata show it."""
+    """``__version__`` is canonical PEP 440 (``1.0.0b2``) and is the installed metadata's.
+
+    1.0.0b3 shipped ``1.0.0-beta.3b2``: semantic-release stamped its semver
+    over a PEP 440 string. The version is now read from the metadata.
+    """
+    from importlib import metadata
+
     from packaging.version import Version
 
     assert str(Version(__version__)) == __version__
+    assert __version__ == metadata.version("qisdebug")
 
 
 def test_the_release_build_writes_pep_440_versions() -> None:

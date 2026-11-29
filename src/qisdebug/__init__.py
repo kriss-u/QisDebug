@@ -23,6 +23,7 @@ one ``.qdrun`` file under ``.qisdebug/runs/``. Importing this module patches not
 
 from __future__ import annotations
 
+from importlib import metadata as _metadata
 from pathlib import Path
 
 from .core import runfile
@@ -38,7 +39,11 @@ from .core.errors import (
 from .core.model import Finding, Run, Severity
 from .core.session import Session, end, recording, start
 
-__version__ = "1.0.0-beta.3b2"
+# The installed metadata is the one version string (PEP 440, as pip shows it).
+try:
+    __version__ = _metadata.version("qisdebug")
+except _metadata.PackageNotFoundError:
+    __version__ = "0+unknown"
 
 
 def load_run(path: str | Path) -> Run:

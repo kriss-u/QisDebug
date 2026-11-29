@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import time
 
+import numpy as np
+import pytest
 from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
 from qiskit.circuit import Parameter
 
@@ -75,3 +77,67 @@ def test_budget_uses_config_override_and_reports_timeout() -> None:
     time.sleep(0.01)
     assert budget.expired()
     assert not Budget(Config()).expired()
+
+
+def _mixed_circuit(width: int = 5, layers: int = 12) -> QuantumCircuit:
+    """A circuit of one- and two-qubit gates with angles, ending in measurements."""
+    qc = QuantumCircuit(width, width)
+    for layer in range(layers):
+        for q in range(width):
+            qc.ry(0.3 + 0.1 * layer + q, q)
+        for q in range(width - 1):
+            if layer % 2:
+                qc.cx(q, q + 1)
+            else:
+                qc.cp(0.7, q + 1, q)
+    qc.barrier()
+    qc.measure(range(width), range(width))
+    return qc
+
+
+@pytest.mark.parametrize("aer_walk", [10**6, 0])
+def test_stepped_states_match_the_whole_prefix(
+    monkeypatch: pytest.MonkeyPatch, aer_walk: int
+) -> None:
+    """Stepping forward and back from a known state gives the from-scratch state.
+
+    Run once stepping gate by gate here, once walking with Aer (when it is
+    installed), which handles anything longer than ``AER_WALK``.
+    """
+    if aer_walk == 0:
+        pytest.importorskip("qiskit_aer")
+    monkeypatch.setattr(shadow, "AER_WALK", aer_walk)
+    data, budget = _b64(_mixed_circuit()), Budget(Config())
+    known = None
+    for upto in [7, 8, 30, 12, 0, 45, 44]:
+        evolved = shadow.evolve(data, known, upto, budget, lambda: True)
+        assert not isinstance(evolved, Skip) and evolved.reached == upto
+        expected = shadow.prefix_state(data, upto, budget)
+        assert isinstance(expected, np.ndarray)
+        assert np.allclose(evolved.amplitudes, expected, atol=1e-10)
+        known = (evolved.reached, evolved.amplitudes)
+
+
+def test_a_walk_no_longer_wanted_stops_where_it_got_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When ``still_wanted`` turns false the walk stops, returning the state it reached."""
+    monkeypatch.setattr(shadow, "AER_WALK", 10**6)
+    data, budget = _b64(_mixed_circuit()), Budget(Config())
+    asked = iter([True] * 10 + [False])
+    evolved = shadow.evolve(data, None, 40, budget, lambda: next(asked))
+    assert not isinstance(evolved, Skip) and evolved.reached == 10
+    expected = shadow.prefix_state(data, 10, budget)
+    assert isinstance(expected, np.ndarray) and np.allclose(evolved.amplitudes, expected)
+
+
+def test_states_past_a_measurement_are_refused_without_simulating() -> None:
+    """A measurement before the cursor is found by reading the instructions, not simulating."""
+    data, budget = _b64(_mixed_circuit()), Budget(Config())
+    walked = []
+
+    def still_wanted() -> bool:
+        walked.append(1)
+        return True
+
+    end = len(_mixed_circuit().data)
+    evolved = shadow.evolve(data, None, end, budget, still_wanted)
+    assert isinstance(evolved, Skip) and "measures" in evolved.reason and not walked

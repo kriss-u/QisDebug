@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from collections.abc import Callable
 from pathlib import Path
@@ -40,6 +41,26 @@ from .model import (
 
 Runner = Callable[[list[str], Path], int]
 View = Literal["gui", "tui"]
+
+
+@dataclass
+class Latest:
+    """The position whose state a view wants now; work for any other stops early.
+
+    A view calls :meth:`want` for each state it asks for and passes the
+    result to :func:`.query.state` as ``still_wanted``. Requests for the
+    same position (the window's state and Bloch spheres) stay wanted
+    together; once the cursor moves, the older ones stop at their next
+    instruction and keep what they computed.
+    """
+
+    position: tuple[str, int] | None = None
+
+    def want(self, program: str, upto: int) -> Callable[[], bool]:
+        """Mark ``(program, upto)`` as wanted; return whether it still is, as a function."""
+        position = (program, upto)
+        self.position = position
+        return lambda: self.position == position
 
 
 class ProgramSummary(BaseModel):

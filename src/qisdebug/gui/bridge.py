@@ -47,6 +47,7 @@ class Bridge:
     def __init__(self, run_path: Path, runner: viewer.Runner = viewer.run_child) -> None:
         self._path = run_path
         self._runner = runner
+        self._latest = viewer.Latest()
 
     def _run(self) -> Run:
         return query.load(self._path)[1]
@@ -74,7 +75,9 @@ class Bridge:
     @_reported
     def state(self, program_id: str, upto: int, top_k: int = query.DEFAULT_TOP_K) -> Payload:
         """Return the state after the first ``upto`` instructions of a circuit."""
-        return query.state(self._run(), program_id, int(upto), int(top_k)).model_dump(mode="json")
+        wanted = self._latest.want(program_id, int(upto))
+        view = query.state(self._run(), program_id, int(upto), int(top_k), wanted)
+        return view.model_dump(mode="json")
 
     @_reported
     def source(self, file: str) -> Payload:
@@ -103,7 +106,8 @@ class Bridge:
     @_reported
     def bloch(self, program_id: str, upto: int, dark: bool = False) -> Payload:
         """Return one Bloch sphere per qubit after a circuit prefix, as base64 PNG."""
-        view = query.state(self._run(), program_id, int(upto))
+        wanted = self._latest.want(program_id, int(upto))
+        view = query.state(self._run(), program_id, int(upto), still_wanted=wanted)
         missing = images.matplotlib_missing()
         if view.skipped or missing:
             return {"skipped": view.skipped or missing}

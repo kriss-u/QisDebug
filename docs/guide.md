@@ -311,6 +311,13 @@ of your own.
 - **Exact checks are capped by memory**, a quarter of available memory unless
   `Config(max_sim_memory=...)` says otherwise. A circuit too large to
   simulate is `skipped: too large`, never passed.
+- **The state at the cursor of a large circuit** takes a moment the first
+  time. Each state is reached from the nearest one already computed, so a
+  step costs one instruction (under a second at 24 qubits), and a request
+  the cursor has left stops and keeps its progress. The first state deep in
+  a circuit means simulating every instruction before it: with the `aer`
+  extra that is seconds (6 s for 2,000 instructions at 24 qubits), without
+  it minutes.
 - **Dynamic circuits** (mid-circuit measurement, reset, control flow) and
   **noisy backends** are skipped by the exact checks, with the reason.
 - **Notebooks**: a finding's location is the kernel's temporary file for the

@@ -41,8 +41,9 @@ from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
 import numpy as np
+from numpy.typing import NDArray
 
-from ..core.adapter import Amplitudes, Instruction, Skip
+from ..core.adapter import Amplitudes, Evolved, Instruction, Skip
 from ..core.budget import Budget
 from ..core.model import Op
 from . import convert
@@ -267,6 +268,137 @@ def _state_of(circuit: Any, budget: Budget) -> Amplitudes | Skip:
         return np.asarray(Statevector(gates).data, dtype=np.complex128)
     except Exception as error:  # a non-unitary or unsupported instruction
         return Skip(reason=f"cannot simulate exactly ({type(error).__name__})")
+
+
+MEASURED_REASON = "the circuit measures or resets before this point"
+# Walks longer than this go to Aer when it is installed: it fuses gates and
+# uses every core (a 24-qubit, 2,000-gate walk: 6 s instead of 6 minutes),
+# but cannot be stopped part way, so single steps stay here.
+AER_WALK = 24
+
+
+@lru_cache(maxsize=CACHED_CIRCUITS)
+def _first_measurement(circuit_b64: str) -> int | None:
+    """Return the index of the circuit's first measurement, reset or control flow, if any."""
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return None
+    names = (instruction.operation.name for instruction in circuit.data)
+    return next(
+        (i for i, name in enumerate(names) if name == "measure" or name in DYNAMIC), None
+    )
+
+
+@_serialised
+def evolve(
+    circuit_b64: str,
+    start: tuple[int, Amplitudes] | None,
+    upto: int,
+    budget: Budget,
+    still_wanted: Callable[[], bool],
+) -> Evolved | Skip:
+    """Return the state after ``upto`` instructions, stepped from ``start``.
+
+    Forward, each instruction's matrix is applied; back, its inverse (every
+    instruction before the first measurement is unitary). What cannot be
+    computed (unbound parameters, too large, a measurement before
+    ``upto``) is refused before any simulation.
+    """
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    refused = _refusal(circuit, circuit_b64, upto, budget)
+    if refused is not None:
+        return refused
+    if start is None:
+        state = np.zeros(2 ** max(circuit.num_qubits, 1), dtype=np.complex128)
+        state[0] = 1
+        start = (0, state)
+    try:
+        if abs(upto - start[0]) > AER_WALK and importlib.util.find_spec("qiskit_aer"):
+            if not still_wanted():
+                return Evolved(*start)
+            return _walk_with_aer(circuit, start, upto)
+        return _step(circuit, start, upto, still_wanted)
+    except Exception as error:  # a non-unitary or unsupported instruction
+        return Skip(reason=f"cannot simulate exactly ({type(error).__name__})")
+
+
+def _refusal(circuit: Any, circuit_b64: str, upto: int, budget: Budget) -> Skip | None:
+    """Return why the state after ``upto`` instructions cannot be computed, if it cannot."""
+    if upto > len(circuit.data):
+        return Skip(reason=f"the recorded circuit has only {len(circuit.data)} instructions")
+    if circuit.num_parameters:
+        return Skip(reason="unbound parameters")
+    reason = budget.too_large(budget.statevector_bytes(circuit.num_qubits))
+    if reason is not None:
+        return Skip(reason=reason)
+    measured = _first_measurement(circuit_b64)
+    if measured is not None and measured < upto:
+        return Skip(reason=MEASURED_REASON)
+    return None
+
+
+def _step(
+    circuit: Any, start: tuple[int, Amplitudes], upto: int, still_wanted: Callable[[], bool]
+) -> Evolved:
+    """Apply the instructions from ``start`` to ``upto`` (their inverses going back)."""
+    width = max(circuit.num_qubits, 1)
+    position, state = start
+    while position != upto and still_wanted():
+        back = upto < position
+        instruction = circuit.data[position - 1 if back else position]
+        if instruction.operation.name not in IGNORED:
+            matrix = _matrix(instruction.operation)
+            qubits = [circuit.find_bit(q).index for q in instruction.qubits]
+            state = _apply(state, matrix.conj().T if back else matrix, qubits, width)
+        position += -1 if back else 1
+    return Evolved(position, state)
+
+
+def _walk_with_aer(circuit: Any, start: tuple[int, Amplitudes], upto: int) -> Evolved:
+    """Go from ``start`` to ``upto`` in one Aer run (inverses, in reverse, going back)."""
+    from qiskit import QuantumCircuit
+    from qiskit_aer import AerSimulator
+    from qiskit_aer.library import SaveStatevector, SetStatevector
+
+    position, state = start
+    width = max(circuit.num_qubits, 1)
+    walk = QuantumCircuit(width)
+    if position:
+        walk.append(SetStatevector(state), walk.qubits)
+    span = circuit.data[upto:position][::-1] if upto < position else circuit.data[position:upto]
+    for instruction in span:
+        if instruction.operation.name in IGNORED:
+            continue
+        operation = instruction.operation.inverse() if upto < position else instruction.operation
+        walk.append(operation, [circuit.find_bit(q).index for q in instruction.qubits])
+    walk.append(SaveStatevector(width), walk.qubits)
+    result = AerSimulator(method="statevector").run(walk).result()
+    return Evolved(upto, np.asarray(result.get_statevector(), dtype=np.complex128))
+
+
+def _matrix(operation: Any) -> NDArray[np.complex128]:
+    """Return an instruction's unitary matrix, qubit 0 the lowest bit (Qiskit's order)."""
+    from qiskit.quantum_info import Operator
+
+    return np.asarray(Operator(operation).data, dtype=np.complex128)
+
+
+def _apply(
+    state: Amplitudes, matrix: NDArray[np.complex128], qubits: list[int], width: int
+) -> Amplitudes:
+    """Return ``state`` with ``matrix`` applied to ``qubits`` (a new array; the input is kept).
+
+    The state is viewed as a tensor with one axis per qubit, qubit 0 last,
+    and the matrix contracted with the axes of its qubits.
+    """
+    count = len(qubits)
+    tensor = state.reshape([2] * width)
+    axes = [width - 1 - q for q in reversed(qubits)]
+    gate = matrix.reshape([2] * (2 * count))
+    out = np.tensordot(gate, tensor, axes=(list(range(count, 2 * count)), axes))
+    return np.ascontiguousarray(np.moveaxis(out, list(range(count)), axes)).reshape(-1)
 
 
 @_serialised

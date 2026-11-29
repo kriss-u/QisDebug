@@ -19,11 +19,14 @@ import base64
 import cmath
 import hashlib
 import json
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel, Field
 
 from . import analyzer, compare as comparing, locate, runfile
@@ -576,20 +579,33 @@ def _analysis(run: Run) -> _Analysis:
     return analysis
 
 
-def state(run: Run, program_id: str, upto: int, top_k: int = DEFAULT_TOP_K) -> StateView:
-    """Return the top ``top_k`` amplitudes after the first ``upto`` instructions of a program."""
+def state(
+    run: Run,
+    program_id: str,
+    upto: int,
+    top_k: int = DEFAULT_TOP_K,
+    still_wanted: Callable[[], bool] = lambda: True,
+) -> StateView:
+    """Return the top ``top_k`` amplitudes after the first ``upto`` instructions of a program.
+
+    The state is stepped from the nearest one computed before, so moving
+    the cursor costs the instructions moved over. An interactive view
+    passes ``still_wanted`` (see :class:`.viewer.Latest`): once the cursor
+    has moved elsewhere, the work stops, the state reached so far is kept
+    for later, and the view is ``skipped`` with :data:`MOVED_ON`.
+    """
     top_k = max(1, min(top_k, MAX_TOP_K))
     analysis = _analysis(run)
     view = StateView(program=program_id, upto_op=upto)
     circuit_b64 = locate.circuit_source(analysis.index, analysis.adapter, program_id, upto)
     if circuit_b64 is None:
         return view.model_copy(update={"skipped": "no recorded circuit bytes hold this point"})
-    amplitudes = _cached_state(analysis, circuit_b64, upto)
+    amplitudes = _cached_state(analysis, circuit_b64, upto, still_wanted)
     if isinstance(amplitudes, Skip):
         return view.model_copy(update={"skipped": amplitudes.reason})
     width = int(round(np.log2(len(amplitudes))))
-    probabilities = np.abs(amplitudes) ** 2
-    order = np.argsort(-probabilities, kind="stable")[:top_k]
+    probabilities = amplitudes.real**2 + amplitudes.imag**2
+    order = _largest(probabilities, top_k)
     top = [
         Amplitude(
             basis=format(int(i), f"0{max(width, 1)}b"),
@@ -600,22 +616,60 @@ def state(run: Run, program_id: str, upto: int, top_k: int = DEFAULT_TOP_K) -> S
         for i in order
         if probabilities[i] > 1e-12
     ]
-    indices = np.arange(len(amplitudes))
-    p1 = [float(probabilities[(indices >> q) & 1 == 1].sum()) for q in range(width)]
-    return view.model_copy(
-        update={"num_qubits": width, "top": top, "p1": p1, "bloch": _bloch(amplitudes, width)}
-    )
+    p1 = _ones(probabilities, width)
+    bloch = _bloch(amplitudes, p1, float(probabilities.sum()))
+    return view.model_copy(update={"num_qubits": width, "top": top, "p1": p1, "bloch": bloch})
 
 
-def _bloch(amplitudes: Amplitudes, width: int) -> list[tuple[float, float, float]]:
-    """Return each qubit's Bloch vector, from its reduced density matrix."""
-    vectors = []
+def _largest(probabilities: NDArray[np.float64], count: int) -> NDArray[np.intp]:
+    """Return the indices of the ``count`` largest probabilities, largest first, ties by index.
+
+    Probabilities equal to 12 places count as tied (a uniform state's differ
+    only by rounding), so the lowest basis states win ties. A partial sort:
+    a full one of a 24-qubit state takes seconds.
+    """
+    rounded = np.round(probabilities, 12)
+    if count >= len(rounded):
+        return np.argsort(-rounded, kind="stable")
+    cut = rounded[np.argpartition(-rounded, count - 1)[count - 1]]
+    above = np.flatnonzero(rounded > cut)
+    tied = np.flatnonzero(rounded == cut)[: count - len(above)]
+    chosen = np.concatenate([above, tied])
+    return chosen[np.lexsort((chosen, -rounded[chosen]))]
+
+
+def _ones(probabilities: NDArray[np.float64], width: int) -> list[float]:
+    """Return each qubit's probability of reading 1.
+
+    The probabilities are viewed as a matrix (high qubits by low qubits);
+    its column sums hold the low qubits' marginals and its row sums the
+    high ones', so two passes over the state cover every qubit.
+    """
+    half = width // 2
+    grid = probabilities.reshape(2 ** (width - half), 2**half)
+    low, high = grid.sum(axis=0), grid.sum(axis=1)
+    ones = []
     for qubit in range(width):
-        split = amplitudes.reshape(-1, 2, 2**qubit)
-        zero, one = split[:, 0, :], split[:, 1, :]
-        coherence = complex(np.vdot(zero, one))
-        z = float(np.sum(np.abs(zero) ** 2) - np.sum(np.abs(one) ** 2))
-        vectors.append((2 * coherence.real, 2 * coherence.imag, z))
+        part, shift = (low, qubit) if qubit < half else (high, qubit - half)
+        ones.append(float(part.reshape(-1, 2, 2**shift)[:, 1, :].sum()))
+    return ones
+
+
+def _bloch(
+    amplitudes: Amplitudes, ones: list[float], total: float
+) -> list[tuple[float, float, float]]:
+    """Return each qubit's Bloch vector, from its reduced density matrix.
+
+    ``z`` is P(0) - P(1), which is ``total - 2 * P(1)`` with ``total`` the
+    state's squared norm; the coherence takes one pass per qubit.
+    """
+    conjugate = amplitudes.conj()
+    vectors = []
+    for qubit, one in enumerate(ones):
+        left = conjugate.reshape(-1, 2, 2**qubit)[:, 0, :]
+        right = amplitudes.reshape(-1, 2, 2**qubit)[:, 1, :]
+        coherence = complex(np.einsum("ij,ij->", left, right))
+        vectors.append((2 * coherence.real, 2 * coherence.imag, total - 2 * one))
     return vectors
 
 
@@ -676,19 +730,67 @@ def right_end(text: str, width: int) -> str:
     return "\n".join(line[:label] + "…" + line[label:][-room:] for line in lines)
 
 
-_STATES: dict[tuple[str, int], Amplitudes | Skip] = {}
-MAX_CACHED_STATES = 16
+# States computed so far: per circuit (its bytes), after how many instructions.
+# The most recently used circuit is last.
+_STATES: dict[str, dict[int, Amplitudes]] = {}
+MAX_CACHED_STATES = 64
+MOVED_ON = "not computed: the cursor moved on"
+# Views ask for states from several threads; one at a time keeps the saved
+# states consistent. A request waiting here makes the one running stop at
+# its next instruction (it is no longer wanted), so the wait is short.
+_STATES_LOCK = threading.Lock()
 IMAGE_WINDOW = 40
 WIRE_CHARS = "─═┤┼├"
 
 
-def _cached_state(analysis: _Analysis, circuit_b64: str, upto: int) -> Amplitudes | Skip:
-    key = (circuit_b64, upto)
-    if key not in _STATES:
-        if len(_STATES) >= MAX_CACHED_STATES:
-            _STATES.pop(next(iter(_STATES)))
-        _STATES[key] = analysis.adapter.prefix_state(circuit_b64, upto, analysis.budget)
-    return _STATES[key]
+def _cached_state(
+    analysis: _Analysis, circuit_b64: str, upto: int, still_wanted: Callable[[], bool]
+) -> Amplitudes | Skip:
+    """Return the state after ``upto`` instructions, stepped from the nearest saved one."""
+    with _STATES_LOCK:
+        return _stepped_state(analysis, circuit_b64, upto, still_wanted)
+
+
+def _stepped_state(
+    analysis: _Analysis, circuit_b64: str, upto: int, still_wanted: Callable[[], bool]
+) -> Amplitudes | Skip:
+    """Step to ``upto`` from the nearest saved state (or from zero) and save the result."""
+    saved = _STATES.pop(circuit_b64, {})
+    _STATES[circuit_b64] = saved
+    if upto in saved:
+        return saved[upto]
+    nearest = min(saved, key=lambda position: abs(position - upto), default=None)
+    start = None
+    if nearest is not None and abs(nearest - upto) < upto:
+        start = (nearest, saved[nearest])
+    evolved = analysis.adapter.evolve(circuit_b64, start, upto, analysis.budget, still_wanted)
+    if isinstance(evolved, Skip):
+        return evolved
+    saved[evolved.reached] = evolved.amplitudes
+    _forget_states(analysis.budget.max_bytes // 2, circuit_b64, upto)
+    return evolved.amplitudes if evolved.reached == upto else Skip(reason=MOVED_ON)
+
+
+def _forget_states(max_bytes: int, circuit_b64: str, upto: int) -> None:
+    """Drop saved states until they fit ``max_bytes`` (at least one is always kept).
+
+    Other circuits' states go first, the least recently used first; then
+    this circuit's states furthest from ``upto``.
+    """
+
+    def total() -> int:
+        return sum(a.nbytes for states in _STATES.values() for a in states.values())
+
+    def count() -> int:
+        return sum(len(states) for states in _STATES.values())
+
+    while (total() > max_bytes or count() > MAX_CACHED_STATES) and count() > 1:
+        oldest = next(iter(_STATES))
+        if oldest != circuit_b64:
+            _STATES.pop(oldest)
+            continue
+        states = _STATES[circuit_b64]
+        states.pop(max(states, key=lambda position: abs(position - upto)))
 
 
 def ops_at(run: Run, at: str, top_k: int = DEFAULT_TOP_K, program_ref: str | None = None) -> OpsAt:

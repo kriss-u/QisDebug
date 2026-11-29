@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -12,11 +13,13 @@ from _helpers import record, record_and_analyze, run_cli
 from qiskit import QuantumCircuit
 from qiskit.providers.basic_provider import BasicSimulator
 
-from qisdebug.core import locate, query
+from qisdebug.core import budget as budget_module
+from qisdebug.core import locate, query, viewer
 from qisdebug.core.checks.base import RunIndex
 from qisdebug.core.checks.expectations import Expectation
 from qisdebug.core.errors import QisDebugError, RunNotFoundError
 from qisdebug.core.model import Run
+from qisdebug.qiskit import shadow
 
 CORPUS = Path(__file__).resolve().parent.parent / "bench" / "patterns"
 HALF = 1 / math.sqrt(2)
@@ -84,6 +87,91 @@ def test_state_and_ops_at() -> None:
     assert len(view.state.top) == 2
     assert view.state.p1 == pytest.approx([0.5, 0.5, 0.0])
     assert {a.basis for a in view.state.top} <= {"000", "001", "010", "011"}
+
+
+def _deep_run() -> Run:
+    """A 4-qubit circuit of 120 gates, run so its bytes are recorded."""
+
+    def body() -> None:
+        qc = QuantumCircuit(4, 4)
+        for layer in range(30):
+            qc.ry(0.2 * layer, layer % 4)
+            qc.cx(layer % 4, (layer + 1) % 4)
+            qc.rz(0.1 * layer, (layer + 2) % 4)
+            qc.cx((layer + 3) % 4, layer % 4)
+        qc.measure(range(4), range(4))
+        BasicSimulator().run(qc, shots=10).result()
+
+    return record(body)
+
+
+@dataclass
+class _Walked:
+    """A ``still_wanted`` that counts the instructions a request walks (it is asked once each)."""
+
+    stop_after: int | None = None
+    count: int = 0
+
+    def __call__(self) -> bool:
+        self.count += 1
+        return self.stop_after is None or self.count <= self.stop_after
+
+
+def _walked(run: Run, upto: int) -> int:
+    """Return how many instructions the state after ``upto`` took to reach."""
+    walked = _Walked()
+    assert query.state(run, run.programs[0].id, upto, still_wanted=walked).skipped is None
+    return walked.count
+
+
+def test_a_state_the_cursor_left_is_kept_for_later(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A request no longer wanted is skipped as moved on; the state it reached is reused.
+
+    Its progress is saved, so asking again later continues from there. (A
+    long walk goes to Aer, which cannot stop part way; this one steps.)
+    """
+    monkeypatch.setattr(shadow, "AER_WALK", 10**6)
+    run = _deep_run()
+    stopped = query.state(run, run.programs[0].id, 100, still_wanted=_Walked(stop_after=50))
+    assert stopped.skipped == query.MOVED_ON
+    assert _walked(run, 100) == 50
+    assert _walked(run, 101) == 1
+
+
+def test_saved_states_stay_within_the_memory_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Saved states never take more than half the simulation budget; the nearest stay.
+
+    The budget is a quarter of available memory: here, room for 3 saved
+    4-qubit states. After 10, 40, 70, 100 and 101, the three nearest the
+    last request remain, so the state after 45 is walked from 70, not 40.
+    """
+    monkeypatch.setattr(shadow, "AER_WALK", 10**6)
+    monkeypatch.setattr(budget_module, "available_memory", lambda: 4 * 2 * 3 * 16 * 2**4)
+    run = _deep_run()
+    for upto in (10, 40, 70, 100, 101):
+        _walked(run, upto)
+    assert _walked(run, 45) == 25
+
+
+def test_ties_go_to_the_lowest_basis_states() -> None:
+    """In a uniform state the largest amplitudes listed are the first basis states."""
+
+    def body() -> None:
+        qc = QuantumCircuit(6)
+        qc.h(range(6))
+
+    run = record(body)
+    view = query.state(run, run.programs[0].id, 6, top_k=4)
+    assert [a.basis for a in view.top] == ["000000", "000001", "000010", "000011"]
+
+
+def test_only_the_latest_position_is_wanted() -> None:
+    """Requests at the cursor's position stay wanted together until the cursor moves."""
+    latest = viewer.Latest()
+    state, bloch = latest.want("c", 5), latest.want("c", 5)
+    assert state() and bloch()
+    moved = latest.want("c", 6)
+    assert moved() and not state() and not bloch()
 
 
 def test_state_falls_back_to_rebuilding_ops_when_nothing_was_executed() -> None:

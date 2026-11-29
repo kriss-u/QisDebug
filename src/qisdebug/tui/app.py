@@ -321,6 +321,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.message: str | None = None
         self.busy = False
         self.pane = CircuitPaneState()
+        self.latest = viewer.Latest()
 
     def compose(self) -> ComposeResult:
         """Lay out the top bar, the banner, the three panes and the footer."""
@@ -478,7 +479,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.shown.run is None:
             return
         try:
-            found = query.state(self.shown.run, program, upto, STATE_TOP_K)
+            wanted = self.latest.want(program, upto)
+            found = query.state(self.shown.run, program, upto, STATE_TOP_K, wanted)
         except QisDebugError as error:
             found = StateView(program=program, upto_op=upto, skipped=str(error))
         self.call_from_thread(self._show_state, found)

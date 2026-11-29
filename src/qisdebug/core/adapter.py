@@ -16,7 +16,7 @@ from __future__ import annotations
 import importlib
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -41,6 +41,13 @@ class Skip(BaseModel):
 
 
 Amplitudes = NDArray[np.complex128]
+
+
+class Evolved(NamedTuple):
+    """A state reached by :meth:`Adapter.evolve`: after ``reached`` instructions."""
+
+    reached: int
+    amplitudes: Amplitudes
 
 
 class Instruction(BaseModel):
@@ -116,6 +123,25 @@ class Adapter(Protocol):
 
     def prefix_state(self, circuit_b64: str, upto: int | None, budget: Budget) -> Amplitudes | Skip:
         """Return the state after the first ``upto`` instructions (all if None), qubit 0 lowest."""
+        raise NotImplementedError
+
+    def evolve(
+        self,
+        circuit_b64: str,
+        start: tuple[int, Amplitudes] | None,
+        upto: int,
+        budget: Budget,
+        still_wanted: Callable[[], bool],
+    ) -> Evolved | Skip:
+        """Return the state after ``upto`` instructions, reached from a known state.
+
+        ``start`` is a state already computed and how many instructions it
+        is after (None: start from all zeros). The adapter applies the
+        instructions in between, or their inverses to go back, so stepping
+        costs one instruction instead of the whole prefix. It asks
+        ``still_wanted`` between instructions and, once that is false, stops
+        and returns the state it got to, which the caller can keep.
+        """
         raise NotImplementedError
 
     def prefix_distribution(

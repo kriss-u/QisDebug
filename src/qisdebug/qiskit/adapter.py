@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core.adapter import Amplitudes, InstallReport, Instruction, Skip, Tracked
+from ..core.adapter import Amplitudes, Evolved, InstallReport, Instruction, Skip, Tracked
 from ..core.budget import Budget
 from ..core.checks import CheckContext, CheckResult
 from ..core.config import Config
@@ -116,6 +116,17 @@ class QiskitAdapter:
     def prefix_state(self, circuit_b64: str, upto: int | None, budget: Budget) -> Amplitudes | Skip:
         """Return the state after ``upto`` instructions, qubit 0 the lowest bit."""
         return shadow.prefix_state(circuit_b64, upto, budget)
+
+    def evolve(
+        self,
+        circuit_b64: str,
+        start: tuple[int, Amplitudes] | None,
+        upto: int,
+        budget: Budget,
+        still_wanted: Callable[[], bool],
+    ) -> Evolved | Skip:
+        """Return the state after ``upto`` instructions, stepped from ``start``."""
+        return shadow.evolve(circuit_b64, start, upto, budget, still_wanted)
 
     def prefix_distribution(
         self, circuit_b64: str, upto: int | None, budget: Budget

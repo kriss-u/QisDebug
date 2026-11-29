@@ -22,7 +22,7 @@ CODE_STYLE = "bold #e6edf3 on #30363d"
 
 
 def inline(text: str, style: str = "") -> Text:
-    """Return ``text`` with its backticked parts (`` `compose()` ``) drawn as code."""
+    """Return ``text`` with its parts between backtick characters drawn as code."""
     out = Text(style=style)
     for number, part in enumerate(text.split("`")):
         if number % 2 and part:

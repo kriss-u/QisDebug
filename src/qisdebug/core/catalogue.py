@@ -6,9 +6,9 @@ examines; a check that found nothing of the kind to examine reports
 ``n/a: no <things> in this run`` rather than ``ok``, so a check that did
 nothing is never mistaken for one that passed.
 
-Names, descriptions, finding messages and next steps mark code with
-backticks (`` `compose()` ``); the window and the terminal view draw it as
-code, and text output keeps the backticks.
+Names, descriptions, finding messages and next steps mark code by putting
+it between two backtick characters; the window and the terminal view draw
+it as code, and text output keeps the backticks.
 """
 
 from __future__ import annotations

@@ -22,7 +22,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ...core import patches
-from ...core.model import LineageVia
+from ...core.model import LineageVia, Use
 from . import Reentry, active
 
 _probe = {"hits": 0}
@@ -110,6 +110,15 @@ def _compose_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
                     if hasattr(other, "data"):
                         other_id = context.ensure_program(other, site[0])
                     if inplace:
+                        if other_id is not None:
+                            context.recorder.add_use(
+                                Use(
+                                    program=other_id,
+                                    version=context.recorder.version(other_id),
+                                    via="compose",
+                                    at=site[0],
+                                )
+                            )
                         program_id = context.ensure_program(self, site[0], baseline=before)
                         context.refresh_width(self, program_id)
                         if front:

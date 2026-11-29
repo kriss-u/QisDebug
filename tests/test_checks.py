@@ -189,6 +189,25 @@ def test_a_clifford_read_is_a_use_and_unused_results_still_are_found() -> None:
     assert [use.via for use in run.uses] == ["Clifford"]
 
 
+
+def test_a_circuit_composed_in_place_is_used() -> None:
+    """``qc.compose(inverse, inplace=True)`` uses ``inverse`` (Bugs4Q 27's fixed version)."""
+
+    def body() -> None:
+        qft = QuantumCircuit(2)
+        qft.h(0)
+        qft.cp(0.5, 1, 0)
+        iqft = qft.inverse()
+        qc = QuantumCircuit(2, 2)
+        qc.h([0, 1])
+        qc.compose(iqft, inplace=True)
+        qc.measure([0, 1], [0, 1])
+        _run(qc)
+
+    run = record_and_analyze(body)
+    assert "S1" not in [rule for rule, _ in rules(run)]
+    assert [use.via for use in run.uses] == ["compose"]
+
 def test_structure_checks_read_a_circuit_whose_results_never_came_back() -> None:
     """``result()`` raising (a mid-circuit measurement the sampler refuses) does not hide S3/S4."""
 

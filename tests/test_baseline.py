@@ -195,3 +195,19 @@ def test_a_view_opened_by_run_keeps_the_baseline(
     environment = viewer.view_environment()
     assert environment["QISDEBUG_BASELINE"] == "/runs/baselines/x.qdrun"
     assert "QISDEBUG" not in environment and "QISDEBUG_PID" not in environment
+
+
+def test_baseline_without_a_saved_one_stops_before_running(tmp_path: Path) -> None:
+    """``--baseline`` with nothing saved says how to save one, and does not run the script.
+
+    Running anyway left E2 skipped, which a view showed as no findings.
+    """
+    (tmp_path / "pair.py").write_text(SCRIPT, encoding="utf-8")
+    runs = tmp_path / "runs"
+    result = run_cli(["run", "--dir", str(runs), "--baseline", "pair.py"], cwd=tmp_path)
+    assert result.returncode == 2
+    assert (
+        "no baseline saved for pair.py" in result.stderr
+        and "--save-baseline pair.py" in result.stderr
+    )
+    assert not list(runs.glob("*.qdrun"))

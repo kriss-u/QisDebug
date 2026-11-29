@@ -259,7 +259,8 @@ PROBLEM  E2  grover.py:11  'w_state' gives different outcomes from the baseline 
 ```
 
 The baseline is kept in `.qisdebug/runs/baselines/`; `--save-baseline`
-again replaces it. A change that keeps the outcomes, such as a refactor, is
+again replaces it. With no baseline saved yet, `--baseline` stops before
+running the script and prints the `--save-baseline` command to run first. A change that keeps the outcomes, such as a refactor, is
 not a finding. `--baseline-run RUN` compares with any other run instead,
 and `qisdebug analyze RUN --baseline-run OTHER` adds the comparison to a
 run recorded earlier. In the window, the Runs tab's **Use as baseline**

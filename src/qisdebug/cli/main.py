@@ -266,6 +266,13 @@ def _choose_baseline(args: argparse.Namespace, script: list[str]) -> Path | None
     chosen = None
     if args.baseline:
         chosen = _baseline_file(args, script)
+        if not chosen.is_file():
+            target = " ".join(script[:2] if script[0] == "-m" else script[:1])
+            raise QisDebugError(
+                f"no baseline saved for {target} (looked for {chosen}); run the version "
+                f"you trust once with `qisdebug run --save-baseline {target}`, then again "
+                "with --baseline"
+            )
     elif args.baseline_run:
         directory = args.dir.resolve() if args.dir is not None else None
         chosen = query.resolve_run(args.baseline_run, directory).resolve()

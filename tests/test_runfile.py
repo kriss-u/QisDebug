@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -64,12 +65,21 @@ def test_newer_schema_and_0_2_exports_are_refused(tmp_path: Path) -> None:
 
 def test_dump_is_valid_json_and_latest_finds_the_newest(tmp_path: Path) -> None:
     """dump_json returns parseable JSON; latest() returns the most recent run."""
-    first = runfile.write(_run(), tmp_path / "1.qdrun", Redactor())
-    second = runfile.write(_run(), tmp_path / "2.qdrun", Redactor())
-    first.touch()
-    second.touch()
+    first = runfile.write(_run(), tmp_path / "2.qdrun", Redactor())
+    second = runfile.write(_run(), tmp_path / "1.qdrun", Redactor())
+    os.utime(first, (1_000, 1_000))
+    os.utime(second, (2_000, 2_000))
     assert json.loads(runfile.dump_json(first))["schema"] == SCHEMA_VERSION
     assert runfile.latest(tmp_path) == second
+
+
+def test_latest_breaks_a_time_tie_by_name(tmp_path: Path) -> None:
+    """Two runs written within one timestamp tick: the later name (recording time) wins."""
+    earlier = runfile.write(_run(), tmp_path / "2026-01-01T10-00-00-000-a.qdrun", Redactor())
+    later = runfile.write(_run(), tmp_path / "2026-01-01T10-00-00-500-a.qdrun", Redactor())
+    for path in (later, earlier):
+        os.utime(path, (1_000, 1_000))
+    assert runfile.latest(tmp_path) == later
 
 
 def test_schema_1_files_are_upgraded_on_read(tmp_path: Path) -> None:

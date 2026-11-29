@@ -118,8 +118,15 @@ def dump_json(path: Path) -> str:
 
 
 def latest(run_dir: Path) -> Path:
-    """Return the most recently modified run file in ``run_dir``."""
-    candidates = sorted(run_dir.glob(f"*{SUFFIX}"), key=lambda p: p.stat().st_mtime)
+    """Return the most recently modified run file in ``run_dir``.
+
+    Files written within the file system's timestamp resolution share a
+    time; their names start with when they were recorded, so the later
+    name wins.
+    """
+    candidates = sorted(
+        run_dir.glob(f"*{SUFFIX}"), key=lambda p: (p.stat().st_mtime_ns, p.name)
+    )
     if not candidates:
         raise RunNotFoundError(f"no run files in {run_dir}")
     return candidates[-1]

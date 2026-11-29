@@ -332,4 +332,4 @@ def rerun(path: Path, run: Run, runner: Runner = run_child) -> tuple[Path, int]:
     new = [p for p in directory.glob(f"*{runfile.SUFFIX}") if p.name not in before]
     if not new:
         raise QisDebugError(f"the rerun exited {code} without writing a run file")
-    return max(new, key=lambda p: p.stat().st_mtime), code
+    return max(new, key=lambda p: (p.stat().st_mtime_ns, p.name)), code

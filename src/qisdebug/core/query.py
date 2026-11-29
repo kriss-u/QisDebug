@@ -255,7 +255,11 @@ def run_id(path: Path) -> str:
 def runs(directory: Path | None = None, limit: int | None = None) -> list[RunSummary]:
     """List the runs in ``directory``, newest first, without analysing any of them."""
     base = directory if directory is not None else run_dir()
-    paths = sorted(base.glob(f"*{runfile.SUFFIX}"), key=lambda p: p.stat().st_mtime, reverse=True)
+    paths = sorted(
+        base.glob(f"*{runfile.SUFFIX}"),
+        key=lambda p: (p.stat().st_mtime_ns, p.name),
+        reverse=True,
+    )
     summaries = []
     for path in paths[:limit] if limit else paths:
         try:

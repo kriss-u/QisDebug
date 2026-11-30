@@ -160,7 +160,7 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
 
     A gate that also acts on a qubit measured later can (a `cx` whose
     control was measured still flips its target), so it is not reported.
-    Neither is a ``reset`` (returning a qubit to ``|0>`` once it has been
+    Neither is a ``reset`` (returning a qubit to ``|0⟩`` once it has been
     read is tidying up) or an instruction that saves the state.
     """
     result = CheckResult()

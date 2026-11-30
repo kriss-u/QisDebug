@@ -5,8 +5,8 @@
   entangled with is lost. Uncomputing the qubit first is what was meant.
 * **S9** no gate before the circuit's first measurement changes the state
   (warning): every shot reads all zeros. Gates controlled by qubits still
-  in ``|0>`` are the usual cause, so a circuit of single-qubit gates alone
-  (a ``z`` on ``|0>`` shown on purpose) is not reported. Neither is one
+  in ``|0⟩`` are the usual cause, so a circuit of single-qubit gates alone
+  (a ``z`` on ``|0⟩`` shown on purpose) is not reported. Neither is one
   input of several: when the program also ran the same gates after ``x``
   gates that prepare another input, the all-zeros case is meant, and
   neither is a circuit run on a unitary simulator, where the unitary is
@@ -207,7 +207,7 @@ def _idle_finding(
 ) -> Finding:
     """Return the S9 finding for a circuit whose ``gates`` leave the state unchanged."""
     cause = (
-        ", each controlled by a qubit still in |0>"
+        ", each controlled by a qubit still in |0⟩"
         if all(_controlled(instructions[p].name) for p in gates)
         else ""
     )

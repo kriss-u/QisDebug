@@ -1,4 +1,4 @@
-"""Teleport |1> from qubit 0 to qubit 2, then read qubit 2's classical bit."""
+"""Teleport |1⟩ from qubit 0 to qubit 2, then read qubit 2's classical bit."""
 
 from qiskit import QuantumCircuit
 from qiskit.providers.basic_provider import BasicSimulator

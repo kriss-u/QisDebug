@@ -193,7 +193,7 @@ def _state_lines(view: StateView) -> list[str]:
     lines = [f"  state after op {view.upto_op - 1} ({view.bit_order}):"]
     for amplitude in view.top:
         lines.append(
-            f"    |{amplitude.basis}>  p={amplitude.probability:.4f}  "
+            f"    |{amplitude.basis}⟩  p={amplitude.probability:.4f}  "
             f"|a|={amplitude.magnitude:.4f}  phase={amplitude.phase:+.4f}"
         )
     if view.p1:

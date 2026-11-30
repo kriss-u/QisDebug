@@ -181,7 +181,7 @@ def test_resets_before_any_gate_do_not_make_a_circuit_dynamic() -> None:
 
 
 def test_a_multi_controlled_gate_built_with_an_idle_helper_qubit_is_equivalent() -> None:
-    """Qiskit may build an ``mcx`` with an idle qubit as a helper, since it starts at ``|0>``.
+    """Qiskit may build an ``mcx`` with an idle qubit as a helper, since it starts at ``|0⟩``.
 
     A comparison on random inputs called these transpiles broken (found in
     the LintQ programs); runs start from all zeros, so they are not.

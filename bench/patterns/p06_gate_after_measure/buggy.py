@@ -1,4 +1,4 @@
-"""Apply H twice, which should return the qubit to |0>, then measure."""
+"""Apply H twice, which should return the qubit to |0⟩, then measure."""
 
 from qiskit import QuantumCircuit
 from qiskit.providers.basic_provider import BasicSimulator

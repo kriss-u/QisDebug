@@ -26,7 +26,7 @@ def aer_installed() -> bool:
 
 
 def zero_state(width: int) -> Amplitudes:
-    """Return ``|0…0>`` over ``width`` qubits."""
+    """Return ``|0…0⟩`` over ``width`` qubits."""
     state = np.zeros(2 ** max(width, 1), dtype=np.complex128)
     state[0] = 1
     return state

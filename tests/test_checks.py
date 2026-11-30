@@ -318,7 +318,7 @@ def test_resetting_an_entangled_helper_qubit_is_s8() -> None:
 
 
 def test_resetting_an_uncomputed_or_fresh_qubit_is_not_s8() -> None:
-    """A helper qubit returned to |0> first, or one nothing touched, can be reset."""
+    """A helper qubit returned to |0⟩ first, or one nothing touched, can be reset."""
 
     def body() -> None:
         qc = QuantumCircuit(3, 2)
@@ -336,7 +336,7 @@ def test_resetting_an_uncomputed_or_fresh_qubit_is_not_s8() -> None:
 
 
 def test_controlled_gates_on_qubits_still_in_zero_are_s9() -> None:
-    """Bugs4Q 39 applies only controlled gates to qubits nothing put out of |0>."""
+    """Bugs4Q 39 applies only controlled gates to qubits nothing put out of |0⟩."""
 
     def body() -> None:
         qc = QuantumCircuit(3, 3)
@@ -350,7 +350,7 @@ def test_controlled_gates_on_qubits_still_in_zero_are_s9() -> None:
 
 
 def test_a_circuit_followed_by_its_inverse_is_not_s9() -> None:
-    """A mirror circuit ends in |00> on purpose, but its gates do change the state on the way."""
+    """A mirror circuit ends in |00⟩ on purpose, but its gates do change the state on the way."""
 
     def body() -> None:
         qc = QuantumCircuit(2, 2)
@@ -488,7 +488,7 @@ def test_a_circuit_measured_again_after_it_ran_is_s4_as_reused() -> None:
 
 
 def test_a_gate_shown_on_a_unitary_simulator_is_not_s9() -> None:
-    """``cx`` on |00> run to print its matrix is a gate demo, not an idle circuit."""
+    """``cx`` on |00⟩ run to print its matrix is a gate demo, not an idle circuit."""
     aer = pytest.importorskip("qiskit_aer")
 
     def body() -> None:
@@ -531,7 +531,7 @@ def test_reset_and_save_instructions_after_the_last_measurement_are_not_s3() -> 
 
 
 def test_single_qubit_gates_that_leave_zero_alone_are_not_s9() -> None:
-    """``z`` (or ``t`` then ``tdg``) on ``|0>`` is shown on purpose; only controlled gates count."""
+    """``z`` (or ``t`` then ``tdg``) on ``|0⟩`` is shown on purpose; only controlled gates count."""
 
     def body() -> None:
         qc = QuantumCircuit(1, 1)

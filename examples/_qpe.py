@@ -20,7 +20,7 @@ def qpe_registers() -> tuple[QuantumRegister, QuantumRegister, ClassicalRegister
 def prepare_eigenstate_and_superposition(
     qc: QuantumCircuit, eval_reg: QuantumRegister, target_reg: QuantumRegister
 ) -> None:
-    """Set the target qubit to the |1> eigenstate and put the eval register
+    """Set the target qubit to the |1⟩ eigenstate and put the eval register
     into an equal superposition."""
     qc.x(target_reg[0])
     qc.h(eval_reg[0])

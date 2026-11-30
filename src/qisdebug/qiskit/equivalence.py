@@ -3,10 +3,10 @@
 Two circuits are compared by what they do to the all-zeros state, the one
 input a run ever has, simulating only the qubits that matter. A transpiled
 circuit lives on physical qubits: each qubit starts where its initial layout
-put it, and ancillas start at ``|0>`` too. Comparing on other inputs would
+put it, and ancillas start at ``|0⟩`` too. Comparing on other inputs would
 be stricter than a run needs and wrong for correct transpiles: the
 transpiler may build a multi-controlled gate with an idle qubit as a helper,
-because that qubit is known to start at ``|0>``.
+because that qubit is known to start at ``|0⟩``.
 
 * A circuit that ends in measurements is compared by what the measurements
   can see: the distribution over its classical bits, read from whichever
@@ -15,7 +15,7 @@ because that qubit is known to start at ``|0>``.
   which changes the state but no outcome.
 * A circuit without measurements is compared state for state, up to a
   global phase, reading each qubit where the final layout says it ended,
-  with the ancillas back at ``|0>``.
+  with the ancillas back at ``|0⟩``.
 
 Circuits that measure part way, reset or branch are skipped as dynamic.
 """
@@ -44,7 +44,7 @@ NUMPY_WORK = 2e9
 def fresh_reset(name: str, qubits: list[int], touched: set[int]) -> bool:
     """Return whether this is a ``reset`` of qubits no earlier instruction touched.
 
-    A qubit starts in ``|0>``, so resetting it before anything acts on it does
+    A qubit starts in ``|0⟩``, so resetting it before anything acts on it does
     nothing; circuits that reset every qubit first (a common habit) can
     then still be simulated exactly instead of being skipped as dynamic.
     """
@@ -265,7 +265,7 @@ def _product(qubits: list[Amplitudes]) -> Amplitudes:
 
 
 def _embed(state: Amplitudes, ends: list[int], width: int) -> Amplitudes:
-    """Return ``state`` with its qubit ``k`` moved to position ``ends[k]``, others at ``|0>``."""
+    """Return ``state`` with its qubit ``k`` moved to position ``ends[k]``, others at ``|0⟩``."""
     count = len(ends)
     full = np.kron(_product([_ZERO] * (width - count)), state) if width > count else state
     rest = [p for p in range(width) if p not in ends]

@@ -41,6 +41,7 @@ command takes ``--json`` and prints the query result as-is.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import shutil
@@ -169,9 +170,21 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _tolerant_output() -> None:
+    """Print characters the console cannot encode as ``?`` instead of raising.
+
+    Output carries kets (``|01⟩``) and the user's own source lines, which a
+    legacy Windows code page, or a pipe opened with one, cannot always encode.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``qisdebug`` command line and return its exit code."""
     session.discard()
+    _tolerant_output()
     parser = _parser()
     args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
     if args.version:

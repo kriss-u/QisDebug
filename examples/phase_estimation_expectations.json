@@ -2,7 +2,7 @@
   "expectations": [
     {
       "at": "_qpe.py:28",
-      "label": "eval in superposition, target |1>",
+      "label": "eval in superposition, target |1⟩",
       "state": {
         "1000": [0.353553, 0.0],
         "1001": [0.353553, 0.0],

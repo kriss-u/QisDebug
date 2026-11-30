@@ -6,6 +6,26 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.1.1 (2026-11-30)
+
+### Bug Fixes
+
+- False findings found by running the checks on the LintQ programs
+  ([`58ff794`](https://github.com/kriss-u/QisDebug/commit/58ff794457240154750d862291898f993858f8ba))
+
+- Program versions count instructions the circuit held when first seen, and fewer false S4, S5, S9
+  and P3 findings
+  ([`c9c09fc`](https://github.com/kriss-u/QisDebug/commit/c9c09fcb63b8b1eddd260515a5459965e14d1b5e))
+
+- S4 says a circuit measured into a bit again after it ran is being reused, instead of staying quiet
+  ([`589fad0`](https://github.com/kriss-u/QisDebug/commit/589fad06c123b4855d902f143c93b056c9a71e53))
+
+### Documentation
+
+- Run the checks on the LintQ programs and compare with LintQ's labels
+  ([`b7e5f18`](https://github.com/kriss-u/QisDebug/commit/b7e5f188069b255d4ffa0257048537967e467e85))
+
+
 ## v1.1.0 (2026-11-30)
 
 ### Bug Fixes

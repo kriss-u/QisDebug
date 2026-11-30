@@ -190,13 +190,29 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
     return result
 
 
+def _run_ends(index: RunIndex) -> dict[str, set[int]]:
+    """Return, for each measured circuit, the op index each of its runs stopped at."""
+    ends: dict[str, set[int]] = {}
+    for program_id, ops in _measured_programs(index):
+        ends.setdefault(program_id, set()).add(ops[-1].index + 1)
+    return ends
+
+
 def clbit_overwritten(context: CheckContext) -> CheckResult:
-    """S4: a classical bit written by a second measurement before anything read the first."""
+    """S4: a classical bit written by a second measurement before anything read the first.
+
+    Running the circuit reads every bit it holds, so a circuit run, then
+    extended with another measurement of the same bit and run again (one
+    circuit reused across the turns of a loop) overwrites nothing unread.
+    """
     result = CheckResult()
+    ends = _run_ends(context.index)
     for program_id, ops in _measured_programs(context.index):
         result.saw(_measured_at(ops))
         pending: dict[int, Op] = {}
         for op in ops:
+            if op.index in ends[program_id]:
+                pending.clear()
             if op.name == "measure":
                 for clbit in op.clbits:
                     if clbit in pending:
@@ -267,13 +283,30 @@ def _writes_bits(ops: list[Op], line: tuple[str, int]) -> bool:
     )
 
 
+def _one_short(present: list[int], missing: list[int]) -> bool:
+    """Return whether ``missing`` is the one qubit a loop over ``present`` stopped short of.
+
+    The set qubits are a run with no gaps and the missing one sits just
+    past either end. A qubit missing from the middle, or several missing,
+    is what a loop with a condition inside it leaves (``if bit: qc.h(i)``),
+    and is meant.
+    """
+    low, high = min(present), max(present)
+    return (
+        len(missing) == 1
+        and high - low + 1 == len(set(present))
+        and missing[0] in (low - 1, high + 1)
+    )
+
+
 def untouched_measured_qubit(context: CheckContext) -> CheckResult:
     """S5: a measured qubit left out of a gate layer every other measured qubit got.
 
     The layer is one line that put a separate gate on each of the other
-    measured qubits, as a loop or a broadcast does. A line of ``x`` gates
-    alone is not such a layer: ``qc.x([0, 1])`` before measuring three
-    qubits writes the bit string ``011``, and the 0 is meant.
+    measured qubits, as a loop or a broadcast does, and the qubit left out
+    is the one just past the end of that run (:func:`_one_short`). A line
+    of ``x`` gates alone is not such a layer: ``qc.x([0, 1])`` before
+    measuring three qubits writes the bit string ``011``, and the 0 is meant.
     """
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
@@ -290,7 +323,7 @@ def untouched_measured_qubit(context: CheckContext) -> CheckResult:
                 )
                 if _separate_ops(ops, line, present) >= 2 and not _writes_bits(ops, line)
             }
-            if not missing or not shared:
+            if not missing or not shared or not _one_short(present, missing):
                 continue
             file, line = sorted(shared)[0]
             message = (

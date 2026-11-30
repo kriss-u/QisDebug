@@ -58,6 +58,9 @@ DYNAMIC = frozenset(
     {"reset", "initialize", "if_else", "while_loop", "for_loop", "switch_case", "box"}
 )
 DYNAMIC_REASON = "dynamic circuit (mid-circuit measurement, reset or control flow)"
+# Aer's statevector_simulator reports the state's probabilities as counts
+# for a circuit with no classical bits; those are not measured outcomes.
+UNMEASURED_REASON = "the circuit has no classical bits, so its counts are not measured outcomes"
 
 
 _THREAD_NAME = "qisdebug-shadow"
@@ -194,7 +197,9 @@ def _distribution(
         return state
     clbits = sorted(measurement)
     if not clbits:
-        return {_count_key(circuit, {}): 1.0} if circuit.num_clbits else {}
+        if not circuit.num_clbits:
+            return Skip(reason=UNMEASURED_REASON)
+        return {_count_key(circuit, {}): 1.0}
     probabilities = np.asarray(
         state.probabilities(qargs=[position[measurement[c]] for c in clbits])
     )

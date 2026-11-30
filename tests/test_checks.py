@@ -440,6 +440,79 @@ def test_x_gates_writing_a_bit_string_are_not_s5() -> None:
     assert "S5" not in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
+def test_a_qubit_a_condition_skipped_in_the_middle_is_not_s5() -> None:
+    """A loop with ``if bit: qc.h(i)`` inside leaves gaps on purpose (BB84 bases)."""
+
+    def body() -> None:
+        qc = QuantumCircuit(4, 4)
+        for i, bit in enumerate("1011"):
+            if bit == "1":
+                qc.h(i)
+        qc.measure(range(4), range(4))
+        _run(qc)
+
+    assert "S5" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_measurements_added_to_a_transpiled_copy_before_its_run_are_not_p6() -> None:
+    """``circ = transpile(qc); circ.measure_all(); execute(circ)`` runs the measurements.
+
+    ``execute`` transpiled again, so the run is of a circuit QisDebug first
+    saw already holding instructions.
+    """
+
+    def body() -> None:
+        qc = QuantumCircuit(2)
+        qc.h(0)
+        qc.cx(0, 1)
+        circ = transpile(qc, SIM)
+        circ.measure_all()
+        _run(transpile(circ, SIM))
+
+    assert "P6" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_a_circuit_measured_again_after_each_run_is_not_s4() -> None:
+    """One circuit reused across a loop: each run reads the bit before the next measure."""
+
+    def body() -> None:
+        qc = QuantumCircuit(1, 1)
+        for _ in range(2):
+            qc.h(0)
+            qc.measure(0, 0)
+            qc.reset(0)
+            _run(qc)
+
+    assert "S4" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_a_gate_shown_on_a_unitary_simulator_is_not_s9() -> None:
+    """``cx`` on |00> run to print its matrix is a gate demo, not an idle circuit."""
+    aer = pytest.importorskip("qiskit_aer")
+
+    def body() -> None:
+        qc = QuantumCircuit(2)
+        qc.cx(0, 1)
+        backend = aer.Aer.get_backend("unitary_simulator")
+        backend.run(transpile(qc, backend)).result().get_unitary()
+
+    assert "S9" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_statevector_probabilities_reported_as_counts_are_not_p3() -> None:
+    """Aer's statevector backend returns counts for a circuit with no classical bits."""
+    aer = pytest.importorskip("qiskit_aer")
+
+    def body() -> None:
+        qc = QuantumCircuit(2)
+        qc.x(0)
+        qc.x(1)
+        backend = aer.Aer.get_backend("statevector_simulator")
+        backend.run(transpile(qc, backend)).result().get_counts()
+
+    assert "P3" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
 def test_reset_and_save_instructions_after_the_last_measurement_are_not_s3() -> None:
     """Resetting a qubit once it is read, or saving the state, cannot be a misplaced gate."""
     aer = pytest.importorskip("qiskit_aer")

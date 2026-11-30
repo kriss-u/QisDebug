@@ -172,10 +172,16 @@ class Recorder:
                 record.model.cregs = spec.cregs
 
     def version(self, program_id: str) -> int:
-        """Return how many ops have been recorded on ``program_id`` so far."""
+        """Return ``program_id``'s length as recorded so far, in the units of an op's ``index``.
+
+        That is the instructions the circuit held when it was first seen plus
+        the ops recorded on it since, so ``op.index < version`` selects the
+        ops present at that moment even for a circuit first seen non-empty,
+        such as a transpiled copy.
+        """
         with self._lock:
             record = self._state.programs.get(program_id)
-            return 0 if record is None else record.version
+            return 0 if record is None else record.baseline + record.version
 
     def add_ops(self, program_id: str, ops: list[OpRecord]) -> None:
         """Append ops to a program; their ``index`` is assigned here."""

@@ -240,8 +240,9 @@ class Backend(_Model):
 class ExecItem(_Model):
     """One circuit (or PUB) within an execution, and its result.
 
-    ``source_version`` is, for a transpiled circuit, how many ops its source
-    program had when this execution was submitted. Compared with the
+    ``version`` is the program's length when it was submitted, in the units
+    of an op's ``index``. ``source_version`` is, for a transpiled circuit,
+    the length of its source program at that moment. Compared with the
     transpile's ``input_version`` it shows gates added after transpiling.
     ``observables_layout_applied`` says whether every observable passed was
     produced by ``apply_layout``.

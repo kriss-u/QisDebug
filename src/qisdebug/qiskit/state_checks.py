@@ -8,7 +8,9 @@
   in ``|0>`` are the usual cause, so a circuit of single-qubit gates alone
   (a ``z`` on ``|0>`` shown on purpose) is not reported. Neither is one
   input of several: when the program also ran the same gates after ``x``
-  gates that prepare another input, the all-zeros case is meant.
+  gates that prepare another input, the all-zeros case is meant, and
+  neither is a circuit run on a unitary simulator, where the unitary is
+  what the program reads.
 
 Both start from the all-zeros state and stop at the first measurement, so
 they say nothing about a circuit after it measures.
@@ -171,6 +173,12 @@ def _body(instructions: list[Instruction]) -> Body:
     )
 
 
+def _reads_unitary(execution: Execution) -> bool:
+    """Return whether the run was on a unitary simulator, which returns the circuit's matrix."""
+    backend = execution.backend
+    return "unitary" in (backend.name or "") or backend.cls.endswith(".UnitarySimulator")
+
+
 def _other_inputs(ran: list[tuple[Execution, ExecItem, str, list[Instruction]]]) -> set[Body]:
     """Return the gate bodies some circuit that ran used with ``x`` gates preparing an input."""
     return {
@@ -224,7 +232,7 @@ def idle_circuit(context: CheckContext) -> CheckResult:
     prepared = _other_inputs(ran)
     for execution, item, data, instructions in ran:
         gates = _idle_candidate(instructions, prepared)
-        if gates is None:
+        if gates is None or _reads_unitary(execution):
             continue
         program, first = _op_at(context, item, gates[0])
         at: SourceLoc | None = first.at if first else execution.at

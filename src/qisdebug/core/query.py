@@ -454,7 +454,7 @@ def _bindings(run: Run, index: RunIndex) -> dict[str, list[float]]:
     for edge in run.lineage:
         if edge.via != "assign_parameters":
             continue
-        before = index.resolved_ops(edge.parent)[: edge.parent_version]
+        before = [op for op in index.resolved_ops(edge.parent) if op.index < edge.parent_version]
         after = index.resolved_ops(edge.child)
         for op, bound in zip(before, after):
             for name, value in zip(op.params, bound.params):

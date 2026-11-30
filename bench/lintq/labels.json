@@ -1,0 +1,233 @@
+[
+ {
+  "program": "representingqubitstates_e4aeda.py",
+  "rule": "P6",
+  "line": 43,
+  "label": "bug",
+  "why": "adds measure_all() after the run, then plots the old counts as if measured"
+ },
+ {
+  "program": "singlequbitgates_4093cf.py",
+  "rule": "P6",
+  "line": 25,
+  "label": "wrong",
+  "why": "a teaching script adding gates only to draw them; it never meant to run them"
+ },
+ {
+  "program": "code_12fb50.py",
+  "rule": "S2",
+  "line": 70,
+  "label": "bug",
+  "why": "the circuit already has 128 classical bits; the printed counts carry a second, all-zero register (LintQ: TP)"
+ },
+ {
+  "program": "matchgate_tools_mudground_checkpoint_a852d9.py",
+  "rule": "S2",
+  "line": 326,
+  "label": "bug",
+  "why": "measure_all() beside an unused register doubles the printed keys (LintQ: TP)"
+ },
+ {
+  "program": "quantum_entanglement_f902fe.py",
+  "rule": "S2",
+  "line": 23,
+  "label": "bug",
+  "why": "measure_all() beside an unused register doubles the printed keys (LintQ: TP)"
+ },
+ {
+  "program": "correlations_31df66.py",
+  "rule": "S3",
+  "line": 58,
+  "label": "harmless",
+  "why": "an h after the measurement in a measurement-basis helper; the counts are right (LintQ: TP)"
+ },
+ {
+  "program": "correlations_31df66.py",
+  "rule": "S3",
+  "line": 77,
+  "label": "harmless",
+  "why": "an h after the measurement in a measurement-basis helper; the counts are right (LintQ: TP)"
+ },
+ {
+  "program": "correlations_31df66.py",
+  "rule": "S3",
+  "line": 100,
+  "label": "harmless",
+  "why": "an h after the measurement in a measurement-basis helper; the counts are right (LintQ: TP)"
+ },
+ {
+  "program": "hw9_99e695.py",
+  "rule": "S3",
+  "line": 43,
+  "label": "harmless",
+  "why": "teleportation homework; the cx after measuring qubit 1 only touches qubit 2, which is never measured"
+ },
+ {
+  "program": "phase_blocksphere_cbe8a0.py",
+  "rule": "S3",
+  "line": 45,
+  "label": "bug",
+  "why": "the helper measured the circuit in place, so the h added for the next experiment comes after the measurement and changes nothing"
+ },
+ {
+  "program": "half_adder_c51fbb.py",
+  "rule": "S4",
+  "line": 37,
+  "label": "bug",
+  "why": "measuring the inputs into c0 and c1 overwrites the sum and carry; 'The sum is' prints the inputs"
+ },
+ {
+  "program": "half_adder_c51fbb.py",
+  "rule": "S4",
+  "line": 38,
+  "label": "bug",
+  "why": "measuring the inputs into c0 and c1 overwrites the sum and carry; 'The sum is' prints the inputs"
+ },
+ {
+  "program": "inner_product_1c9da7.py",
+  "rule": "S4",
+  "line": 42,
+  "label": "harmless",
+  "why": "one circuit reused across the loop with a reset between turns; each run repeats the earlier turns but the bit read is the last one"
+ },
+ {
+  "program": "non_deterministic_function_mapping2_bbacf5.py",
+  "rule": "S4",
+  "line": 36,
+  "label": "harmless",
+  "why": "a global circuit grows across steps with resets; earlier steps run again but the bits read are the new ones"
+ },
+ {
+  "program": "non_deterministic_function_mapping2_bbacf5.py",
+  "rule": "S4",
+  "line": 64,
+  "label": "harmless",
+  "why": "a global circuit grows across steps with resets; earlier steps run again but the bits read are the new ones"
+ },
+ {
+  "program": "or_with_qubits_17fe47.py",
+  "rule": "S4",
+  "line": 22,
+  "label": "bug",
+  "why": "one circuit reused for every truth-table row, so x gates and earlier rows pile up and the rows after 00 print wrong outputs"
+ },
+ {
+  "program": "phase_blocksphere_cbe8a0.py",
+  "rule": "S4",
+  "line": 28,
+  "label": "bug",
+  "why": "the helper adds measurements to the caller's circuit on every call, so later experiments carry the earlier ones"
+ },
+ {
+  "program": "qiskit_qae_e2636d.py",
+  "rule": "S4",
+  "line": 41,
+  "label": "wrong",
+  "why": "the program removes the old measurement with circ.data.pop(), which QisDebug does not record"
+ },
+ {
+  "program": "qkd_20implementation_a52a28.py",
+  "rule": "S4",
+  "line": 88,
+  "label": "wrong",
+  "why": "BB84 with an eavesdropper: Bob measuring the circuit Eve already measured is the point of the simulation"
+ },
+ {
+  "program": "qkd_20implementation_a52a28.py",
+  "rule": "S4",
+  "line": 91,
+  "label": "wrong",
+  "why": "BB84 with an eavesdropper: Bob measuring the circuit Eve already measured is the point of the simulation"
+ },
+ {
+  "program": "qrpgcg_cd84f9.py",
+  "rule": "S4",
+  "line": 21,
+  "label": "harmless",
+  "why": "re-measures the same qubits with nothing in between; the new measurement repeats the old one (LintQ: TP)"
+ },
+ {
+  "program": "qrpgcg_cd84f9.py",
+  "rule": "S4",
+  "line": 25,
+  "label": "harmless",
+  "why": "re-measures the same qubits with nothing in between; the new measurement repeats the old one (LintQ: TP)"
+ },
+ {
+  "program": "qrpgcg_cd84f9.py",
+  "rule": "S4",
+  "line": 29,
+  "label": "harmless",
+  "why": "re-measures the same qubits with nothing in between; the new measurement repeats the old one (LintQ: TP)"
+ },
+ {
+  "program": "qrpgcg_cd84f9.py",
+  "rule": "S4",
+  "line": 33,
+  "label": "harmless",
+  "why": "re-measures the same qubits with nothing in between; the new measurement repeats the old one (LintQ: TP)"
+ },
+ {
+  "program": "qrpgcg_cd84f9.py",
+  "rule": "S4",
+  "line": 37,
+  "label": "harmless",
+  "why": "re-measures the same qubits with nothing in between; the new measurement repeats the old one (LintQ: TP)"
+ },
+ {
+  "program": "script_9ca211.py",
+  "rule": "S4",
+  "line": 38,
+  "label": "harmless",
+  "why": "measures, applies cx, measures again into the same bits; only the second result is wanted"
+ },
+ {
+  "program": "quantum5_0dd563.py",
+  "rule": "S5",
+  "line": 42,
+  "label": "wrong",
+  "why": "the experiment string leaves qubit 0 in |0> on purpose"
+ },
+ {
+  "program": "final5_oracle_test_mymap_61e2ed.py",
+  "rule": "S8",
+  "line": 89,
+  "label": "bug",
+  "why": "a Grover oracle resets its compare ancilla instead of uncomputing it, which destroys the interference the search needs"
+ },
+ {
+  "program": "balanceada_recta_00_ff0b61.py",
+  "rule": "S9",
+  "line": 11,
+  "label": "wrong",
+  "why": "a Deutsch-Jozsa oracle tried on input 00 alone, named for that input"
+ },
+ {
+  "program": "circuito1balanceada_3f3f90.py",
+  "rule": "S9",
+  "line": 17,
+  "label": "wrong",
+  "why": "a balanced oracle shown on the all-zeros input"
+ },
+ {
+  "program": "entanglement_0c9594.py",
+  "rule": "S9",
+  "line": 9,
+  "label": "bug",
+  "why": "the comment says it entangles the qubits, but there is no h before the cx"
+ },
+ {
+  "program": "or_with_qubits_17fe47.py",
+  "rule": "S9",
+  "line": 18,
+  "label": "wrong",
+  "why": "the 00 row of a truth table; the real bug in this program is the reused circuit S4 reports"
+ },
+ {
+  "program": "tercer_20deustch_cfe7a9.py",
+  "rule": "S9",
+  "line": 18,
+  "label": "wrong",
+  "why": "an oracle demo on input 00; the other inputs are commented-out x gates"
+ }
+]

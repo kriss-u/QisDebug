@@ -1,5 +1,26 @@
 # What's new
 
+## 1.1.1
+
+- **Fewer wrong findings on ordinary code.** Running the checks on 2,730
+  programs from the LintQ dataset found false findings, now fixed: P3 on
+  statevector-simulator runs of circuits with no classical bits, P6 and P3
+  on circuits first seen already holding gates (a transpiled copy, a
+  random circuit), S3 on `reset` and `save_statevector`, S5 on bit strings
+  written with `x` and on loops with a condition inside, S9 on truth
+  tables, single-qubit demos and unitary-simulator runs, P5 on
+  multi-controlled gates with a clean helper qubit, and S1 on a circuit
+  passed to `append`.
+- **S4 names a reused circuit.** A circuit run, measured into the same bit
+  again and run again gets its own message: it still holds the earlier
+  measurement and every gate before it, and runs them again.
+- **Noise passed to `run` counts.** `backend.run(qc, noise_model=...)` makes
+  the run noisy, so P3 and P4 skip it; Aer's legacy `QasmSimulator`,
+  `StatevectorSimulator` and `UnitarySimulator` count as ideal.
+- **The LintQ evaluation.** {doc}`evaluation` adds the results: 33
+  findings on 653 checked programs, 24 of them true and 11 pointing at a
+  real bug, and a comparison with LintQ's labelled warnings.
+
 ## 1.1
 
 - **Three new checks.** P6 reports gates added to a circuit after it last

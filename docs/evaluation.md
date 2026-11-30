@@ -90,3 +90,148 @@ fix or a new check in 1.1.0:
 - The new checks were written after seeing these bugs, so this benchmark
   shows they work, not how well they generalise. Each also has a pattern
   pair of its own in `bench/patterns/` (p16 to p19), written separately.
+
+## LintQ programs
+
+[LintQ](https://github.com/sola-st/LintQ) (Paltenghi and Pradel) is a
+static checker for Qiskit. Its authors collected 7,568 Qiskit programs from
+GitHub and labelled 345 of LintQ's warnings on them by hand. QisDebug was
+run on the same programs: unlike Bugs4Q, nobody chose these for having a
+bug, so they show how noisy the checks are on ordinary code. Everything is
+in `bench/lintq/`; its README says how to fetch the dataset and re-run it.
+
+### Method
+
+Of the 7,568 programs, 2,730 parse, run a circuit (`execute(` or `.run(`),
+need no IBM account and are not test files. Each ran under
+`qisdebug run --json` in a macOS sandbox with no network, writes only to
+its own scratch folder, and a 60-second limit. Most were written for
+Qiskit 0.x, so a small compatibility layer adds back `execute`, `Aer`,
+`BasicAer` and the old gate names as calls into Qiskit 2 and Qiskit Aer,
+without changing any circuit.
+
+| How the programs ended | Programs |
+| --- | --- |
+| Ran to the end | 801 |
+| Raised (mostly imports of packages that no longer exist, such as Qiskit Aqua) | 1,898 |
+| Timed out | 31 |
+| Ran a circuit with at least one check run (543 ran to the end, 110 raised later) | 653 |
+
+Every finding on those 653 programs was labelled by reading the program:
+**bug** (the program does something its author would want to know about),
+**harmless** (the finding is true, but nothing the program prints or plots
+is affected) or **wrong** (the finding is false, or reports something the
+program clearly means to do). The labels and a reason for each are in
+`bench/lintq/labels.json`.
+
+### Results
+
+| Rule | Findings | Bug | Harmless | Wrong |
+| --- | --- | --- | --- | --- |
+| P6 gates added after the run | 2 | 1 | 0 | 1 |
+| S2 `measure_all()` beside a register | 3 | 3 | 0 | 0 |
+| S3 gate after the final measurement | 5 | 1 | 4 | 0 |
+| S4 overwritten classical bit | 16 | 4 | 9 | 3 |
+| S5 measured qubit never touched | 1 | 0 | 0 | 1 |
+| S8 reset of an entangled qubit | 1 | 1 | 0 | 0 |
+| S9 circuit that does nothing | 5 | 1 | 0 | 4 |
+| **All** | **33** | **11** | **13** | **9** |
+
+33 findings on 653 programs: 24 of them true, and 11, in 9 programs, point
+at a real bug. Among those:
+
+- `half_adder` measures its inputs into the classical bits that held the
+  sum and carry, so "The sum is" prints the inputs (S4).
+- `or_with_qubits` reuses one circuit for every row of a truth table, so
+  the gates of earlier rows pile up and every row after `00` prints the
+  wrong output (S4).
+- `phase_blocksphere` has a helper that measures the caller's circuit in
+  place, so the `h` added for the next experiment comes after the
+  measurement and changes nothing (S3, S4).
+- `representingqubitstates` adds `measure_all()` after the run and then
+  plots the old counts as if measured (P6).
+- A Grover oracle resets its compare ancilla instead of uncomputing it
+  (S8), the same mistake as Bugs4Q's b30.
+- `entanglement` says it entangles two qubits, but there is no `h` before
+  the `cx` (S9).
+
+The wrong findings are mostly a single input tried on purpose: four of the
+five S9 findings are an oracle demo shown on input `00`, which no check
+can tell from a forgotten `h` without an expectation. One S4 is a recording
+gap: `qiskit_qae` removes a measurement with `circ.data.pop()`, which
+QisDebug does not see.
+
+Nine of the S4 findings are harmless for the same reason: one circuit
+reused across the turns of a loop, measured into the same bit each turn
+and run each turn, so every run repeats the earlier turns. With a reset
+between turns the bit read is still right, but it is the shape behind
+`or_with_qubits` and `phase_blocksphere`, and S4 says so in its own
+message.
+
+### Against LintQ's labels
+
+LintQ's authors labelled a sample of its warnings, not all of them, and
+the dataset does not include LintQ's full output. So the comparison covers
+those 345 labelled warnings: 147 are in the 2,730 programs chosen here, and
+59 in the 653 QisDebug could check.
+
+- Where the two have a matching rule, they agree. LintQ's three labelled
+  `measure-all-abuse` warnings in checked programs are QisDebug's three S2
+  findings. LintQ's `double-measurement` and `operation-after-measurement`
+  warnings on `qrpgcg` and `correlations` are S4 and S3 findings here
+  (labelled harmless: true, but the printed results are right).
+- LintQ reports four teleportation programs (five warnings) for
+  `operation-after-measurement`: `cx(1, 2)` and `cz(0, 2)` after measuring
+  qubits 0 and 1. QisDebug does
+  not, on purpose. By the deferred-measurement principle those controlled
+  gates do what classically controlled corrections would, qubit 2 is
+  measured afterwards, and the counts are right.
+- LintQ's three other true `double-measurement` warnings in checked
+  programs measure one qubit twice into two different bits. QisDebug does
+  not report that: nothing is overwritten, and in these programs it is the
+  lesson ("the second one will always give the same outcome as the first").
+- LintQ's `constant-classic-bit`, `oversized-circuit` and
+  `unmeasurable-qubits` (an unused qubit or a bit that always reads 0) and
+  `deprecated-identity` have no QisDebug counterpart: they do not change a
+  result, or are API style.
+- None of the nine programs where QisDebug found a real bug is in LintQ's
+  labelled sample except the three S2 ones, so whether LintQ warns on the
+  other six is not known.
+
+On Bugs4Q, LintQ's labelled warnings cover two of the five silent bugs in
+scope above (b12 as `measure-all-abuse`, b21 as
+`operation-after-measurement`); QisDebug catches all five. LintQ also
+reported 22 false positives on Bugs4Q, most of them `unmeasurable-qubits`.
+
+### What the run changed
+
+The first runs on these programs found false findings and two recording
+bugs. Each became a fix with a test, released in 1.1.1:
+
+| What the runs showed | Fix |
+| --- | --- |
+| P6 and P3 on a circuit first seen already holding gates (a transpiled copy, a random circuit) | Circuit versions count the instructions it held when first seen, as op positions do |
+| P3 on Aer's `statevector_simulator`, which reports probabilities as counts for a circuit with no classical bits | P3 skips circuits with no classical bits |
+| P3 on `measure_all()` added to a transpiled circuit | The circuit that ran is compared, not the transpile's input |
+| P5 on multi-controlled gates built with a clean helper qubit | Equivalence is compared from the all-zeros state |
+| S1 on `qc.append(sub.inverse())` | A circuit passed to `append` counts as used |
+| S3 on `reset` and Aer's `save_statevector` after the last measurement | S3 skips both |
+| S4 silent about reused circuits, or calling them overwritten | S4 says the circuit ran and still holds the earlier measurement |
+| S5 on `qc.x([0, 1])` writing a bit string, and on a loop with a condition inside | S5 skips lines of `x` gates and needs the qubit just past the end of the run |
+| S9 on truth tables, single-qubit demos and unitary-simulator runs | S9 needs a multi-qubit gate, skips a body also run on another input, and skips unitary simulators |
+| Noise models passed to `run`, and Aer's legacy simulators | A noise model passed to `run` makes the run noisy; `QasmSimulator`, `StatevectorSimulator` and `UnitarySimulator` count as ideal |
+
+The first run, on 1.1.0, had 67 findings on 393 checked programs, and most
+were wrong; 31 were S9. Later runs check more programs (653) because the
+compatibility layer moved from Qiskit's `BasicSimulator` to Qiskit Aer,
+which still has the old simulator names.
+
+### Limits
+
+- The labels are one person's reading of each program; each comes with its
+  reason so it can be checked.
+- 1,898 of the 2,730 programs could not run, mostly for packages that no
+  longer exist. The programs that ran are the simpler ones.
+- The fixes were made after seeing these programs, so the final numbers
+  are on code the checks were tuned against. Bugs4Q and the pattern
+  corpus are separate from them.

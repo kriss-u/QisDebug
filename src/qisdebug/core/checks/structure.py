@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ..model import FindingTarget, Op, SourceLoc
+from ..model import Finding, FindingTarget, Op, SourceLoc
 from .base import CheckContext, CheckResult, Detail, RunIndex, make_finding
 
 NOT_GATES = frozenset({"measure", "barrier", "delay"})
@@ -198,44 +198,57 @@ def _run_ends(index: RunIndex) -> dict[str, set[int]]:
     return ends
 
 
+def _overwrite(program_id: str, op: Op, first: Op, clbit: int, after_run: bool) -> Finding:
+    """Return the S4 finding for ``op`` measuring into ``clbit``, which ``first`` wrote."""
+    if after_run:
+        message = (
+            f"classical bit {clbit} is measured into again after the circuit ran: the circuit "
+            f"still holds the earlier measurement of qubit {first.qubits[0]} and every gate "
+            "before it, and runs them again"
+        )
+        step = "Build a new circuit for each run, or measure into a different classical bit."
+    else:
+        message = (
+            f"classical bit {clbit} is overwritten: it already held "
+            f"the measurement of qubit {first.qubits[0]}, which is lost"
+        )
+        step = "Measure into a different classical bit."
+    detail = Detail(
+        related=[first.at] if first.at else [],
+        next_step=step,
+        target=FindingTarget(program=program_id, op_start=op.index, op_end=op.index),
+        evidence={"clbit": clbit, "after_run": after_run},
+    )
+    return make_finding("S4", "warning", message, op.at, detail)
+
+
 def clbit_overwritten(context: CheckContext) -> CheckResult:
     """S4: a classical bit written by a second measurement before anything read the first.
 
-    Running the circuit reads every bit it holds, so a circuit run, then
-    extended with another measurement of the same bit and run again (one
-    circuit reused across the turns of a loop) overwrites nothing unread.
+    A run of the circuit between the two reads the first, but the circuit
+    still holds it: one circuit reused across the turns of a loop runs
+    every earlier turn's gates again. That is reported with its own message.
     """
     result = CheckResult()
     ends = _run_ends(context.index)
     for program_id, ops in _measured_programs(context.index):
         result.saw(_measured_at(ops))
         pending: dict[int, Op] = {}
+        ran: set[int] = set()
         for op in ops:
             if op.index in ends[program_id]:
-                pending.clear()
-            if op.name == "measure":
-                for clbit in op.clbits:
-                    if clbit in pending:
-                        first = pending[clbit]
-                        message = (
-                            f"classical bit {clbit} is overwritten: it already held "
-                            f"the measurement of qubit {first.qubits[0]}, which is lost"
-                        )
-                        detail = Detail(
-                            related=[first.at] if first.at else [],
-                            next_step="Measure into a different classical bit.",
-                            target=FindingTarget(
-                                program=program_id, op_start=op.index, op_end=op.index
-                            ),
-                            evidence={"clbit": clbit},
-                        )
-                        result.findings.append(
-                            make_finding("S4", "warning", message, op.at, detail)
-                        )
-                    pending[clbit] = op
-            else:
+                ran.update(pending)
+            if op.name != "measure":
                 for clbit in op.clbits:
                     pending.pop(clbit, None)
+                continue
+            for clbit in op.clbits:
+                if clbit in pending:
+                    result.findings.append(
+                        _overwrite(program_id, op, pending[clbit], clbit, clbit in ran)
+                    )
+                pending[clbit] = op
+                ran.discard(clbit)
     return result
 
 

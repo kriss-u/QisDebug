@@ -472,18 +472,19 @@ def test_measurements_added_to_a_transpiled_copy_before_its_run_are_not_p6() -> 
     assert "P6" not in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
-def test_a_circuit_measured_again_after_each_run_is_not_s4() -> None:
-    """One circuit reused across a loop: each run reads the bit before the next measure."""
+def test_a_circuit_measured_again_after_it_ran_is_s4_as_reused() -> None:
+    """One circuit reused across a loop runs every earlier turn again; S4 says so."""
 
     def body() -> None:
         qc = QuantumCircuit(1, 1)
         for _ in range(2):
             qc.h(0)
             qc.measure(0, 0)
-            qc.reset(0)
             _run(qc)
 
-    assert "S4" not in [rule for rule, _ in rules(record_and_analyze(body))]
+    found = [f.message for f in record_and_analyze(body).findings if f.rule == "S4"]
+    assert len(found) == 1
+    assert "after the circuit ran" in found[0]
 
 
 def test_a_gate_shown_on_a_unitary_simulator_is_not_s9() -> None:

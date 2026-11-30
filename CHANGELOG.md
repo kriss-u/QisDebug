@@ -6,6 +6,26 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.2.0 (2026-11-30)
+
+### Bug Fixes
+
+- Run shadow simulations on the caller's thread where threads cannot start, and allow Python without
+  user site-packages
+  ([`20d386b`](https://github.com/kriss-u/QisDebug/commit/20d386b10528cf1a86ee9478023e99afc8dcedf8))
+
+- Write kets as |0⟩, and print what a console cannot encode as ? instead of failing
+  ([`c28cd1a`](https://github.com/kriss-u/QisDebug/commit/c28cd1a33493ddb4eedf7000598e3dd5993b15a2))
+
+### Features
+
+- Copy from the window and the terminal view: selecting copies, and a copy icon or link on each pane
+  ([`aa6a35e`](https://github.com/kriss-u/QisDebug/commit/aa6a35e03d8eeb22b2e6569f698804d40c9d021c))
+
+- Copy the circuit as a picture of Qiskit's drawing, from the window and the terminal view
+  ([`e103313`](https://github.com/kriss-u/QisDebug/commit/e103313a92451d9eb0835d04d0001125c0494e17))
+
+
 ## v1.1.1 (2026-11-30)
 
 ### Bug Fixes

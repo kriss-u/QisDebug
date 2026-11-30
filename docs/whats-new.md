@@ -1,5 +1,19 @@
 # What's new
 
+## 1.2.1
+
+- **P5 catches a broken pass before it reaches your counts again.** 1.1.1
+  made P5 compare a transpile only from the all-zeros state, to stop it
+  calling multi-controlled gates with a clean helper qubit broken. That
+  also hid real pass bugs whose damage the counts happen not to show
+  (a new pattern, p20). P5 again compares on random inputs, now holding
+  the qubits a circuit never touches at `|0⟩`, so the helper-qubit
+  transpiles stay quiet.
+- **S9 says what it examines.** A run with no multi-qubit gate showed S9
+  as "n/a: no circuits that ran"; it now says "no circuits with a
+  multi-qubit gate that ran".
+- 1.2 was tagged but not published to PyPI; 1.2.1 carries its changes.
+
 ## 1.2
 
 - **Copy from both views.** Selecting text copies it, in the window and

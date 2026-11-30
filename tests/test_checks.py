@@ -557,3 +557,16 @@ def test_the_all_zeros_input_of_a_truth_table_is_not_s9() -> None:
             _run(qc)
 
     assert "S9" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_s9_says_it_had_no_multi_qubit_circuit_when_there_was_none() -> None:
+    """A run of single-qubit gates did run; S9's n/a must not say no circuit ran."""
+
+    def body() -> None:
+        qc = QuantumCircuit(1, 1)
+        qc.h(0)
+        qc.measure(0, 0)
+        BasicSimulator().run(qc, shots=10, seed_simulator=1).result().get_counts()
+
+    checks = record_and_analyze(body).coverage.checks
+    assert checks["S9"] == "n/a: no circuits with a multi-qubit gate that ran in this run"

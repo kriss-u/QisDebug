@@ -81,8 +81,8 @@ CATALOGUE: dict[str, CheckInfo] = {
     "S9": CheckInfo(
         "Circuit that does nothing",
         "No gate before the first measurement changes the state, so every shot reads all zeros.",
-        "circuit that ran",
-        "circuits that ran",
+        "circuit with a multi-qubit gate that ran",
+        "circuits with a multi-qubit gate that ran",
     ),
     "P1": CheckInfo(
         "Gates added after transpile",

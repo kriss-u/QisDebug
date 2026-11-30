@@ -57,15 +57,19 @@ Every view lists findings and coverage under these group names:
 | P2 Transpiled for a different backend | problem / warning | A circuit transpiled for one backend ran on another: it uses qubit pairs or gates the second one lacks (problem), or the targets merely differ (warning). Backends are compared by coupling map and basis gates, never by name | The transpile target and the executing backend's target | p09 |
 | P3 Impossible or unlikely counts | problem | An ideal backend returned an outcome the circuit cannot produce (exact probability below 1e-12). For a transpiled circuit the reference is the circuit as it was when transpiled, so a transpiler or layout fault shows here; instructions the program added to the transpiled circuit itself (a `measure_all()` on the result) are part of the reference. Classical bits nothing measures read 0. A noise model passed to `run` makes the run noisy, and P3 skips it | Shadow simulation of the recorded circuit | none (n01 for the skip) |
 | P4 Counts that do not fit the circuit | warning | The counts are far less likely than shot noise allows under the exact distribution (G-test, alpha 1e-3, Holm-corrected across executions) | Shadow simulation and the counts | none |
-| P5 Transpiled circuit does something else | problem | The circuit a transpile (`transpile()` or any `PassManager.run`) returned does not do what the circuit it was given does. The finding names the first pass after which they differ | The transpile's input and output, and the snapshots kept for passes that changed the circuit | p14 |
+| P5 Transpiled circuit does something else | problem | The circuit a transpile (`transpile()` or any `PassManager.run`) returned does not do what the circuit it was given does. The finding names the first pass after which they differ | The transpile's input and output, and the snapshots kept for passes that changed the circuit | p14, p20 |
 | P6 Gates added after the run | warning | Instructions were added to a circuit after its last run, and nothing ran, transpiled or used the circuit again, so the results came from the circuit without them (a barrier alone does not count) | The version of the circuit each run used, and the line of each later instruction | p16 |
 
 P5 runs the two circuits from the all-zeros state, the one input a run
-has, simulating only the qubits either one touches. Each qubit starts where
-the initial layout put it, with ancillas at `|0⟩`. (A stricter comparison on
-other inputs would call correct transpiles broken: the transpiler may build
-a multi-controlled gate with an idle qubit as a helper, because that qubit
-starts at `|0⟩`.)
+has, and then from a few random product states, simulating only the qubits
+either one touches. A broken pass can leave the all-zeros result alone and
+still be wrong (p20: two CX gates removed across a rotation change only a
+phase the measurements cannot see); the random inputs report it before a
+change of input lets it reach the counts. Only the qubits the circuit's
+gates act on get random inputs: a qubit it never touches starts at `|0⟩`
+in every trial, as do ancillas, because the transpiler may build a
+multi-controlled gate with such an idle qubit as a helper. Each qubit
+starts where the initial layout put it.
 
 - A circuit that ends in measurements is compared by its outcome
   distribution over the classical bits. The transpiler may drop diagonal

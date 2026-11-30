@@ -2,7 +2,7 @@
   "id": "p14",
   "title": "A custom transpiler pass that changes what the circuit does",
   "group": "pipeline",
-  "symptom": "A hand-written pass added to the preset pipeline removes two CX gates on the same qubits although an RY sits between them. The run returns '10' about 16% of the time, an outcome the built circuit cannot produce (it gives '11' instead). P5 compares the transpiled circuit with the one given to the pass manager from the all-zeros state and bisects the pass snapshots to name CancelCXPairs; P3 reports the impossible outcome at the run.",
+  "symptom": "A hand-written pass added to the preset pipeline removes two CX gates on the same qubits although an RY sits between them. The run returns '10' about 16% of the time, an outcome the built circuit cannot produce (it gives '11' instead). P5 compares the transpiled circuit with the one given to the pass manager (from the all-zeros state, then on random inputs) and bisects the pass snapshots to name CancelCXPairs; P3 reports the impossible outcome at the run.",
   "requires": [],
   "symptom_kind": "differs",
   "buggy": {

@@ -1,12 +1,17 @@
 """Whether a transpiled circuit does what its source does, and which pass broke it.
 
 Two circuits are compared by what they do to the all-zeros state, the one
-input a run ever has, simulating only the qubits that matter. A transpiled
-circuit lives on physical qubits: each qubit starts where its initial layout
-put it, and ancillas start at ``|0⟩`` too. Comparing on other inputs would
-be stricter than a run needs and wrong for correct transpiles: the
-transpiler may build a multi-controlled gate with an idle qubit as a helper,
-because that qubit is known to start at ``|0⟩``.
+input a run has, and then to a few random product states, simulating only
+the qubits that matter. A broken pass can leave the all-zeros result alone
+and still be wrong (two CX gates cancelled across a rotation, say); the
+random inputs catch it before a change of input shows it in the counts.
+
+Only the qubits the source circuit's gates act on get random inputs. A
+qubit it never touches starts at ``|0⟩`` in every trial, as do ancillas:
+the transpiler may build a multi-controlled gate with such an idle qubit as
+a helper, because it is known to start at ``|0⟩``. A transpiled circuit
+lives on physical qubits: each input goes onto the qubit its initial layout
+chose.
 
 * A circuit that ends in measurements is compared by what the measurements
   can see: the distribution over its classical bits, read from whichever
@@ -31,6 +36,8 @@ from ..core.adapter import Amplitudes, Skip
 from ..core.budget import Budget
 from . import statevector
 
+TRIALS = 3
+SEED = 20261128
 TOLERANCE = 1e-6
 IGNORED = frozenset({"barrier", "delay"})
 DYNAMIC = frozenset(
@@ -206,13 +213,23 @@ def _renumbered(circuit: _Unitary, position: dict[int, int]) -> _Unitary:
 def _simulate(
     left: _Unitary, right: _Unitary, placed: tuple[list[int], list[int]], budget: Budget
 ) -> Verdict | Skip:
-    """Run the all-zeros state through both circuits and compare the results."""
+    """Run the all-zeros state, then random product states, through both circuits.
+
+    Qubits the source circuit's gates never touch stay at ``|0⟩``.
+    """
     setup = _setup(left, right, placed, budget)
     if isinstance(setup, Skip):
         return setup
     difference = _trial(setup, [_ZERO for _ in setup.starts])
     if difference:
         return Verdict(equivalent=False, difference=difference)
+    used = {q for _, qubits in setup.source.gates for q in qubits}
+    rng = np.random.default_rng(SEED)
+    for _ in range(TRIALS):
+        inputs = [_random_qubit(rng) if q in used else _ZERO for q in range(len(setup.starts))]
+        difference = _trial(setup, inputs)
+        if difference:
+            return Verdict(equivalent=False, difference=f"on a random input {difference}")
     return Verdict(equivalent=True)
 
 
@@ -254,6 +271,12 @@ def _clbit_distribution(state: Amplitudes, qubits: list[int], width: int) -> Amp
 
 
 _ZERO = np.array([1, 0], dtype=np.complex128)
+
+
+def _random_qubit(rng: np.random.Generator) -> Amplitudes:
+    """Return a random single-qubit state."""
+    vector = rng.normal(size=2) + 1j * rng.normal(size=2)
+    return np.asarray(vector / np.linalg.norm(vector), dtype=np.complex128)
 
 
 def _product(qubits: list[Amplitudes]) -> Amplitudes:

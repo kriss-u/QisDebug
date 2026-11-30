@@ -1,0 +1,26 @@
+{
+  "id": "p20",
+  "title": "A custom transpiler pass that is wrong, though these counts do not show it",
+  "group": "pipeline",
+  "symptom": "The same broken pass as p14 removes two CX gates with an RY between them, but here the two circuits differ only by a relative phase that the measurements cannot see: buggy and fixed print the same counts. From the all-zeros input the transpile looks right; P5 also compares the circuits on random inputs to the qubits the circuit uses, finds they differ, and names CancelCXPairs. Nothing else can report it.",
+  "requires": [],
+  "symptom_kind": "none",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "P5",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 36,
+        "line_contains": "isa = pm.run(qc)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

@@ -41,15 +41,15 @@ checks run.
 | --- | --- | --- | --- | --- | --- |
 | b05 | silent | S1 | S1:14 | none (0 ran) | caught |
 | b08 | intent | expectation | none (0 ran) | none (0 ran) | needs an expectation |
-| b12 | silent | S2 | S2:13 | none (10 ran) | caught |
-| b17 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b12 | silent | S2 | S2:13 | none (9 ran) | caught |
+| b17 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
 | b21 | silent | P6 | S3:24, P6:29 | none (7 ran) | caught |
-| b25 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
-| b26 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b25 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
+| b26 | intent | expectation | none (10 ran) | none (9 ran) | needs an expectation |
 | b27 | intent | expectation | none (10 ran) | none (11 ran) | needs an expectation |
-| b29 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b29 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
 | b30 | silent | S8 | S8:41 | S8:60 | caught |
-| b31 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b31 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
 | b34 | intent | none | none (0 ran) | none (0 ran) | missed |
 | b39 | silent | S9 | S9:10 | none (10 ran) | caught |
 
@@ -213,7 +213,7 @@ bugs. Each became a fix with a test, released in 1.1.1:
 | P6 and P3 on a circuit first seen already holding gates (a transpiled copy, a random circuit) | Circuit versions count the instructions it held when first seen, as op positions do |
 | P3 on Aer's `statevector_simulator`, which reports probabilities as counts for a circuit with no classical bits | P3 skips circuits with no classical bits |
 | P3 on `measure_all()` added to a transpiled circuit | The circuit that ran is compared, not the transpile's input |
-| P5 on multi-controlled gates built with a clean helper qubit | Equivalence is compared from the all-zeros state |
+| P5 on multi-controlled gates built with a clean helper qubit | Qubits the circuit never touches start at `\|0⟩` in every comparison (1.1.1 compared only from the all-zeros state, which hid pass bugs such as p20; 1.2.1 compares on random inputs again, with those qubits held at `\|0⟩`) |
 | S1 on `qc.append(sub.inverse())` | A circuit passed to `append` counts as used |
 | S3 on `reset` and Aer's `save_statevector` after the last measurement | S3 skips both |
 | S4 silent about reused circuits, or calling them overwritten | S4 says the circuit ran and still holds the earlier measurement |

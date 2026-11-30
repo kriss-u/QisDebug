@@ -6,6 +6,59 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.1.0 (2026-11-30)
+
+### Bug Fixes
+
+- A circuit composed in place counts as used
+  ([`75d5100`](https://github.com/kriss-u/QisDebug/commit/75d5100e370c7d22e7d124ef7663cf1773ed874a))
+
+- Resets on untouched qubits no longer make a circuit dynamic
+  ([`7985c7b`](https://github.com/kriss-u/QisDebug/commit/7985c7bc862feeb8d046561155f954e9a76adac1))
+
+- Restoring a patched staticmethod keeps it static
+  ([`f1023fb`](https://github.com/kriss-u/QisDebug/commit/f1023fb7ae14ec3da4fbb6e53d008a69b443af87))
+
+- S3 skips a gate that also acts on a qubit measured later
+  ([`92345c2`](https://github.com/kriss-u/QisDebug/commit/92345c29dc29731e067d1b064e81f2a23f634c90))
+
+- S5 needs a line that put a gate on each other measured qubit
+  ([`6e7f355`](https://github.com/kriss-u/QisDebug/commit/6e7f3553e654adf70c8ffaec6eb321fecf5f8207))
+
+### Documentation
+
+- Add 1.1 notes and the Bugs4Q evaluation, drop the pre-release install notes
+  ([`360fc18`](https://github.com/kriss-u/QisDebug/commit/360fc18dae049579bb230da30d3582e4f699402b))
+
+- Describe the branch workflow after 1.0
+  ([`4e3199d`](https://github.com/kriss-u/QisDebug/commit/4e3199da707670d461150188ff40fe400798dc0f))
+
+- Write |0> as code in the new docstrings, so Sphinx does not read a substitution
+  ([`6a761c7`](https://github.com/kriss-u/QisDebug/commit/6a761c711de78546fd87f1ee51bd044e57f20b3f))
+
+### Features
+
+- P6 reports gates added to a circuit after it last ran
+  ([`588a1dd`](https://github.com/kriss-u/QisDebug/commit/588a1dd66bc2cc4b7040d55a30475a354a7ba3c4))
+
+- S1 reports from_qasm_str called on a circuit with its result dropped
+  ([`9b0f291`](https://github.com/kriss-u/QisDebug/commit/9b0f2917acf2e1c4f745b9cd2e221dbed1b9b075))
+
+- S8 reports a reset of an entangled qubit, S9 a circuit that does nothing
+  ([`4edb2ca`](https://github.com/kriss-u/QisDebug/commit/4edb2ca8131bc583cffb4396c7eb00c6f2cef2c6))
+
+### Testing
+
+- Evaluate the checks on the Bugs4Q benchmark
+  ([`e17cafc`](https://github.com/kriss-u/QisDebug/commit/e17cafc0454ad0fbe0b2f77ce979221190e3a789))
+
+- Give the crashing CLI script a gate S3 still reports
+  ([`8586ad5`](https://github.com/kriss-u/QisDebug/commit/8586ad552bfccfaee3fc811a7920040d50a60f8f))
+
+- Record the Bugs4Q results after the fixes and new checks
+  ([`afba84a`](https://github.com/kriss-u/QisDebug/commit/afba84a5d0d38480e88b1aa1caf95fcd6a2c45e5))
+
+
 ## v1.0.1 (2026-11-29)
 
 ### Bug Fixes

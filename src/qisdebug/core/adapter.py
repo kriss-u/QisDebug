@@ -165,9 +165,13 @@ class Adapter(Protocol):
         raise NotImplementedError
 
     def draw(
-        self, circuit_b64: str, upto: int | None, dark: bool, start: int = 0
+        self, circuit_b64: str, upto: int | None, dark: bool, start: int = 0, paste: bool = False
     ) -> bytes | Skip:
-        """Return the SDK's own drawing of instructions ``start`` to ``upto`` as PNG bytes."""
+        """Return the SDK's own drawing of instructions ``start`` to ``upto`` as PNG bytes.
+
+        ``paste`` asks for a picture to paste elsewhere: on an opaque white
+        background, wrapped into rows, at a higher resolution.
+        """
         raise NotImplementedError
 
     def instructions(self, circuit_b64: str) -> list[Instruction] | Skip:

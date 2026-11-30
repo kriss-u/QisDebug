@@ -131,10 +131,11 @@ circuit and the state) to resize them; double-click a bar to reset it.
 Selecting text copies it, as in a terminal: drag over a finding, the source
 (the line numbers stay out) or the state, and a note says what was copied.
 A drag that selects never moves the cursor. The copy icon in a pane's
-corner copies it whole, as text: on a finding's card (where, what, the next
-step and the evidence), in the circuit's header (Qiskit's text drawing up to
-the cursor) and in the state's tab bar (the top amplitudes and each qubit's
-P(1)).
+corner copies it whole: on a finding's card, the finding as text (where,
+what, the next step and the evidence); in the circuit's header, a picture of
+Qiskit's drawing of the circuit up to the cursor, on white, ready to paste
+into a document or a chat (the last 200 instructions of a longer one); in
+the state's tab bar, the top amplitudes and each qubit's P(1) as text.
 
 An E2 or P5 finding compares two circuits, and its card has **Compare
 side by side**. That opens both over the whole window: for E2 the
@@ -194,12 +195,13 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   (the left pane) and `-` `+` (the right pane); `0` resets them.
 - Selecting text with the mouse copies it, as in Claude Code or Codex: a
   finding's detail, the source (without line numbers) or the state. The
-  circuit is not selectable; a **⧉ copy** link copies a whole pane as text:
-  in the circuit's header (the circuit as drawn), above the finding's detail
-  and above the state. A local session uses
-  the system clipboard (`pbcopy`, `clip`, `wl-copy` or `xclip`); over SSH
-  the copy goes through the terminal (OSC 52), which most terminals accept
-  but macOS Terminal does not.
+  circuit is not selectable; a **⧉ copy** link copies a whole pane: in the
+  circuit's header, the same picture the window copies (or, over SSH or
+  without matplotlib, the text drawing); above the finding's detail and
+  above the state, their text. A local session uses the system clipboard
+  (`pbcopy`, `clip`, `wl-copy` or `xclip`, and `osascript` or PowerShell
+  for pictures); over SSH the copy goes through the terminal (OSC 52),
+  which most terminals accept but macOS Terminal does not.
 - The arrow keys move the cursor. Tab hands them to the open tab's list
   (findings, coverage or runs), which turns amber, and the status bar's key
   line says so. While a list has them, Tab goes to the next tab's list and

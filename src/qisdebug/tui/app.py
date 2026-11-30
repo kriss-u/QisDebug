@@ -18,13 +18,13 @@ so the screen opens at once and keeps answering keys.
 
 from __future__ import annotations
 
-import io
+import base64
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
 from pydantic import BaseModel, Field
-from rich.console import Console, RenderableType
+from rich.console import RenderableType
 from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
@@ -341,20 +341,37 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             self.notify(f"Copied {lines} line{'' if lines == 1 else 's'}", timeout=2)
 
     def action_copy_pane(self, target: str) -> None:
-        """Copy a pane as text: the circuit as drawn, the state table, or the selected finding."""
+        """Copy a pane: the circuit as a picture (in text over SSH), the state or a finding."""
         text = ""
         if target == "circuit":
-            pane = self.query_one("#circuit", CircuitView)
-            text = "\n".join(row.plain.rstrip() for row in pane.pinned + pane.body)
+            if not clipboard.remote() and self.shown.cursor is not None:
+                self._copy_picture(self.shown.cursor.program, self.shown.cursor.upto)
+                return
+            text = self.query_one("#circuit", CircuitView).plain_text()
         elif target == "state" and self.shown.state is not None:
-            console = Console(width=120, no_color=True, record=True, file=io.StringIO())
-            console.print(views.state(self.shown.state))
-            text = console.export_text()
+            text = views.state_text(self.shown.state)
         elif target == "finding" and self.shown.selected is not None:
             text = query.finding_text(self.shown.selected)
         if text.strip():
             self.copy_to_clipboard(text.rstrip("\n"))
             self.notify(f"Copied the {target}", timeout=2)
+
+    @work(thread=True, exclusive=True, group="copy-picture")
+    def _copy_picture(self, program: str, upto: int) -> None:
+        """Copy Qiskit's drawing of the circuit up to the cursor as an image, or as text."""
+        if self.shown.run is None:
+            return
+        picture = drawings.picture(self.shown.run, program, upto)
+        if picture.png_b64 is not None and clipboard.copy_image(base64.b64decode(picture.png_b64)):
+            self.call_from_thread(self.notify, "Copied the circuit as an image", timeout=2)
+            return
+        why = picture.skipped or "no clipboard tool takes images here"
+        self.call_from_thread(self._copy_circuit_text, f"Copied the circuit as text ({why})")
+
+    def _copy_circuit_text(self, note: str) -> None:
+        """Copy the circuit pane's text drawing and say why it is not a picture."""
+        self.copy_to_clipboard(self.query_one("#circuit", CircuitView).plain_text())
+        self.notify(note, timeout=4)
 
     def copy_to_clipboard(self, text: str) -> None:
         """Copy ``text`` with the system's clipboard tool, and with Textual's terminal escape.

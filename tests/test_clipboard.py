@@ -68,3 +68,21 @@ def test_an_ssh_session_is_remote(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not clipboard.remote()
     monkeypatch.setenv("SSH_TTY", "/dev/pts/0")
     assert clipboard.remote()
+
+
+def test_copy_image_hands_the_png_to_the_platform_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The picture is written to a file the tool reads; with no tool, copy_image says so."""
+    read: list[bytes] = []
+    monkeypatch.setattr(clipboard, "_image_commands", lambda path: [["reader", path]])
+    monkeypatch.setattr(clipboard.shutil, "which", lambda name: name)
+
+    def run(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        with open(command[1], "rb") as file:
+            read.append(file.read())
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(clipboard.subprocess, "run", run)
+    assert clipboard.copy_image(b"\x89PNG picture")
+    assert read == [b"\x89PNG picture"]
+    monkeypatch.setattr(clipboard, "_image_commands", lambda path: [])
+    assert not clipboard.copy_image(b"\x89PNG picture")

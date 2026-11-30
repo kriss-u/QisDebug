@@ -76,17 +76,31 @@ class Bridge:
 
         ``pane`` is ``finding`` (``ref`` its id), ``state`` or ``circuit``
         (``ref`` the circuit, up to ``upto`` instructions), or ``selection``
-        (``ref`` the text selected in the window).
+        (``ref`` the text selected in the window). The circuit is copied as
+        a picture (``image``, base64 PNG) when one can be drawn, and as
+        Qiskit's text drawing when not (``as_text`` says why).
         """
         if pane == "finding":
             text = query.finding_text(query.finding_by_id(self._run(), ref))
         elif pane == "state":
             text = query.state_text(query.state(self._run(), ref, int(upto), query.DEFAULT_TOP_K))
         elif pane == "circuit":
+            picture = drawings.picture(self._run(), ref, int(upto))
+            if picture.png_b64 is not None:
+                png = base64.b64decode(picture.png_b64)
+                return {
+                    "copied": clipboard.copy_image(png),
+                    "image": picture.png_b64,
+                    "first_op": picture.first_op,
+                }
             drawn = drawings.drawing_text(self._run(), ref, int(upto), width=COPY_WIDTH)
             if drawn.text is None:
                 return {"error": f"The circuit cannot be copied: {drawn.skipped}"}
-            text = drawn.text
+            return {
+                "copied": clipboard.copy(drawn.text),
+                "text": drawn.text,
+                "as_text": picture.skipped,
+            }
         elif pane == "selection":
             text = ref
         else:

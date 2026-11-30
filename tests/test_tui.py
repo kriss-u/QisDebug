@@ -729,16 +729,22 @@ def test_selecting_source_copies_the_code_without_line_numbers(
 def test_copy_links_copy_the_circuit_state_and_finding(
     runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Each pane's "copy" link copies the pane as text; a divider drag selects nothing."""
+    """The circuit's link copies a picture; the finding's and state's copy text.
+
+    A divider drag selects nothing.
+    """
     copied: list[str] = []
+    images: list[bytes] = []
     monkeypatch.setattr(app_module.clipboard, "remote", lambda: False)
     monkeypatch.setattr(app_module.clipboard, "copy", lambda text: copied.append(text) or True)
+    monkeypatch.setattr(app_module.clipboard, "copy_image", lambda png: images.append(png) or True)
     app = QisDebugApp(runs["buggy"])
     seen: dict[str, str] = {}
 
     async def steps(pilot: Pilot[None]) -> None:
         head = _text(app, "#circuit-head")
         await pilot.click("#circuit-head", offset=(head.index("⧉ copy") + 3, 0))
+        await _settle(app, pilot)
         await pilot.click("#detail", offset=(3, 0))
         await pilot.click("#state-head", offset=(3, 0))
         divider = app.query_one(".divider", panes.Divider)
@@ -749,8 +755,26 @@ def test_copy_links_copy_the_circuit_state_and_finding(
         seen["selected"] = app.screen.get_selected_text() or ""
 
     _drive(app, steps)
-    circuit, finding, state = copied[0], copied[1], copied[2]
-    assert "q0   ┤ M0 ├─" in circuit.splitlines()
+    assert len(images) == 1 and images[0].startswith(b"\x89PNG")
+    finding, state = copied[0], copied[1]
     assert finding.startswith("PROBLEM S1 buggy.py:")
     assert state.startswith("|q1 q0⟩") and "|00⟩" in state
     assert seen["selected"] == ""
+
+
+def test_over_ssh_the_circuit_is_copied_as_text(
+    runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No picture can reach the user's machine over SSH, so the text drawing is copied."""
+    monkeypatch.setattr(app_module.clipboard, "remote", lambda: True)
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[None]) -> None:
+        head = _text(app, "#circuit-head")
+        await pilot.click("#circuit-head", offset=(head.index("⧉ copy") + 3, 0))
+        await pilot.pause(0.1)
+        seen["copied"] = app.clipboard
+
+    _drive(app, steps)
+    assert "q0   ┤ M0 ├─" in seen["copied"].splitlines()

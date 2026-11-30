@@ -70,6 +70,8 @@ _SHADOW = ThreadPoolExecutor(max_workers=1, thread_name_prefix=_THREAD_NAME)
 # at a time.
 _NO_THREADS = threading.Event()
 _INLINE = threading.RLock()
+# Sharp enough to paste into a paper or a slide without blurring.
+PASTE_DPI = 200
 Params = ParamSpec("Params")
 Result = TypeVar("Result")
 
@@ -560,11 +562,16 @@ def draw_text(circuit_b64: str, upto: int | None) -> str | Skip:
 
 
 @_serialised
-def draw(circuit_b64: str, upto: int | None, dark: bool, start: int = 0) -> bytes | Skip:
+def draw(
+    circuit_b64: str, upto: int | None, dark: bool, start: int = 0, paste: bool = False
+) -> bytes | Skip:
     """Return Qiskit's matplotlib drawing of instructions ``start`` to ``upto`` as PNG bytes.
 
     A long circuit squeezed into one figure is unreadable, so callers draw a
-    window ending at the cursor; ``start`` is where it begins.
+    window ending at the cursor; ``start`` is where it begins. A picture to
+    paste elsewhere (``paste``) is light, on white, wrapped into rows as
+    Qiskit wraps it by default, and sharper; the one shown in the window is
+    one row on a transparent background in the window's theme.
 
     The figure is built without pyplot, so drawing from a GUI worker thread
     never touches the process's interactive backend.
@@ -583,7 +590,11 @@ def draw(circuit_b64: str, upto: int | None, dark: bool, start: int = 0) -> byte
     from matplotlib.figure import Figure
 
     figure = Figure()
-    circuit.draw("mpl", ax=figure.add_subplot(), style="iqp-dark" if dark else "iqp", fold=-1)
+    style = "iqp-dark" if dark and not paste else "iqp"
+    circuit.draw("mpl", ax=figure.add_subplot(), style=style, fold=None if paste else -1)
     buffer = io.BytesIO()
-    figure.savefig(buffer, format="png", dpi=110, bbox_inches="tight", transparent=True)
+    if paste:
+        figure.savefig(buffer, format="png", dpi=PASTE_DPI, bbox_inches="tight", facecolor="white")
+    else:
+        figure.savefig(buffer, format="png", dpi=110, bbox_inches="tight", transparent=True)
     return buffer.getvalue()

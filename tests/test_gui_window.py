@@ -30,8 +30,9 @@ from qisdebug.core import clipboard
 from qisdebug.gui.bridge import Bridge
 from qisdebug.gui.window import ASSETS
 
-out = {"copied": []}
+out = {"copied": [], "images": []}
 clipboard.copy = lambda text: out["copied"].append(text) or True
+clipboard.copy_image = lambda png: out["images"].append(len(png)) or True
 
 def wait(window, js, tries=100):
     for _ in range(tries):
@@ -151,6 +152,7 @@ class Seen(BaseModel):
     kept_cursor: bool
     note: str
     checked: int
+    images: list[int]
 
 
 def _drive(run: Path) -> Seen:
@@ -194,7 +196,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     # Each copy is its own bridge call on its own thread, so they finish in
     # any order; each pane's text must be there.
     assert seen.selected in seen.copied and seen.kept_cursor
-    assert any("q_0:" in text for text in seen.copied)
+    assert len(seen.images) == 1 and seen.images[0] > 1000
     assert any(text.startswith("State after 1 instruction") for text in seen.copied)
     assert any(text.startswith("PROBLEM S1 buggy.py:16") for text in seen.copied)
     assert seen.note.startswith("Copied")

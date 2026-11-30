@@ -6,8 +6,10 @@ be tested without a terminal and read the same as the window's panes.
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
+from rich.console import Console
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
@@ -115,6 +117,13 @@ def no_findings(overview: Overview) -> str:
     if any(checked(status) for status in overview.coverage.checks.values()):
         return "No problems found by the checks that ran. Coverage lists every check and why."
     return "Nothing could be checked; see Coverage for why."
+
+
+def state_text(view: StateView) -> str:
+    """Return the state pane's table as plain text, as it is drawn."""
+    console = Console(width=120, no_color=True, record=True, file=io.StringIO())
+    console.print(state(view))
+    return console.export_text()
 
 
 def copy_link(target: str) -> Text:

@@ -80,6 +80,10 @@ class CircuitView(Widget):
         """Ask for every row; the pane's maximum height cuts it down, and the rest scrolls."""
         return len(self.pinned) + len(self.body)
 
+    def plain_text(self) -> str:
+        """Return every row of the drawing as plain text, scrolled into view or not."""
+        return "\n".join(row.plain.rstrip() for row in self.pinned + self.body)
+
     def render_line(self, y: int) -> Strip:
         """Return row ``y``: a pinned row, or a body row ``top`` rows down."""
         width = self.size.width

@@ -5,13 +5,18 @@
 - **Copy from both views.** Selecting text copies it, in the window and
   the terminal view, without moving the cursor. A copy icon in each pane's
   corner (the window) and **⧉ copy** links (the terminal view) copy a
-  finding, the circuit as text and the state. The window allowed no text selection
+  finding and the state as text, and the circuit as a picture of
+  Qiskit's drawing, on white, to paste into a document or a chat. The window allowed no text selection
   before (pywebview turns it off by default). In the terminal view a
   local session uses the system clipboard, so it works in macOS Terminal
   too.
 - **Kets use ⟩.** Messages and text reports write `|0⟩`, not `|0>`.
   Characters a console cannot print show as `?` instead of stopping the
   command.
+- **Checks run where threads cannot start.** Where no thread can start
+  (Pyodide, for one), the simulations behind the checks run on the
+  calling thread instead of failing five checks, and a Python built
+  without user site-packages no longer stops recording.
 - **Resizing panes in the terminal view.** A drag on a bar between panes
   no longer selects the code beside it, and terminals that support it show
   a resize pointer. Selected text stays readable.

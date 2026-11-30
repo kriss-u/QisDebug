@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -170,24 +171,17 @@ def test_states_past_a_measurement_are_refused_without_simulating() -> None:
 
 
 
-class _NoThreads:
-    """An executor that cannot start its thread, as where Python has no threads."""
-
-    def __init__(self) -> None:
-        self.tries = 0
-
-    def submit(self, *_: object, **__: object) -> None:
-        """Fail as ``ThreadPoolExecutor.submit`` does when no thread can start."""
-        self.tries += 1
-        raise RuntimeError("can't start new thread")
-
-
 def test_shadow_work_runs_inline_where_threads_cannot_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """With no threads, simulations run on the caller's thread; the thread is tried once."""
-    executor = _NoThreads()
-    monkeypatch.setattr(shadow, "_SHADOW", executor)
+    tries: list[int] = []
+
+    def submit(*_: object, **__: object) -> None:
+        tries.append(1)
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(shadow, "_SHADOW", SimpleNamespace(submit=submit))
     monkeypatch.setattr(shadow, "_NO_THREADS", shadow.threading.Event())
     bell = QuantumCircuit(2, 2)
     bell.h(0)
@@ -198,4 +192,4 @@ def test_shadow_work_runs_inline_where_threads_cannot_start(
     for _ in range(2):
         exact = shadow.exact_distribution(data, None, Budget(Config()))
         assert exact == pytest.approx({"00": 0.5, "11": 0.5})
-    assert executor.tries == 1
+    assert len(tries) == 1

@@ -154,10 +154,10 @@ class QiskitAdapter:
         return shadow.rebuild(ops, num_qubits, num_clbits)
 
     def draw(
-        self, circuit_b64: str, upto: int | None, dark: bool, start: int = 0
+        self, circuit_b64: str, upto: int | None, dark: bool, start: int = 0, paste: bool = False
     ) -> bytes | Skip:
         """Return Qiskit's matplotlib drawing of instructions ``start`` to ``upto`` as PNG bytes."""
-        return shadow.draw(circuit_b64, upto, dark, start)
+        return shadow.draw(circuit_b64, upto, dark, start, paste)
 
     def instructions(self, circuit_b64: str) -> list[Instruction] | Skip:
         """Return a recorded circuit's instructions, read back from its QPY bytes."""

@@ -422,9 +422,17 @@ function App({ api }) {
   // for it (Linux without wl-copy or xclip), the page tries its own.
   const copied = (reply) => reply.then((r) => {
     if (r.error) { setMessage(r.error); return; }
-    if (!r.copied && navigator.clipboard) navigator.clipboard.writeText(r.text).catch(() => {});
-    const lines = r.text.split("\n").length;
-    setNote(`Copied ${lines} line${lines === 1 ? "" : "s"}`);
+    if (r.image) {
+      if (!r.copied && navigator.clipboard && window.ClipboardItem) {
+        fetch(`data:image/png;base64,${r.image}`).then((b) => b.blob())
+          .then((blob) => navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])).catch(() => {});
+      }
+      setNote(r.first_op > 0 ? `Copied the circuit as an image (from instruction ${r.first_op + 1})` : "Copied the circuit as an image");
+    } else {
+      if (!r.copied && navigator.clipboard) navigator.clipboard.writeText(r.text).catch(() => {});
+      const lines = r.text.split("\n").length;
+      setNote(r.as_text ? `Copied the circuit as text (${r.as_text})` : `Copied ${lines} line${lines === 1 ? "" : "s"}`);
+    }
     clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => setNote(null), 1800);
   });
@@ -682,7 +690,7 @@ function App({ api }) {
                   }}>
             ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.transpiled ? ", transpiled" : ""}${p.executed ? ", executed" : ""})</option>`)}
           </select>
-          <${CopyButton} title="Copy the circuit up to the cursor as text (Qiskit's drawing)" disabled=${!cursor}
+          <${CopyButton} title="Copy the circuit up to the cursor as an image (Qiskit's drawing)" disabled=${!cursor}
                          onCopy=${() => copied(api.copy("circuit", cursor.program, cursor.upto))} />
           <button class="small enlarge" title="Show the circuit over the whole window (Esc closes)"
                   onClick=${() => setFull(true)}>Enlarge</button>

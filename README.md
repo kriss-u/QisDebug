@@ -49,6 +49,15 @@ PROBLEM  S1  buggy.py:16  compose() returned a new circuit that is never used; t
 run file -> .qisdebug/runs/2026-11-28T07-57-26-897-buggy.qdrun
 ```
 
+## Try it in your browser
+
+[QisPlay](https://qisplay.nepcodex.com) ([source](https://github.com/kriss-u/QisPlay))
+runs Python, Qiskit and Qiskit Aer in the browser, with no install, and
+QisDebug runs there too. Before you use it, add **qisdebug** in QisPlay's
+**Packages** panel: it is optional and not loaded until you add it. Once it
+has installed, a **Debug** menu next to Run records the open file and opens
+the findings window, and `qisdebug run main.py` works in QisPlay's console.
+
 ## Three ways to record, one session
 
 ```bash

@@ -200,3 +200,34 @@ def test_comparison_opens_both_circuits_and_steps_their_states(
     pair = api.compared_state(*compared["start"])
     assert pair["before"]["top"] and pair["after"]["top"] and pair["fidelity"] < 0.99
     assert "no finding" in api.comparison("Z9-9")["error"]
+
+
+def test_copying_a_finding_hands_its_text_to_the_clipboard(
+    runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Copying a finding gives where, what and the next step; a selection is copied as given."""
+    taken: list[str] = []
+    monkeypatch.setattr(bridge_module.clipboard, "copy", lambda text: taken.append(text) or True)
+    api = Bridge(runs["p01"])
+    reply = api.copy("finding", "S1-1")
+    selection = api.copy("selection", "qc.compose(bell)")
+    assert reply["copied"] and selection == {"copied": True, "text": "qc.compose(bell)"}
+    first, message = reply["text"].splitlines()[:2]
+    assert first.startswith("PROBLEM S1 buggy.py:") and "compose()" in message
+    assert taken == [reply["text"], "qc.compose(bell)"]
+    assert "error" in api.copy("finding", "S9-9") and "error" in api.copy("everything")
+
+
+def test_copying_the_state_and_circuit_gives_text(
+    runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The state copies as kets with probabilities; the circuit as Qiskit's text drawing."""
+    monkeypatch.setattr(bridge_module.clipboard, "copy", lambda text: True)
+    api = Bridge(runs["p13"])
+    program = next(p["id"] for p in api.overview()["programs"] if p["ops"] > 0)
+    state = api.copy("state", program, 2)["text"].splitlines()
+    circuit = api.copy("circuit", program, 2)["text"]
+    assert state[0].startswith("State after 2 instructions") and state[1].startswith("|")
+    assert "⟩  p=" in state[1] and state[-1].startswith("P(1): q0=")
+    assert "q_0: ┤ H ├┤ P(π/4) ├" in circuit.splitlines()
+    assert "not computed" in api.copy("state", "no-such-circuit", 1)["text"]

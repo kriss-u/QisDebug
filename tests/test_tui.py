@@ -26,6 +26,7 @@ from qisdebug.core.model import Program
 from qisdebug.core.query import OpGroup, OpView, ProgramView
 from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
+from qisdebug.tui import source as source_module
 from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.circuit import CircuitView
 from qisdebug.tui.source import SourceView
@@ -697,3 +698,59 @@ def test_module_entry_reports_errors(capsys: pytest.CaptureFixture[str], tmp_pat
 
     assert main([str(tmp_path / "missing.qdrun")]) == 2
     assert "no run file" in capsys.readouterr().err
+
+
+def test_selecting_source_copies_the_code_without_line_numbers(
+    runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mouse drag over the source copies the code it covers, as soon as the button is released."""
+    copied: list[str] = []
+    monkeypatch.setattr(app_module.clipboard, "remote", lambda: False)
+    monkeypatch.setattr(app_module.clipboard, "copy", lambda text: copied.append(text) or True)
+    app = QisDebugApp(runs["buggy"])
+    expected: list[str] = []
+
+    async def steps(pilot: Pilot[None]) -> None:
+        source = app.query_one("#source", SourceView)
+        assert source.excerpt is not None
+        lines = [line.text for line in source.excerpt.lines]
+        top = next(i for i in range(len(lines) - 1) if len(lines[i]) > 8 and len(lines[i + 1]) > 8)
+        row = top - source.scroll_offset.y
+        expected.append("\n".join([lines[top][2:], lines[top + 1][:7]]))
+        await pilot.mouse_down("#source", offset=(source_module.GUTTER + 2, row))
+        await pilot.hover("#source", offset=(source_module.GUTTER + 6, row + 1))
+        await pilot.mouse_up("#source", offset=(source_module.GUTTER + 6, row + 1))
+        await pilot.pause(0.1)
+
+    _drive(app, steps)
+    assert copied == expected
+
+
+def test_copy_links_copy_the_circuit_state_and_finding(
+    runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each pane's "copy" link copies the pane as text; a divider drag selects nothing."""
+    copied: list[str] = []
+    monkeypatch.setattr(app_module.clipboard, "remote", lambda: False)
+    monkeypatch.setattr(app_module.clipboard, "copy", lambda text: copied.append(text) or True)
+    app = QisDebugApp(runs["buggy"])
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[None]) -> None:
+        head = _text(app, "#circuit-head")
+        await pilot.click("#circuit-head", offset=(head.index("⧉ copy") + 3, 0))
+        await pilot.click("#detail", offset=(3, 0))
+        await pilot.click("#state-head", offset=(3, 0))
+        divider = app.query_one(".divider", panes.Divider)
+        await pilot.mouse_down(divider)
+        await pilot.hover("#source", offset=(20, 3))
+        await pilot.mouse_up("#source", offset=(20, 3))
+        await pilot.pause(0.1)
+        seen["selected"] = app.screen.get_selected_text() or ""
+
+    _drive(app, steps)
+    circuit, finding, state = copied[0], copied[1], copied[2]
+    assert "q0   ┤ M0 ├─" in circuit.splitlines()
+    assert finding.startswith("PROBLEM S1 buggy.py:")
+    assert state.startswith("|q1 q0⟩") and "|00⟩" in state
+    assert seen["selected"] == ""

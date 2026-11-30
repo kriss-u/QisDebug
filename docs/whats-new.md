@@ -1,5 +1,21 @@
 # What's new
 
+## 1.2
+
+- **Copy from both views.** Selecting text copies it, in the window and
+  the terminal view, without moving the cursor. A copy icon in each pane's
+  corner (the window) and **⧉ copy** links (the terminal view) copy a
+  finding, the circuit as text and the state. The window allowed no text selection
+  before (pywebview turns it off by default). In the terminal view a
+  local session uses the system clipboard, so it works in macOS Terminal
+  too.
+- **Kets use ⟩.** Messages and text reports write `|0⟩`, not `|0>`.
+  Characters a console cannot print show as `?` instead of stopping the
+  command.
+- **Resizing panes in the terminal view.** A drag on a bar between panes
+  no longer selects the code beside it, and terminals that support it show
+  a resize pointer. Selected text stays readable.
+
 ## 1.1.1
 
 - **Fewer wrong findings on ordinary code.** Running the checks on 2,730

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
@@ -114,6 +115,12 @@ def no_findings(overview: Overview) -> str:
     if any(checked(status) for status in overview.coverage.checks.values()):
         return "No problems found by the checks that ran. Coverage lists every check and why."
     return "Nothing could be checked; see Coverage for why."
+
+
+def copy_link(target: str) -> Text:
+    """Return a clickable "⧉ copy" that copies ``target`` (a pane's contents) to the clipboard."""
+    action = {"@click": f"app.copy_pane('{target}')"}
+    return Text("⧉ copy", style=Style(color="cyan", meta=action))
 
 
 def finding_detail(detail: FindingDetail) -> Text:

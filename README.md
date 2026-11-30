@@ -119,7 +119,7 @@ qisdebug run --expect examples/phase_estimation_expectations.json examples/phase
 ```
 
 ```text
-PASS     _qpe.py:28 (eval in superposition, target |1>)  fidelity 1.0000
+PASS     _qpe.py:28 (eval in superposition, target |1⟩)  fidelity 1.0000
 FAIL     phase_estimation_bug.py:32#1 (phase kicked back onto eval[0])  fidelity 0.8536
 ...
 1 passed, 3 failed, 0 skipped; first failing: phase_estimation_bug.py:32#1
@@ -143,12 +143,15 @@ your code. `#1` names the first turn of the loop on that line.
   **Rerun** runs the script again and switches to the new run. The window
   opens at once and fills in when the checks finish. It uses your operating
   system's own web view (pywebview); no HTML file or browser tab is
-  involved.
+  involved. Selecting text copies it, and the copy icon in each pane's corner
+  copies a finding, the circuit (as Qiskit's text drawing) or the state.
 - **The terminal view**, `qisdebug run --tui script.py` (or `qisdebug show
   --tui`), is the same three panes and keys for machines without a display,
   such as an SSH session or a container. The circuit is drawn in text and
   the state as bars and a table; `n` jumps to the next finding, `p` to the
   next circuit, `r` reruns, and Tab moves into the findings or runs list.
+  Selecting text with the mouse copies it; the **⧉ copy** links copy the
+  circuit, the finding and the state.
 - **Text reports**: `qisdebug show` prints the verdict; `--finding S1-1` one
   finding with its evidence, source, circuit and state; `--at file.py:16` the
   same for any line. Every command takes `--json`. These are for scripts,

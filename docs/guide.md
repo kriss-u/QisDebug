@@ -128,6 +128,14 @@ window opens before the checks finish ("Analysing the run…") and fills in
 when they do. Drag the bars between the panes (and the one between the
 circuit and the state) to resize them; double-click a bar to reset it.
 
+Selecting text copies it, as in a terminal: drag over a finding, the source
+(the line numbers stay out) or the state, and a note says what was copied.
+A drag that selects never moves the cursor. The copy icon in a pane's
+corner copies it whole, as text: on a finding's card (where, what, the next
+step and the evidence), in the circuit's header (Qiskit's text drawing up to
+the cursor) and in the state's tab bar (the top amplitudes and each qubit's
+P(1)).
+
 An E2 or P5 finding compares two circuits, and its card has **Compare
 side by side**. That opens both over the whole window: for E2 the
 baseline's circuit next to this run's, for P5 the circuit as built next to
@@ -184,6 +192,14 @@ drawn in the terminal (the `tui` extra, which needs Textual):
 - Resize the panes by dragging the bars between them with the mouse
   (including the one between the circuit and the state), or with `<` `>`
   (the left pane) and `-` `+` (the right pane); `0` resets them.
+- Selecting text with the mouse copies it, as in Claude Code or Codex: a
+  finding's detail, the source (without line numbers) or the state. The
+  circuit is not selectable; a **⧉ copy** link copies a whole pane as text:
+  in the circuit's header (the circuit as drawn), above the finding's detail
+  and above the state. A local session uses
+  the system clipboard (`pbcopy`, `clip`, `wl-copy` or `xclip`); over SSH
+  the copy goes through the terminal (OSC 52), which most terminals accept
+  but macOS Terminal does not.
 - The arrow keys move the cursor. Tab hands them to the open tab's list
   (findings, coverage or runs), which turns amber, and the status bar's key
   line says so. While a list has them, Tab goes to the next tab's list and
@@ -251,7 +267,7 @@ qisdebug run --expect examples/phase_estimation_expectations.json examples/phase
 recorded, and exits 3 when any point fails.)
 
 ```text
-PASS     _qpe.py:28 (eval in superposition, target |1>)  fidelity 1.0000
+PASS     _qpe.py:28 (eval in superposition, target |1⟩)  fidelity 1.0000
 FAIL     phase_estimation_bug.py:32#1 (phase kicked back onto eval[0])  fidelity 0.8536
 FAIL     phase_estimation_bug.py:32#2 (phase kicked back onto eval[1])  fidelity 0.4268
 FAIL     phase_estimation_bug.py:32#3 (phase kicked back onto eval[2])  fidelity 0.0000

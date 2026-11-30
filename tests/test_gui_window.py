@@ -26,10 +26,12 @@ DRIVER = r"""
 import json, sys, time
 from pathlib import Path
 import webview
+from qisdebug.core import clipboard
 from qisdebug.gui.bridge import Bridge
 from qisdebug.gui.window import ASSETS
 
-out = {}
+out = {"copied": []}
+clipboard.copy = lambda text: out["copied"].append(text) or True
 
 def wait(window, js, tries=100):
     for _ in range(tries):
@@ -46,6 +48,18 @@ def click(window, selector, text):
         f"[...document.querySelectorAll('{selector}')].find(b => b.innerText.startsWith('{text}'))?.click()"
     )
     time.sleep(1.5)
+
+SELECT = '''(() => {
+  const text = document.querySelector('.source [data-line="10"] .text');
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  const box = text.getBoundingClientRect();
+  const at = (type, dx) => text.dispatchEvent(new MouseEvent(type, {bubbles: true, clientX: box.left + dx, clientY: box.top + 3}));
+  at('mousedown', 2); at('mouseup', 60); at('click', 60);
+  return text.innerText;
+})()'''
 
 RESIZE = '''(() => {
   const bar = document.querySelector('.splitter.cols');
@@ -93,13 +107,23 @@ def drive(window):
     window.evaluate_js("document.querySelector('.splitter.cols').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
     time.sleep(0.5)
     out["resized"].append(window.evaluate_js("document.querySelector('aside.left').getBoundingClientRect().width"))
+    before = window.evaluate_js(footer)
+    out["selected"] = window.evaluate_js(SELECT)
+    time.sleep(0.8)
+    out["kept_cursor"] = window.evaluate_js(footer) == before
+    for pane in (".circuit-head", ".state .tabs", ".finding.selected .finding-head"):
+        window.evaluate_js(f"document.querySelector('{pane} .icon-button').click()")
+        time.sleep(0.4)
+    out["checked"] = window.evaluate_js("document.querySelectorAll('.icon-button.done').length")
+    out["note"] = window.evaluate_js("document.querySelector('.note')?.innerText || ''")
     click(window, ".tabs button", "Runs")
     click(window, ".runs button", "Compare")
     out["compare"] = window.evaluate_js("document.querySelector('.comparison')?.innerText")
     window.destroy()
 
 window = webview.create_window(
-    "qisdebug test", url=str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])), width=1440, height=900
+    "qisdebug test", url=str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])), width=1440, height=900,
+    text_select=True,
 )
 webview.start(drive, window, private_mode=True)
 print(json.dumps(out))
@@ -122,6 +146,11 @@ class Seen(BaseModel):
     right: str
     state: str
     compare: str | None
+    copied: list[str]
+    selected: str
+    kept_cursor: bool
+    note: str
+    checked: int
 
 
 def _drive(run: Path) -> Seen:
@@ -162,3 +191,11 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.scrolled > 0
     assert "measures or resets" in seen.state
     assert "Finding gone: S1 buggy.py:16" in (seen.compare or "")
+    # Each copy is its own bridge call on its own thread, so they finish in
+    # any order; each pane's text must be there.
+    assert seen.selected in seen.copied and seen.kept_cursor
+    assert any("q_0:" in text for text in seen.copied)
+    assert any(text.startswith("State after 1 instruction") for text in seen.copied)
+    assert any(text.startswith("PROBLEM S1 buggy.py:16") for text in seen.copied)
+    assert seen.note.startswith("Copied")
+    assert seen.checked >= 1

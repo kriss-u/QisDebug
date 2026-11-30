@@ -4,6 +4,7 @@
 import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import htm from "htm";
+import { CopyButton } from "./copy.js";
 
 const html = htm.bind(h);
 
@@ -81,7 +82,7 @@ function Picture({ load, args }) {
     <img class="picture" src=${`data:image/png;base64,${image.png_b64}`} alt="" />`;
 }
 
-export function StatePane({ api, program, upto, state }) {
+export function StatePane({ api, program, upto, state, onCopy }) {
   const [tab, setTab] = useState("bars");
   let body;
   if (state === null) body = html`<p class="muted">Computing the state…</p>`;
@@ -100,6 +101,7 @@ export function StatePane({ api, program, upto, state }) {
         ${TABS.map(([key, label]) => html`
           <button class=${tab === key ? "active" : ""} onClick=${() => setTab(key)}>${label}</button>`)}
         <span class="bit-order">qubit 0 is the rightmost bit</span>
+        <${CopyButton} title="Copy the state as text" disabled=${!state || state.error} onCopy=${onCopy} />
       </div>
       <div class="state-body">
         <p class="muted">After ${upto} instruction${upto === 1 ? "" : "s"}${state && state.top && state.top.length ? `, top ${state.top.length} basis states` : ""}</p>

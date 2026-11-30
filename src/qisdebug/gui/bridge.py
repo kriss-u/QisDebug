@@ -20,12 +20,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..core import comparison, drawings, query, runfile, viewer
+from ..core import clipboard, comparison, drawings, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Run
 from . import highlight, images
 
 Payload = dict[str, Any]
+# Wide enough that a copied drawing is never cut to its right end.
+COPY_WIDTH = 100_000
 
 
 def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
@@ -67,6 +69,29 @@ class Bridge:
     def finding(self, finding_id: str) -> Payload:
         """Return one finding with its source excerpt, circuit excerpt and state."""
         return query.finding_detail(self._run(), finding_id).model_dump(mode="json")
+
+    @_reported
+    def copy(self, pane: str, ref: str = "", upto: int = 0) -> Payload:
+        """Put a pane's text on the clipboard; ``copied`` is false when no tool took it.
+
+        ``pane`` is ``finding`` (``ref`` its id), ``state`` or ``circuit``
+        (``ref`` the circuit, up to ``upto`` instructions), or ``selection``
+        (``ref`` the text selected in the window).
+        """
+        if pane == "finding":
+            text = query.finding_text(query.finding_by_id(self._run(), ref))
+        elif pane == "state":
+            text = query.state_text(query.state(self._run(), ref, int(upto), query.DEFAULT_TOP_K))
+        elif pane == "circuit":
+            drawn = drawings.drawing_text(self._run(), ref, int(upto), width=COPY_WIDTH)
+            if drawn.text is None:
+                return {"error": f"The circuit cannot be copied: {drawn.skipped}"}
+            text = drawn.text
+        elif pane == "selection":
+            text = ref
+        else:
+            return {"error": f"Nothing to copy called {pane!r}"}
+        return {"copied": clipboard.copy(text), "text": text}
 
     @_reported
     def program(self, program_id: str) -> Payload:

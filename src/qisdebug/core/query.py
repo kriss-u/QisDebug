@@ -15,6 +15,8 @@ the file may have changed (and gained a secret) after the run was recorded.
 
 from __future__ import annotations
 
+import math
+
 import cmath
 import hashlib
 import json
@@ -800,6 +802,48 @@ def ops_at(run: Run, at: str, top_k: int = DEFAULT_TOP_K, program_ref: str | Non
         circuit=excerpt,
         state=state(run, point.program, point.upto, top_k),
     )
+
+
+def _evidence_text(value: float | int | str | bool | list[str]) -> str:
+    if isinstance(value, list):
+        return "[" + ", ".join(value) + "]"
+    if isinstance(value, float):
+        return f"{value:.6g}"
+    return str(value)
+
+
+def finding_text(finding: Finding) -> str:
+    """Return a finding as plain text to copy: where, what, next step, evidence, related lines."""
+    head = f"{finding.severity.upper()} {finding.rule} {_location(finding.at) or '(no line)'}"
+    lines = [f"{head}  {finding.title}" if finding.title else head, finding.message]
+    if finding.next_step:
+        lines.append(f"Next step: {finding.next_step}")
+    evidence = [
+        f"{key}={_evidence_text(value)}"
+        for key, value in finding.evidence.items()
+        if value is not None and value != []
+    ]
+    if evidence:
+        lines.append("Evidence: " + ", ".join(evidence))
+    if finding.related:
+        lines.append("Related: " + ", ".join(f"{r.file}:{r.line}" for r in finding.related))
+    return "\n".join(lines)
+
+
+def state_text(view: StateView) -> str:
+    """Return a state as plain text to copy: the top amplitudes, then each qubit's P(1)."""
+    head = f"State after {view.upto_op} instruction{'' if view.upto_op == 1 else 's'}"
+    if view.skipped:
+        return f"{head}: not computed: {view.skipped}"
+    lines = [f"{head} ({view.bit_order})"]
+    lines.extend(
+        f"|{a.basis}⟩  p={a.probability:.4f}  "
+        f"amplitude={a.magnitude:.4f} ∠ {a.phase / math.pi:+.3f}π"
+        for a in view.top
+    )
+    if view.p1:
+        lines.append("P(1): " + ", ".join(f"q{i}={p:.4f}" for i, p in enumerate(view.p1)))
+    return "\n".join(lines)
 
 
 def finding_detail(run: Run, finding_id: str | int, top_k: int = DEFAULT_TOP_K) -> FindingDetail:

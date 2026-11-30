@@ -24,5 +24,8 @@ def show(run_path: Path) -> None:
         width=1440,
         height=900,
         min_size=(960, 600),
+        # pywebview turns text selection off by default; findings, source
+        # and state must be selectable so selecting copies them.
+        text_select=True,
     )
     webview.start(private_mode=True)

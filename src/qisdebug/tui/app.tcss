@@ -5,8 +5,8 @@
 #left { width: 34%; min-width: 24; }
 #middle { width: 1fr; min-width: 24; }
 #right { width: 40%; min-width: 24; }
-.divider { width: 1; height: 1fr; background: $panel-lighten-2; }
-.divider.horizontal { width: 1fr; height: 1; }
+.divider { width: 1; height: 1fr; background: $panel-lighten-2; pointer: ew-resize; }
+.divider.horizontal { width: 1fr; height: 1; pointer: ns-resize; }
 .divider:hover { background: $panel-lighten-3; }
 #tabs { height: 1fr; }
 #finding-list { height: 1fr; min-height: 4; }
@@ -30,3 +30,5 @@ Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 OptionList { border: none; }
 OptionList:focus { border: none; background-tint: $warning 12%; }
 OptionList:focus > .option-list--option-highlighted { background: $warning 45%; text-style: bold; }
+/* Selected text keeps its colour, on a shade that leaves it readable. */
+Screen > .screen--selection { background: $primary 35%; color: $foreground; }

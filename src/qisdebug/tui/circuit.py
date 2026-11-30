@@ -32,6 +32,10 @@ SIDEWAYS_STEP = 4
 class CircuitView(Widget):
     """Rows of a drawing, the first few pinned, the rest scrolled by ``top``."""
 
+    # The diagram is copied whole with the "⧉ copy" in its head; a mouse
+    # selection of box-drawing cells would copy a broken drawing.
+    ALLOW_SELECT = False
+
     can_focus = False
 
     class Sideways(Message):

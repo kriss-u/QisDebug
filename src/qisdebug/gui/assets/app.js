@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
+import { CopyButton } from "./copy.js";
 import { StatePane } from "./state.js";
 
 const html = htm.bind(h);
@@ -60,12 +61,19 @@ function Splitter({ rows, onDrag, onReset }) {
       // or a synthetic event); dragging still works while it stays on the bar.
     }
     const move = (e) => onDrag(e.clientX, e.clientY);
+    // The resize cursor stays on the whole page while dragging, even where
+    // the pointer runs ahead of the bar.
+    const dragging = rows ? "resizing-rows" : "resizing-cols";
+    document.body.classList.add(dragging);
     const stop = () => {
+      document.body.classList.remove(dragging);
       bar.removeEventListener("pointermove", move);
       bar.removeEventListener("pointerup", stop);
+      bar.removeEventListener("pointercancel", stop);
     };
     bar.addEventListener("pointermove", move);
     bar.addEventListener("pointerup", stop);
+    bar.addEventListener("pointercancel", stop);
   };
   return html`<div class=${`splitter ${rows ? "rows" : "cols"}`} onPointerDown=${start} onDblClick=${onReset}
                    title="Drag to resize; double-click to reset" />`;
@@ -103,7 +111,7 @@ function Header({ ov, busy, onRerun }) {
     </header>`;
 }
 
-function FindingCard({ finding, selected, detail, onSelect, onSource, onCompare }) {
+function FindingCard({ finding, selected, detail, onSelect, onSource, onCompare, onCopy }) {
   const evidence = Object.entries(finding.evidence)
     .filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0));
   return html`
@@ -113,6 +121,7 @@ function FindingCard({ finding, selected, detail, onSelect, onSource, onCompare 
         <span class="rule">${finding.rule}</span>
         <span class="check-title">${withCode(finding.title)}</span>
         <span class="where">${loc(finding.at)}</span>
+        <${CopyButton} title="Copy the finding as text" onCopy=${() => onCopy(finding.id)} />
       </div>
       <p>${withCode(finding.message)}</p>
       ${selected && detail && html`
@@ -361,6 +370,9 @@ function App({ api }) {
   // The circuit drawn over the whole window, still interactive; Esc closes it.
   const [full, setFull] = useState(false);
   const [collapsed, setCollapsed] = useState({});
+  // A short note that text was copied, cleared after a moment.
+  const [note, setNote] = useState(null);
+  const noteTimer = useRef(null);
   const [diff, setDiff] = useState(null);
   // The finding whose two circuits are shown side by side (E2, P5), if any.
   const [comparing, setComparing] = useState(null);
@@ -405,6 +417,47 @@ function App({ api }) {
   };
 
   useEffect(() => { api.overview().then(start); }, []);
+
+  // The bridge puts the text on the system clipboard; where it has no tool
+  // for it (Linux without wl-copy or xclip), the page tries its own.
+  const copied = (reply) => reply.then((r) => {
+    if (r.error) { setMessage(r.error); return; }
+    if (!r.copied && navigator.clipboard) navigator.clipboard.writeText(r.text).catch(() => {});
+    const lines = r.text.split("\n").length;
+    setNote(`Copied ${lines} line${lines === 1 ? "" : "s"}`);
+    clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setNote(null), 1800);
+  });
+
+  // Selecting text copies it, as in a terminal. A drag that selects is not a
+  // click, so it never moves the cursor or picks a finding.
+  useEffect(() => {
+    let down = null;
+    let swallow = false;
+    const onDown = (event) => { down = [event.clientX, event.clientY]; swallow = false; };
+    const onUp = (event) => {
+      const dragged = down && Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 3;
+      down = null;
+      const text = dragged ? window.getSelection().toString() : "";
+      if (!text.trim()) return;
+      swallow = true;
+      copied(api.copy("selection", text));
+    };
+    const onClick = (event) => {
+      if (!swallow) return;
+      swallow = false;
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("mouseup", onUp, true);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("mouseup", onUp, true);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (!ov) return undefined;
@@ -585,6 +638,7 @@ function App({ api }) {
       <div class="banner">A newer run of this script was recorded (${whenText(newer[0].started)}).
         <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
     ${message && html`<div class="banner warn" onClick=${() => setMessage(null)}>${message}</div>`}
+    ${note && html`<div class="note" role="status">${note}</div>`}
     ${ov.raised && html`<div class="banner warn">${ov.raised[0].toUpperCase() + ov.raised.slice(1)}.</div>`}
     ${ov.analysis.state === "failed" && html`<div class="banner warn">Analysis failed${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
     ${ov.analysis.state !== "done" && ov.analysis.state !== "failed" && html`<div class="banner">Analysing the run… findings appear when the checks finish.</div>`}
@@ -607,7 +661,7 @@ function App({ api }) {
                   <li class="group-heading">${ov.group_titles[f.group] || f.group}</li>`}
                 <${FindingCard} finding=${f} selected=${f.id === selected} detail=${f.id === selected ? detail : null}
                                 onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }}
-                                onCompare=${setComparing} />`)}</ul>`)}
+                                onCompare=${setComparing} onCopy=${(id) => copied(api.copy("finding", id))} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} onGo=${goTo} />`}
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff}
                                            onBaseline=${(ref) => api.use_baseline(ref).then((done) => (done.error ? setMessage(done.error) : start(done)))} />`}
@@ -628,6 +682,8 @@ function App({ api }) {
                   }}>
             ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.transpiled ? ", transpiled" : ""}${p.executed ? ", executed" : ""})</option>`)}
           </select>
+          <${CopyButton} title="Copy the circuit up to the cursor as text (Qiskit's drawing)" disabled=${!cursor}
+                         onCopy=${() => copied(api.copy("circuit", cursor.program, cursor.upto))} />
           <button class="small enlarge" title="Show the circuit over the whole window (Esc closes)"
                   onClick=${() => setFull(true)}>Enlarge</button>
         </div>
@@ -646,7 +702,8 @@ function App({ api }) {
         <${Splitter} rows onDrag=${(x, y) => dragCircuit(y)} onReset=${() => setSizes({ ...sizes, circuit: null })} />
         ${cursor && html`
           <${StatePane} program=${cursor.program} upto=${cursor.upto} state=${state}
-                        api=${{ bloch: (...a) => api.bloch(...a), drawing: (...a) => api.drawing(...a) }} />`}
+                        api=${{ bloch: (...a) => api.bloch(...a), drawing: (...a) => api.drawing(...a) }}
+                        onCopy=${() => copied(api.copy("state", cursor.program, cursor.upto))} />`}
       </section>
     </main>
     ${full && view && !view.error && html`

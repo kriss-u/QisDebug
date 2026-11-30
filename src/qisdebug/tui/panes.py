@@ -24,6 +24,10 @@ MIN_HEIGHT = 4
 class Divider(Widget):
     """A bar between two panes that resizes them when dragged."""
 
+    # A drag that starts here resizes; it must not start a text selection
+    # that runs across the panes on either side.
+    ALLOW_SELECT = False
+
     class Dragged(Message):
         """The divider ``edge`` was dragged to screen column ``x``, row ``y``."""
 

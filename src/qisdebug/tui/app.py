@@ -9,31 +9,35 @@ Nothing has focus at start, so the arrow keys move the cursor. Tab moves
 into the findings or runs list, where the arrows pick an entry and Enter
 opens it; Escape gives the keys back to the cursor.
 
+Selecting text with the mouse copies it, as in Claude Code and Codex: the
+finding's detail, the source (without line numbers), the state.
+
 Reading a run, analysing it and computing states happen on worker threads,
 so the screen opens at once and keeps answering keys.
 """
 
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
 from pydantic import BaseModel, Field
-from rich.console import RenderableType
+from rich.console import Console, RenderableType
 from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.events import Resize
+from textual.events import Resize, TextSelected
 from textual.css.scalar import Scalar
 from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
-from ..core import drawings, query, runfile, viewer
+from ..core import clipboard, drawings, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Finding, Run
 from ..core.query import ProgramView, RunDiff, StateView
@@ -242,6 +246,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 yield CircuitView(widget_id="circuit")
                 yield panes.Divider("circuit")
                 with Pane(id="state-box"):
+                    yield Static("", id="state-head")
                     yield Static("", id="state")
         with Horizontal(id="statusbar"):
             yield Static("No circuit selected", id="status")
@@ -327,6 +332,41 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             return
         self.push_screen(ComparisonScreen(self.path, self.shown.run, finding.id))
 
+    def on_text_selected(self, _: TextSelected) -> None:
+        """Copy text as soon as a mouse selection ends."""
+        text = self.screen.get_selected_text()
+        if text and text.strip():
+            self.copy_to_clipboard(text)
+            lines = text.count("\n") + 1
+            self.notify(f"Copied {lines} line{'' if lines == 1 else 's'}", timeout=2)
+
+    def action_copy_pane(self, target: str) -> None:
+        """Copy a pane as text: the circuit as drawn, the state table, or the selected finding."""
+        text = ""
+        if target == "circuit":
+            pane = self.query_one("#circuit", CircuitView)
+            text = "\n".join(row.plain.rstrip() for row in pane.pinned + pane.body)
+        elif target == "state" and self.shown.state is not None:
+            console = Console(width=120, no_color=True, record=True, file=io.StringIO())
+            console.print(views.state(self.shown.state))
+            text = console.export_text()
+        elif target == "finding" and self.shown.selected is not None:
+            text = query.finding_text(self.shown.selected)
+        if text.strip():
+            self.copy_to_clipboard(text.rstrip("\n"))
+            self.notify(f"Copied the {target}", timeout=2)
+
+    def copy_to_clipboard(self, text: str) -> None:
+        """Copy ``text`` with the system's clipboard tool, and with Textual's terminal escape.
+
+        The escape (OSC 52) is all that reaches the user's machine over SSH,
+        but macOS Terminal ignores it, so a local session also uses the
+        platform's own tool.
+        """
+        super().copy_to_clipboard(text)
+        if not clipboard.remote():
+            clipboard.copy(text)
+
     def _say(self, message: str | None) -> None:
         """Show ``message`` in the banner (or clear it)."""
         self.message = message
@@ -382,6 +422,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         )
         self.shown.state = None
         self.query_one("#state", Static).update(views.state(None))
+        self.query_one("#state-head", Static).update("")
         self._compute_state(program, upto)
 
     @work(thread=True, exclusive=True, group="state")
@@ -405,6 +446,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             return
         self.shown.state = found
         self.query_one("#state", Static).update(views.state(found))
+        self.query_one("#state-head", Static).update(views.copy_link("state"))
 
     def _draw_circuit(self) -> None:
         """Draw the circuit at the cursor, fitted to the pane's width."""
@@ -449,6 +491,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             head.append("  · Qiskit's drawing (d: back)", style="dim")
         if self.pane.zoomed:
             head.append("  · Shift+arrows or the wheel scroll · z or Esc: back", style="dim")
+        head.append("  ")
+        head.append_text(views.copy_link("circuit"))
         self.query_one("#circuit-head", Static).update(head)
 
     @work(thread=True, exclusive=True, group="qiskit-draw")
@@ -577,8 +621,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.shown.run is None:
             return
         try:
-            detail: RenderableType = views.finding_detail(
-                query.finding_detail(self.shown.run, finding_id)
+            detail: RenderableType = Text.assemble(
+                views.copy_link("finding"),
+                "\n",
+                views.finding_detail(query.finding_detail(self.shown.run, finding_id)),
             )
         except QisDebugError as error:
             detail = Text(str(error), style="yellow")

@@ -6,6 +6,15 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.2.1 (2026-11-30)
+
+### Bug Fixes
+
+- P5 compares transpiles on random inputs again, holding qubits the circuit never touches at |0⟩,
+  and S9's n/a names what it examines
+  ([`7dfaa12`](https://github.com/kriss-u/QisDebug/commit/7dfaa12e3b46ce87fccef195164092020fb06dbf))
+
+
 ## v1.2.0 (2026-11-30)
 
 ### Bug Fixes

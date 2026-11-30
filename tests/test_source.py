@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import site
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from qisdebug.core.config import Config
 from qisdebug.core.source import SourceLocator
@@ -59,3 +61,14 @@ def test_location_hashes_the_file_once(tmp_path: Path) -> None:
     location = SourceLocator(Config(), tmp_path).location(namespace["frame"])  # type: ignore[arg-type]
     assert location.file == "script.py" and location.line == 2
     assert location.sha256 is not None and len(location.sha256) == 64
+
+
+
+def test_a_python_without_user_site_packages_still_locates_source(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Python built without user site-packages (as in Pyodide) gives None; that is skipped."""
+    monkeypatch.setattr(site, "getusersitepackages", lambda: None)
+    locator = SourceLocator(Config(), tmp_path)
+    assert locator.is_user_code(compile("x = 1", str(tmp_path / "script.py"), "exec"))
+    assert not locator.is_user_code(compile("x = 1", json.__file__, "exec"))

@@ -65,18 +65,36 @@ UNMEASURED_REASON = "the circuit has no classical bits, so its counts are not me
 
 _THREAD_NAME = "qisdebug-shadow"
 _SHADOW = ThreadPoolExecutor(max_workers=1, thread_name_prefix=_THREAD_NAME)
+# Set once the shadow thread could not start (Pyodide and other builds with
+# no threads); from then on shadow work runs on the caller's thread, one call
+# at a time.
+_NO_THREADS = threading.Event()
+_INLINE = threading.RLock()
 Params = ParamSpec("Params")
 Result = TypeVar("Result")
 
 
 def _serialised(function: Callable[Params, Result]) -> Callable[Params, Result]:
-    """Return ``function`` run on the shadow thread, waiting for its result."""
+    """Return ``function`` run on the shadow thread, waiting for its result.
+
+    Where no thread can start, it runs on the caller's thread instead, still
+    one call at a time. Only a failure to start the thread falls back; an
+    error inside ``function`` is raised as usual.
+    """
 
     @functools.wraps(function)
     def on_shadow_thread(*args: Params.args, **kwargs: Params.kwargs) -> Result:
         if threading.current_thread().name.startswith(_THREAD_NAME):
             return function(*args, **kwargs)
-        return _SHADOW.submit(function, *args, **kwargs).result()
+        if not _NO_THREADS.is_set():
+            try:
+                future = _SHADOW.submit(function, *args, **kwargs)
+            except RuntimeError:
+                _NO_THREADS.set()
+            else:
+                return future.result()
+        with _INLINE:
+            return function(*args, **kwargs)
 
     return on_shadow_thread
 

@@ -34,8 +34,13 @@ def _library_roots() -> tuple[str, ...]:
     for key in ("stdlib", "platstdlib", "purelib", "platlib"):
         if paths.get(key):
             roots.add(os.path.realpath(paths[key]))
-    for directory in site.getsitepackages() + [site.getusersitepackages()]:
-        roots.add(os.path.realpath(directory))
+    # Either can be missing: Python built without user site-packages (as in
+    # Pyodide) gives None for the user directory.
+    getsite = getattr(site, "getsitepackages", None)
+    directories = [*(getsite() if getsite else []), site.getusersitepackages()]
+    for directory in directories:
+        if directory:
+            roots.add(os.path.realpath(directory))
     return tuple(sorted(root.rstrip(os.sep) + os.sep for root in roots))
 
 

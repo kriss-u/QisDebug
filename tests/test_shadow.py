@@ -167,3 +167,35 @@ def test_states_past_a_measurement_are_refused_without_simulating() -> None:
     end = len(_mixed_circuit().data)
     evolved = shadow.evolve(data, None, end, budget, still_wanted)
     assert isinstance(evolved, Skip) and "measures" in evolved.reason and not walked
+
+
+
+class _NoThreads:
+    """An executor that cannot start its thread, as where Python has no threads."""
+
+    def __init__(self) -> None:
+        self.tries = 0
+
+    def submit(self, *_: object, **__: object) -> None:
+        """Fail as ``ThreadPoolExecutor.submit`` does when no thread can start."""
+        self.tries += 1
+        raise RuntimeError("can't start new thread")
+
+
+def test_shadow_work_runs_inline_where_threads_cannot_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no threads, simulations run on the caller's thread; the thread is tried once."""
+    executor = _NoThreads()
+    monkeypatch.setattr(shadow, "_SHADOW", executor)
+    monkeypatch.setattr(shadow, "_NO_THREADS", shadow.threading.Event())
+    bell = QuantumCircuit(2, 2)
+    bell.h(0)
+    bell.cx(0, 1)
+    bell.measure([0, 1], [0, 1])
+    data = convert.qpy_b64(bell)
+    assert data is not None
+    for _ in range(2):
+        exact = shadow.exact_distribution(data, None, Budget(Config()))
+        assert exact == pytest.approx({"00": 0.5, "11": 0.5})
+    assert executor.tries == 1

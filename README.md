@@ -16,7 +16,6 @@ QisDebug records what happens to your circuits while your script runs
 reports **findings**: short statements of what looks wrong, with the numbers
 behind them and the line of your own Python code that caused it.
 
-> **1.0 is in beta.** Install the pre-release with `pip install --pre qisdebug`.
 > **1.0 is a breaking release**: it replaces 0.2's API, CLI options and MCP
 > tools, and needs Qiskit 2. See
 > [what's new in 1.0](https://qisdebug.readthedocs.io/en/latest/whats-new.html)
@@ -34,7 +33,7 @@ wrong. 1.0 keeps the recording and changes what you get from it.
 ## Quick start
 
 ```bash
-pip install --pre "qisdebug[gui]"     # or "qisdebug[tui]" for a terminal without a display
+pip install "qisdebug[gui]"     # or "qisdebug[tui]" for a terminal without a display
 qisdebug run --gui script.py          # record it, then open the findings in a window
 qisdebug run --tui script.py          # the same view, in the terminal
 qisdebug run script.py                # just the verdict, as text
@@ -180,10 +179,10 @@ switch to turn this off.
 ## Install
 
 ```bash
-pip install --pre qisdebug           # recording, checks, CLI, assertions, pytest plugin
-pip install --pre "qisdebug[gui]"    # the window
-pip install --pre "qisdebug[tui]"    # the terminal view
-pip install --pre "qisdebug[all]"    # every extra
+pip install qisdebug           # recording, checks, CLI, assertions, pytest plugin
+pip install "qisdebug[gui]"    # the window
+pip install "qisdebug[tui]"    # the terminal view
+pip install "qisdebug[all]"    # every extra
 ```
 
 | Extra | Adds |

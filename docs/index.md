@@ -8,7 +8,7 @@
 ## Install
 
 ```bash
-pip install --pre "qisdebug[gui]"
+pip install "qisdebug[gui]"
 ```
 
 See {doc}`install` for every extra and for installing from source, and
@@ -22,6 +22,7 @@ whats-new
 install
 guide
 rules
+evaluation
 agents
 api
 migration

@@ -1,4 +1,29 @@
-# What's new in 1.0
+# What's new
+
+## 1.1
+
+- **Three new checks.** P6 reports gates added to a circuit after it last
+  ran (the results came from the circuit without them). S8 reports a
+  `reset` on a qubit entangled with others, which destroys their
+  superposition. S9 reports a circuit whose gates never change its state,
+  so every shot reads all zeros. See {doc}`rules`.
+- **S1 covers loading on a circuit.** `qc.from_qasm_str(...)`,
+  `from_qasm_file` and `from_instructions` build and return a new circuit;
+  calling one on `qc` and dropping the result is now an S1 problem.
+  Circuits loaded from QASM are recorded instruction by instruction, so the
+  structure checks read them too.
+- **Fewer wrong findings.** A circuit passed to `compose(..., inplace=True)`
+  counts as used (S1). S3 skips a gate that also acts on a qubit measured
+  later. S5 needs a line that put a separate gate on each other qubit.
+  Resets on qubits nothing has touched no longer make a circuit dynamic, so
+  P3 and P5 check it.
+- **An evaluation on real bugs.** {doc}`evaluation` runs the checks on the
+  Bugs4Q benchmark: 5 of its 5 silent bugs are caught, with no wrong finding
+  on a fixed script.
+- **Run files are schema 3.** 1.1 reads run files from 1.0; 1.0 cannot read
+  files written by 1.1 and says to upgrade.
+
+## 1.0
 
 **1.0 is a breaking release.** It is a rewrite, not an update of 0.2: code
 written against 0.2's Python API, CLI options or MCP tools stops working.
@@ -8,7 +33,7 @@ If you need 0.2 unchanged, pin it:
 pip install "qisdebug<1"
 ```
 
-## Why it changed
+### Why it changed
 
 0.2 recorded everything that happened to a circuit and let you replay it.
 Used on real code, replay did not find bugs: the record was complete, but
@@ -16,7 +41,7 @@ nothing in it said which event was wrong. 1.0 keeps the recording and
 reports **findings** instead: short statements of what looks wrong, with
 the numbers behind them and the line of your own code that caused it.
 
-## What breaks
+### What breaks
 
 | Area | 0.2 | 1.0 | What to do |
 | --- | --- | --- | --- |
@@ -33,7 +58,7 @@ the numbers behind them and the line of your own code that caused it.
 The full mapping from each 0.2 name to its 1.0 replacement is in
 {doc}`migration`.
 
-## What's new
+### What's new
 
 - **Findings.** After a run, `qisdebug run` prints what looks wrong, with
   the line that caused it. The checks come in four groups: circuit
@@ -76,7 +101,7 @@ The full mapping from each 0.2 name to its 1.0 replacement is in
 - **Secrets stay out.** Run files never hold environment variables, service
   or job objects, or token-like strings; there is no switch to turn this off.
 
-## Check ids from pre-releases
+### Check ids from pre-releases
 
 Development builds before `1.0.0b1` used other check ids (R1–R9, A1, A2,
 D1). Run files recorded with them are upgraded when read; see {doc}`rules`.

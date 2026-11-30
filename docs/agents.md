@@ -14,7 +14,7 @@ algorithm comes from expectations the agent writes.
 ## The MCP server
 
 ```bash
-pip install --pre "qisdebug[mcp]"
+pip install "qisdebug[mcp]"
 qisdebug-mcp --root /path/to/project
 ```
 

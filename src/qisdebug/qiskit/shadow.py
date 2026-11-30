@@ -194,7 +194,7 @@ def _distribution(
         return state
     clbits = sorted(measurement)
     if not clbits:
-        return {}
+        return {_count_key(circuit, {}): 1.0} if circuit.num_clbits else {}
     probabilities = np.asarray(
         state.probabilities(qargs=[position[measurement[c]] for c in clbits])
     )

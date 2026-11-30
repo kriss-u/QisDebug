@@ -48,7 +48,17 @@ PRIMITIVES: tuple[tuple[str, str, Kind], ...] = (
     ("qiskit_aer.primitives", "SamplerV2", "sampler"),
     ("qiskit_aer.primitives", "EstimatorV2", "estimator"),
 )
-IDEAL = frozenset({"BasicSimulator", "StatevectorSampler", "StatevectorEstimator", "AerSimulator"})
+IDEAL = frozenset(
+    {
+        "BasicSimulator",
+        "StatevectorSampler",
+        "StatevectorEstimator",
+        "AerSimulator",
+        "QasmSimulator",
+        "StatevectorSimulator",
+        "UnitarySimulator",
+    }
+)
 OPTION_KEYS = ("shots", "seed_simulator", "method", "memory", "seed")
 
 
@@ -101,10 +111,14 @@ def layout_applied(observable: Any) -> bool:
     return bool(getattr(observable, LAYOUT_TAG, False)) or id(observable) in _mapped
 
 
-def describe_backend(backend: Any) -> Backend:
-    """Return what the run model needs to know about ``backend``."""
+def describe_backend(backend: Any, run_options: dict[str, Any] | None = None) -> Backend:
+    """Return what the run model needs to know about ``backend``.
+
+    A noise model passed to ``run`` itself makes the run noisy, as one set
+    on the backend does.
+    """
     cls = type(backend).__name__
-    noise_model = _option(backend, "noise_model")
+    noise_model = (run_options or {}).get("noise_model", _option(backend, "noise_model"))
     noisy = noise_model is not None or cls == "GenericBackendV2"
     name = convert.backend_name(backend)
     return Backend(
@@ -173,7 +187,7 @@ def _backend_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
                         id=new_id(),
                         kind="backend",
                         at=site[0],
-                        backend=describe_backend(self),
+                        backend=describe_backend(self, kwargs),
                         options=options,
                         items=[
                             _item(context, c, site[0], shots if isinstance(shots, int) else None)

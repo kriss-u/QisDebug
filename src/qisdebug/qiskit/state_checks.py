@@ -5,7 +5,10 @@
   entangled with is lost. Uncomputing the qubit first is what was meant.
 * **S9** no gate before the circuit's first measurement changes the state
   (warning): every shot reads all zeros. Gates controlled by qubits still
-  in ``|0>`` are the usual cause.
+  in ``|0>`` are the usual cause, so a circuit of single-qubit gates alone
+  (a ``z`` on ``|0>`` shown on purpose) is not reported. Neither is one
+  input of several: when the program also ran the same gates after ``x``
+  gates that prepare another input, the all-zeros case is meant.
 
 Both start from the all-zeros state and stop at the first measurement, so
 they say nothing about a circuit after it measures.
@@ -19,12 +22,14 @@ import numpy as np
 
 from ..core.adapter import Amplitudes, Instruction, Skip
 from ..core.checks import CheckContext, CheckResult, Detail, make_finding
-from ..core.model import Execution, ExecItem, FindingTarget, Op, SourceLoc
+from ..core.model import Execution, ExecItem, Finding, FindingTarget, Op, SourceLoc
 from .equivalence import DYNAMIC, fresh_reset
 
 PURE = 1 - 1e-9
 SAME = 1 - 1e-9
 NOT_GATES = frozenset({"barrier", "delay"})
+
+Body = tuple[tuple[str, tuple[int, ...]], ...]
 
 
 def _ran(context: CheckContext) -> Iterator[tuple[Execution, ExecItem, str, list[Instruction]]]:
@@ -159,12 +164,67 @@ def _controlled(name: str) -> bool:
     return name.startswith(("c", "mc"))
 
 
+def _body(instructions: list[Instruction]) -> Body:
+    """Return a circuit's gates other than ``x``: what it does once its input is prepared."""
+    return tuple(
+        (i.name, tuple(i.qubits)) for i in instructions if i.name != "x" and i.name not in NOT_GATES
+    )
+
+
+def _other_inputs(ran: list[tuple[Execution, ExecItem, str, list[Instruction]]]) -> set[Body]:
+    """Return the gate bodies some circuit that ran used with ``x`` gates preparing an input."""
+    return {
+        _body(instructions)
+        for _, _, _, instructions in ran
+        if any(i.name == "x" for i in instructions)
+    }
+
+
+def _idle_candidate(instructions: list[Instruction], prepared: set[Body]) -> list[int] | None:
+    """Return the gates S9 should test in a circuit, or None if it is not one S9 reports on."""
+    gates = _gates_before_measuring(instructions)
+    if not gates or all(len(instructions[p].qubits) < 2 for p in gates):
+        return None
+    if _body(instructions) in prepared:
+        return None
+    return gates
+
+
+def _idle_finding(
+    execution: Execution,
+    program: str,
+    at: SourceLoc | None,
+    instructions: list[Instruction],
+    gates: list[int],
+) -> Finding:
+    """Return the S9 finding for a circuit whose ``gates`` leave the state unchanged."""
+    cause = (
+        ", each controlled by a qubit still in |0>"
+        if all(_controlled(instructions[p].name) for p in gates)
+        else ""
+    )
+    message = (
+        f"none of the circuit's {len(gates)} gate(s) changes its state{cause}, "
+        "so every shot reads all zeros"
+    )
+    detail = Detail(
+        related=[loc for loc in (execution.at,) if loc],
+        next_step="Prepare the qubits first (an `h` or `x` on the controls), "
+        "or check which qubits the gates act on.",
+        target=FindingTarget(program=program, op_start=gates[0], op_end=gates[-1]),
+        evidence={"gates": len(gates)},
+    )
+    return make_finding("S9", "warning", message, at, detail)
+
+
 def idle_circuit(context: CheckContext) -> CheckResult:
     """S9: no gate before the first measurement changes the state, so every shot is all zeros."""
     result = CheckResult()
-    for execution, item, data, instructions in _ran(context):
-        gates = _gates_before_measuring(instructions)
-        if not gates:
+    ran = list(_ran(context))
+    prepared = _other_inputs(ran)
+    for execution, item, data, instructions in ran:
+        gates = _idle_candidate(instructions, prepared)
+        if gates is None:
             continue
         program, first = _op_at(context, item, gates[0])
         at: SourceLoc | None = first.at if first else execution.at
@@ -172,26 +232,8 @@ def idle_circuit(context: CheckContext) -> CheckResult:
         changed, skipped = _changes(context, data, gates)
         if skipped is not None:
             result.skipped.append(skipped)
-            continue
-        if changed:
-            continue
-        cause = (
-            ", each controlled by a qubit still in |0>"
-            if all(_controlled(instructions[p].name) for p in gates)
-            else ""
-        )
-        message = (
-            f"none of the circuit's {len(gates)} gate(s) changes its state{cause}, "
-            "so every shot reads all zeros"
-        )
-        detail = Detail(
-            related=[loc for loc in (execution.at,) if loc],
-            next_step="Prepare the qubits first (an `h` or `x` on the controls), "
-            "or check which qubits the gates act on.",
-            target=FindingTarget(program=program, op_start=gates[0], op_end=gates[-1]),
-            evidence={"gates": len(gates)},
-        )
-        result.findings.append(make_finding("S9", "warning", message, at, detail))
+        elif not changed:
+            result.findings.append(_idle_finding(execution, program, at, instructions, gates))
     return result
 
 

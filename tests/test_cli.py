@@ -345,3 +345,32 @@ def test_the_release_build_writes_pep_440_versions() -> None:
     assert pep440("1.0.0-beta.2") == "1.0.0b2"
     assert pep440("1.1.0-rc.1") == "1.1.0rc1"
     assert pep440("1.0.0") == "1.0.0"
+
+
+COPIED_THEN_CRASHED = """
+from qiskit import QuantumCircuit
+qc = QuantumCircuit(1, 1)
+qc.h(0)
+spare = qc.copy()
+raise RuntimeError("stopped")
+"""
+
+DROPPED_THEN_CRASHED = """
+from qiskit import QuantumCircuit
+qc = QuantumCircuit(1, 1)
+qc.h(0)
+qc.inverse()
+qc.measure(0, 0)
+raise RuntimeError("stopped")
+"""
+
+
+def test_s1_waits_for_a_crashed_script_to_move_past_the_result(tmp_path: Path) -> None:
+    """A copy the script raised before using is not S1; a dropped inverse it moved past is."""
+    found = {}
+    for name, script in (("copied.py", COPIED_THEN_CRASHED), ("dropped.py", DROPPED_THEN_CRASHED)):
+        (tmp_path / name).write_text(script, encoding="utf-8")
+        summary = json.loads(run_cli(["run", "--json", name], cwd=tmp_path).stdout)
+        found[name] = {f["rule"] for f in summary["findings"]}
+    assert "S1" not in found["copied.py"]
+    assert "S1" in found["dropped.py"]

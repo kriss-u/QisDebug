@@ -28,6 +28,10 @@ from ..model import FindingTarget, Op, SourceLoc
 from .base import CheckContext, CheckResult, Detail, RunIndex, make_finding
 
 NOT_GATES = frozenset({"measure", "barrier", "delay"})
+# Simulator instructions that read the state rather than change it. Aer
+# names them ``save_*``; other SDKs' adapters record such instructions
+# under the same prefix.
+SAVES = "save_"
 DERIVING = {
     "compose": (
         "`compose()` returned a new circuit that is never used; "
@@ -81,9 +85,15 @@ def unused_result(context: CheckContext) -> CheckResult:
     """S1: a derived circuit that is never run, transpiled, composed, derived from or extended.
 
     Handing it to ``Statevector``, ``Operator`` and the like (a recorded
-    use) counts as using it.
+    use) counts as using it. When the script raised, a result it had no
+    chance to use yet is not reported: only one whose parent circuit the
+    program went on to extend, so it kept working with the original.
     """
     run = context.run
+    last_op: dict[str, int] = {}
+    for op in run.ops:
+        if op.origin != "derived":
+            last_op[op.program] = max(last_op.get(op.program, -1), op.index)
     used = {item.program for e in run.executions for item in e.items}
     used |= {use.program for use in run.uses}
     used |= {t.input for t in run.transpiles}
@@ -96,6 +106,8 @@ def unused_result(context: CheckContext) -> CheckResult:
             continue
         result.saw(edge.at)
         if edge.child in used or edge.child == edge.parent:
+            continue
+        if run.manifest.raised and last_op.get(edge.parent, -1) < edge.parent_version:
             continue
         detail = Detail(
             next_step=NEXT_STEPS.get(edge.via, "Use the returned circuit, or remove the call."),
@@ -148,6 +160,8 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
 
     A gate that also acts on a qubit measured later can (a `cx` whose
     control was measured still flips its target), so it is not reported.
+    Neither is a ``reset`` (returning a qubit to ``|0>`` once it has been
+    read is tidying up) or an instruction that saves the state.
     """
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
@@ -158,7 +172,7 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
                 for qubit in op.qubits:
                     last_measure[qubit] = position
         for position, op in enumerate(ops):
-            if op.name in NOT_GATES:
+            if op.name in NOT_GATES or op.name == "reset" or op.name.startswith(SAVES):
                 continue
             late = [q for q in op.qubits if q in last_measure and position > last_measure[q]]
             if late and all(last_measure.get(q, -1) < position for q in op.qubits):
@@ -244,11 +258,22 @@ def _separate_ops(ops: list[Op], line: tuple[str, int], qubits: list[int]) -> in
     )
 
 
+def _writes_bits(ops: list[Op], line: tuple[str, int]) -> bool:
+    """Return whether every gate from ``line`` is an ``x``: it writes a bit string."""
+    return all(
+        op.name == "x"
+        for op in ops
+        if op.at is not None and (op.at.file, op.at.line) == line and op.name not in NOT_GATES
+    )
+
+
 def untouched_measured_qubit(context: CheckContext) -> CheckResult:
     """S5: a measured qubit left out of a gate layer every other measured qubit got.
 
     The layer is one line that put a separate gate on each of the other
-    measured qubits, as a loop or a broadcast does.
+    measured qubits, as a loop or a broadcast does. A line of ``x`` gates
+    alone is not such a layer: ``qc.x([0, 1])`` before measuring three
+    qubits writes the bit string ``011``, and the 0 is meant.
     """
     result = CheckResult()
     for program_id, ops in _measured_programs(context.index):
@@ -263,7 +288,7 @@ def untouched_measured_qubit(context: CheckContext) -> CheckResult:
                 for line in (
                     set.intersection(*(touched[q] for q in present)) if len(present) >= 2 else set()
                 )
-                if _separate_ops(ops, line, present) >= 2
+                if _separate_ops(ops, line, present) >= 2 and not _writes_bits(ops, line)
             }
             if not missing or not shared:
                 continue

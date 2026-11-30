@@ -6,6 +6,7 @@ without importing the registry that imports the rule modules.
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -152,6 +153,12 @@ class RunIndex:
         limit = item.version if item.version is not None else len(ops)
         return item.program, [op for op in ops if op.index < limit]
 
+    def added_after_transpile(self, item: ExecItem) -> bool:
+        """Return whether the program added instructions to a transpiled circuit before it ran."""
+        limit = item.version if item.version is not None else math.inf
+        ops = self.ops.get(item.program or "", [])
+        return any(op.origin != "derived" and op.index < limit for op in ops)
+
     def submitted_items(self) -> list[tuple[Execution, int, ExecItem]]:
         """Return every item sent to run, whether or not its results came back."""
         return [
@@ -195,10 +202,17 @@ class CheckContext:
         """Return the bytes of the circuit as built behind an executed item.
 
         For a transpiled circuit that is the transpile's input, so a
-        transpiler or layout fault shows as a difference from it.
+        transpiler or layout fault shows as a difference from it. When the
+        program added instructions to the transpiled circuit itself (a
+        ``measure_all()`` on the result, say), the input lacks them, so the
+        circuit that ran is the one it built.
         """
         transpile = self.index.transpile_by_output.get(item.program or "")
-        if transpile is not None and transpile.input_b64 is not None:
+        if (
+            transpile is not None
+            and transpile.input_b64 is not None
+            and not self.index.added_after_transpile(item)
+        ):
             return transpile.input_b64
         return item.circuit_b64
 

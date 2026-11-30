@@ -154,3 +154,17 @@ def test_qpy_round_trip_matches_qiskit() -> None:
     data = run.executions[0].items[0].circuit_b64
     assert data is not None and circuit_from_b64(data) == qc
     assert qpy.QPY_VERSION >= 10
+
+
+def test_a_noise_model_passed_to_run_makes_the_run_noisy() -> None:
+    """``AerSimulator().run(qc, noise_model=...)`` is not an ideal run, so P3 and P4 skip it."""
+    aer = pytest.importorskip("qiskit_aer")
+    noise = pytest.importorskip("qiskit_aer.noise")
+
+    def body() -> None:
+        model = noise.NoiseModel()
+        model.add_all_qubit_quantum_error(noise.depolarizing_error(0.2, 1), ["h"])
+        aer.AerSimulator().run(_bell(), shots=50, noise_model=model).result().get_counts()
+
+    (execution,) = record(body).executions
+    assert execution.backend.noisy and not execution.backend.ideal

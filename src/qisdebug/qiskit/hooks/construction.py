@@ -27,6 +27,7 @@ from ...core.model import LineageVia, Use
 from . import Reentry, active
 
 _probe = {"hits": 0}
+_circuit_class: dict[str, Any] = {}
 
 DERIVATIONS: tuple[tuple[str, LineageVia], ...] = (
     ("copy", "copy"),
@@ -50,6 +51,7 @@ def probe_hits() -> int:
 
 def install(circuit_cls: Any) -> tuple[bool, list[str]]:
     """Patch ``circuit_cls``; return whether appends are recorded and which targets were missing."""
+    _circuit_class["class"] = circuit_cls
     missing: list[str] = []
     applied = False
     for attribute in ("append", "_append"):
@@ -68,6 +70,13 @@ def install(circuit_cls: Any) -> tuple[bool, list[str]]:
     return applied, missing
 
 
+def _appended_circuit(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> Any:
+    """Return the circuit passed to ``append`` as the instruction, or None for a gate."""
+    operation = args[0] if args else kwargs.get("instruction")
+    circuit_cls = _circuit_class.get("class")
+    return operation if circuit_cls is not None and isinstance(operation, circuit_cls) else None
+
+
 def _append_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(original)
     def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -83,6 +92,17 @@ def _append_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
             try:
                 site = context.append_site(self, frame)
                 if site is not None:
+                    appended = _appended_circuit(args, kwargs)
+                    if appended is not None:
+                        appended_id = context.ensure_program(appended, site[0])
+                        context.recorder.add_use(
+                            Use(
+                                program=appended_id,
+                                version=context.recorder.version(appended_id),
+                                via="append",
+                                at=site[0],
+                            )
+                        )
                     program_id = context.ensure_program(self, site[0], baseline=before)
                     context.refresh_width(self, program_id)
                     context.record_instructions(self, program_id, before, site, "append")

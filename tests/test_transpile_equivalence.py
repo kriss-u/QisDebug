@@ -178,3 +178,21 @@ def test_resets_before_any_gate_do_not_make_a_circuit_dynamic() -> None:
     qc.measure([0, 1, 2], [0, 1, 2])
     verdict = equivalence.compare(qc, transpile(qc, LINE, seed_transpiler=1), BUDGET)
     assert isinstance(verdict, equivalence.Verdict) and verdict.equivalent
+
+
+def test_a_multi_controlled_gate_built_with_an_idle_helper_qubit_is_equivalent() -> None:
+    """Qiskit may build an ``mcx`` with an idle qubit as a helper, since it starts at ``|0>``.
+
+    A comparison on random inputs called these transpiles broken (found in
+    the LintQ programs); runs start from all zeros, so they are not.
+    """
+    from qiskit.providers.basic_provider import BasicSimulator
+
+    for measure in (True, False):
+        qc = QuantumCircuit(5, 1)
+        qc.h([0, 1, 2])
+        qc.mcx([0, 1, 2], 3)
+        if measure:
+            qc.measure(3, 0)
+        verdict = equivalence.compare(qc, transpile(qc, BasicSimulator()), BUDGET)
+        assert isinstance(verdict, equivalence.Verdict) and verdict.equivalent, verdict

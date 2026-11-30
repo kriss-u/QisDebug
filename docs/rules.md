@@ -39,15 +39,15 @@ Every view lists findings and coverage under these group names:
 
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
-| S1 Unused derived circuit | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power`, or by `from_qasm_str`, `from_qasm_file` or `from_instructions` called on a circuit (which leaves that circuit unchanged), is never used afterwards: not run, transpiled, composed, drawn, derived from, or read by `Statevector`, `DensityMatrix`, `Operator`, `Clifford` or `to_gate`/`to_instruction` | Program lineage: which circuit came from which call | p01, p19 |
+| S1 Unused derived circuit | problem | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse` or `power`, or by `from_qasm_str`, `from_qasm_file` or `from_instructions` called on a circuit (which leaves that circuit unchanged), is never used afterwards: not run, transpiled, composed, drawn, derived from, appended (`qc.append(sub.inverse(), ...)`), or read by `Statevector`, `DensityMatrix`, `Operator`, `Clifford` or `to_gate`/`to_instruction`. When the script raised, only a result whose parent circuit it went on to extend is reported: a copy it crashed before using is not | Program lineage: which circuit came from which call | p01, p19 |
 | S2 Second register from measure_all | warning | `measure_all()` on a circuit that already had classical bits; Qiskit adds a second register and count keys become `"00 00"` | Classical bit count at the call | p03 |
-| S3 Gate after final measurement | warning | A gate acts on a qubit after its last measurement, and on no qubit measured later, so it cannot change any result (a `cx` whose measured control flips a qubit measured later is not reported) | Loop-resolved qubit indices per op | p06 |
+| S3 Gate after final measurement | warning | A gate acts on a qubit after its last measurement, and on no qubit measured later, so it cannot change any result (a `cx` whose measured control flips a qubit measured later is not reported). A `reset` after the last measurement, and simulator instructions that save the state (`save_statevector`), are not gates here | Loop-resolved qubit indices per op | p06 |
 | S4 Overwritten classical bit | warning | A classical bit is written by two measurements with nothing reading it in between, so the first result is lost | Resolved clbit indices | p07 |
-| S5 Measured qubit never touched | warning | A measured qubit no gate touched, while one line put a separate gate on each of the qubits measured with it, as a loop one turn short leaves it (a single two-qubit gate is not such a line) | Resolved indices and the line that added each op | p05 |
+| S5 Measured qubit never touched | warning | A measured qubit no gate touched, while one line put a separate gate on each of the qubits measured with it, as a loop one turn short leaves it (a single two-qubit gate is not such a line, and neither is a line of `x` gates alone: `qc.x([0, 1])` before measuring three qubits writes the bit string `011`) | Resolved indices and the line that added each op | p05 |
 | S6 Parameters bound by position | warning | Positional `assign_parameters([...])` where the parameters were created in a different order than the alphabetical order Qiskit binds in | Parameter objects and their creation order | p02 |
 | S7 Observable not mapped to the layout | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
 | S8 Reset of an entangled qubit | warning | A `reset` on a qubit that is entangled with others (its reduced state is mixed) before the circuit's first measurement; the reset acts like measuring it, so their superposition is lost. Resetting a qubit nothing has touched, or one returned to a product state, is not reported | Exact state just before the reset | p17 |
-| S9 Circuit that does nothing | warning | No gate before the circuit's first measurement changes its state, so every shot reads all zeros; usually controlled gates whose controls are still in \|0⟩. A circuit followed by its inverse changes the state on the way and is not reported | Exact state after each gate, until one changes it | p18 |
+| S9 Circuit that does nothing | warning | No gate before the circuit's first measurement changes its state, so every shot reads all zeros; usually controlled gates whose controls are still in \|0⟩. A circuit followed by its inverse changes the state on the way and is not reported. Neither is a circuit of single-qubit gates only (a `z` on \|0⟩ shown on purpose), or one input of several: when the program also ran the same gates after `x` gates that prepare another input (a truth table, an oracle tried on each input), the all-zeros row is meant | Exact state after each gate, until one changes it | p18 |
 
 ## P: What ran
 
@@ -55,14 +55,17 @@ Every view lists findings and coverage under these group names:
 | --- | --- | --- | --- | --- |
 | P1 Gates added after transpile | problem | Gates were added to a circuit after it was transpiled, and the transpiled copy without them is what ran | Lineage plus the version of the source that each run used | p08 |
 | P2 Transpiled for a different backend | problem / warning | A circuit transpiled for one backend ran on another: it uses qubit pairs or gates the second one lacks (problem), or the targets merely differ (warning). Backends are compared by coupling map and basis gates, never by name | The transpile target and the executing backend's target | p09 |
-| P3 Impossible or unlikely counts | problem | An ideal backend returned an outcome the circuit cannot produce (exact probability below 1e-12). For a transpiled circuit the reference is the circuit as it was when transpiled, so a transpiler or layout fault shows here | Shadow simulation of the recorded circuit | none (n01 for the skip) |
+| P3 Impossible or unlikely counts | problem | An ideal backend returned an outcome the circuit cannot produce (exact probability below 1e-12). For a transpiled circuit the reference is the circuit as it was when transpiled, so a transpiler or layout fault shows here; instructions the program added to the transpiled circuit itself (a `measure_all()` on the result) are part of the reference. Classical bits nothing measures read 0. A noise model passed to `run` makes the run noisy, and P3 skips it | Shadow simulation of the recorded circuit | none (n01 for the skip) |
 | P4 Counts that do not fit the circuit | warning | The counts are far less likely than shot noise allows under the exact distribution (G-test, alpha 1e-3, Holm-corrected across executions) | Shadow simulation and the counts | none |
 | P5 Transpiled circuit does something else | problem | The circuit a transpile (`transpile()` or any `PassManager.run`) returned does not do what the circuit it was given does. The finding names the first pass after which they differ | The transpile's input and output, and the snapshots kept for passes that changed the circuit | p14 |
 | P6 Gates added after the run | warning | Instructions were added to a circuit after its last run, and nothing ran, transpiled or used the circuit again, so the results came from the circuit without them (a barrier alone does not count) | The version of the circuit each run used, and the line of each later instruction | p16 |
 
-P5 compares the two circuits on three random product states, simulating
-only the qubits either one touches. Inputs go onto the qubits the initial
-layout chose, with ancillas at `|0⟩`:
+P5 runs the two circuits from the all-zeros state, the one input a run
+has, simulating only the qubits either one touches. Each qubit starts where
+the initial layout put it, with ancillas at `|0⟩`. (A stricter comparison on
+other inputs would call correct transpiles broken: the transpiler may build
+a multi-controlled gate with an idle qubit as a helper, because that qubit
+starts at `|0⟩`.)
 
 - A circuit that ends in measurements is compared by its outcome
   distribution over the classical bits. The transpiler may drop diagonal

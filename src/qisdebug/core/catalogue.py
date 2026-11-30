@@ -112,7 +112,7 @@ CATALOGUE: dict[str, CheckInfo] = {
     "P5": CheckInfo(
         "Transpiled circuit does something else",
         "The circuit a transpile returned does not do what the circuit it was given does "
-        "(compared on random inputs, up to global phase and layout).",
+        "(compared from the all-zeros start, up to global phase and layout).",
         "transpile",
         "transpiles",
     ),

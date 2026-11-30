@@ -378,3 +378,108 @@ def test_from_qasm_str_on_a_circuit_with_its_result_dropped_is_s1() -> None:
 
     assert [rule for rule, _ in rules(record_and_analyze(dropped))] == ["S1"]
     assert "S1" not in [rule for rule, _ in rules(record_and_analyze(assigned))]
+
+
+def test_a_circuit_that_never_measures_reads_all_zeros_without_p3() -> None:
+    """Classical bits nothing writes read 0, so all-zeros counts are what the circuit gives."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.cx(0, 1)
+        _run(transpile(qc, SIM))
+
+    run = record_and_analyze(body)
+    assert "P3" not in {rule for rule, _ in rules(run)}
+    assert run.coverage.checks["P3"].startswith("ok")
+
+
+def test_measurements_added_to_a_transpiled_circuit_are_part_of_what_p3_checks() -> None:
+    """``measure_all()`` on transpile's result is compared with that circuit, not the input."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2)
+        qc.h(0)
+        qc.cx(0, 1)
+        isa = transpile(qc, SIM)
+        isa.measure_all()
+        _run(isa)
+
+    run = record_and_analyze(body)
+    assert "P3" not in {rule for rule, _ in rules(run)}
+    assert run.coverage.checks["P3"].startswith("ok")
+
+
+def test_a_circuit_passed_to_append_is_used() -> None:
+    """``qc.append(sub.inverse(), ...)`` uses the inverse (found in the LintQ programs)."""
+
+    def body() -> None:
+        sub = QuantumCircuit(2)
+        sub.h(0)
+        sub.cx(0, 1)
+        qc = QuantumCircuit(2, 2)
+        qc.append(sub, [0, 1])
+        qc.append(sub.inverse(), [0, 1])
+        qc.measure([0, 1], [0, 1])
+        _run(transpile(qc, SIM))
+
+    run = record_and_analyze(body)
+    assert "S1" not in [rule for rule, _ in rules(run)]
+    assert [use.via for use in run.uses] == ["append", "append"]
+
+
+def test_x_gates_writing_a_bit_string_are_not_s5() -> None:
+    """``qc.x([0, 1])`` then measuring three qubits encodes ``011`` (the Qiskit textbook)."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3, 3)
+        qc.x([0, 1])
+        qc.measure([0, 1, 2], [0, 1, 2])
+        _run(qc)
+
+    assert "S5" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_reset_and_save_instructions_after_the_last_measurement_are_not_s3() -> None:
+    """Resetting a qubit once it is read, or saving the state, cannot be a misplaced gate."""
+    aer = pytest.importorskip("qiskit_aer")
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.cx(0, 1)
+        qc.measure([0, 1], [0, 1])
+        qc.reset(1)
+        qc.append(aer.library.SaveStatevector(2), [0, 1])
+        aer.AerSimulator().run(qc, shots=100, seed_simulator=3).result().get_counts()
+
+    assert "S3" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_single_qubit_gates_that_leave_zero_alone_are_not_s9() -> None:
+    """``z`` (or ``t`` then ``tdg``) on ``|0>`` is shown on purpose; only controlled gates count."""
+
+    def body() -> None:
+        qc = QuantumCircuit(1, 1)
+        qc.t(0)
+        qc.tdg(0)
+        qc.measure(0, 0)
+        _run(qc)
+
+    assert "S9" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_the_all_zeros_input_of_a_truth_table_is_not_s9() -> None:
+    """A program that runs one circuit per input means the ``00`` row to read 0."""
+
+    def body() -> None:
+        for bits in ("00", "01", "10", "11"):
+            qc = QuantumCircuit(3, 1)
+            for qubit, bit in enumerate(bits):
+                if bit == "1":
+                    qc.x(qubit)
+            qc.ccx(0, 1, 2)
+            qc.measure(2, 0)
+            _run(qc)
+
+    assert "S9" not in [rule for rule, _ in rules(record_and_analyze(body))]

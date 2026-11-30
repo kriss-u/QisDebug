@@ -1,7 +1,7 @@
 """A small statevector simulator: apply gates to amplitudes, with Aer for long runs.
 
 The shadow steps states along a circuit with it, and the transpile
-equivalence check pushes random inputs through two circuits. Short runs
+equivalence check runs two circuits from the all-zeros state. Short runs
 apply each gate's matrix here, which can be stopped between gates; long
 ones go to Aer when it is installed, which fuses gates and uses every core.
 """

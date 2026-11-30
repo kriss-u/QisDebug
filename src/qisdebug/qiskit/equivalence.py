@@ -1,19 +1,21 @@
 """Whether a transpiled circuit does what its source does, and which pass broke it.
 
-Two circuits are compared by what they do to a few random product states,
-simulating only the qubits that matter. A transpiled circuit lives on
-physical qubits: each input goes onto the qubits its initial layout chose,
-and ancillas start at ``|0>``.
+Two circuits are compared by what they do to the all-zeros state, the one
+input a run ever has, simulating only the qubits that matter. A transpiled
+circuit lives on physical qubits: each qubit starts where its initial layout
+put it, and ancillas start at ``|0>`` too. Comparing on other inputs would
+be stricter than a run needs and wrong for correct transpiles: the
+transpiler may build a multi-controlled gate with an idle qubit as a helper,
+because that qubit is known to start at ``|0>``.
 
 * A circuit that ends in measurements is compared by what the measurements
   can see: the distribution over its classical bits, read from whichever
   qubit each bit measures. The transpiler may legally drop diagonal gates
   before a measurement or remove a final swap by measuring the other qubit,
   which changes the state but no outcome.
-* A circuit without measurements is compared state for state, reading each
-  qubit where the final layout says it ended, with the ancillas back at
-  ``|0>``. Agreement on several generic inputs means the circuits agree up
-  to a global phase.
+* A circuit without measurements is compared state for state, up to a
+  global phase, reading each qubit where the final layout says it ended,
+  with the ancillas back at ``|0>``.
 
 Circuits that measure part way, reset or branch are skipped as dynamic.
 """
@@ -29,8 +31,6 @@ from ..core.adapter import Amplitudes, Skip
 from ..core.budget import Budget
 from . import statevector
 
-TRIALS = 3
-SEED = 20261128
 TOLERANCE = 1e-6
 IGNORED = frozenset({"barrier", "delay"})
 DYNAMIC = frozenset(
@@ -206,20 +206,18 @@ def _renumbered(circuit: _Unitary, position: dict[int, int]) -> _Unitary:
 def _simulate(
     left: _Unitary, right: _Unitary, placed: tuple[list[int], list[int]], budget: Budget
 ) -> Verdict | Skip:
-    """Push random product states through both circuits and compare the results."""
+    """Run the all-zeros state through both circuits and compare the results."""
     setup = _setup(left, right, placed, budget)
     if isinstance(setup, Skip):
         return setup
-    rng = np.random.default_rng(SEED)
-    for _ in range(TRIALS):
-        difference = _trial(setup, [_random_qubit(rng) for _ in setup.starts])
-        if difference:
-            return Verdict(equivalent=False, difference=difference)
+    difference = _trial(setup, [_ZERO for _ in setup.starts])
+    if difference:
+        return Verdict(equivalent=False, difference=difference)
     return Verdict(equivalent=True)
 
 
 def _trial(setup: _Setup, inputs: list[Amplitudes]) -> str:
-    """Run one random input through both circuits; return how they differ (empty if not)."""
+    """Run one input through both circuits; return how they differ (empty if not)."""
     source, target = setup.source, setup.target
     expected = statevector.run(_product(inputs), source.gates, source.width, setup.use_aer)
     placed = dict(zip(setup.starts, inputs))
@@ -231,13 +229,13 @@ def _trial(setup: _Setup, inputs: list[Amplitudes]) -> str:
         distance = float(np.abs(wanted - got).sum()) / 2
         if distance > TOLERANCE:
             return (
-                "on a random input its measured outcomes differ from the built circuit's "
+                "its measured outcomes differ from the built circuit's "
                 f"(total variation distance {distance:.3f})"
             )
         return ""
     overlap = abs(complex(np.vdot(_embed(expected, setup.ends, target.width), actual)))
     if overlap < 1 - TOLERANCE:
-        return f"on a random input its output overlaps the built circuit's by {overlap:.3f}"
+        return f"its output state overlaps the built circuit's by {overlap:.3f}"
     return ""
 
 
@@ -256,12 +254,6 @@ def _clbit_distribution(state: Amplitudes, qubits: list[int], width: int) -> Amp
 
 
 _ZERO = np.array([1, 0], dtype=np.complex128)
-
-
-def _random_qubit(rng: np.random.Generator) -> Amplitudes:
-    """Return a random single-qubit state."""
-    vector = rng.normal(size=2) + 1j * rng.normal(size=2)
-    return np.asarray(vector / np.linalg.norm(vector), dtype=np.complex128)
 
 
 def _product(qubits: list[Amplitudes]) -> Amplitudes:

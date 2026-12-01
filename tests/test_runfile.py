@@ -82,6 +82,15 @@ def test_latest_breaks_a_time_tie_by_name(tmp_path: Path) -> None:
     assert runfile.latest(tmp_path) == later
 
 
+def test_schema_3_files_read_as_they_are(tmp_path: Path) -> None:
+    """Schema 4 only added ``Read.creg``, so a schema 3 file reads unchanged."""
+    document = _run().model_dump(mode="json", by_alias=True)
+    document["schema"] = 3
+    path = tmp_path / "three.qdrun"
+    path.write_bytes(gzip.compress(json.dumps(document).encode("utf-8")))
+    assert runfile.read(path).manifest == _run().manifest
+
+
 def test_schema_1_files_are_upgraded_on_read(tmp_path: Path) -> None:
     """A schema 1 run (R/A/D ids, tiers) reads back with group ids and groups."""
     document = _run().model_dump(mode="json", by_alias=True)

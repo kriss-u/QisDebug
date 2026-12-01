@@ -118,6 +118,24 @@ class RunIndex:
         }
         self._resolved: dict[str, list[Op]] = {}
 
+    def transpile_of(self, program_id: str | None) -> Transpile | None:
+        """Return the transpile that produced ``program_id``, looking through copies of its output.
+
+        ``measure_all(inplace=False)`` and ``copy()`` on a transpiled circuit
+        run a copy of the transpile's output, which still ran what was
+        transpiled.
+        """
+        seen: set[str] = set()
+        current = program_id
+        while current is not None and current not in seen:
+            transpile = self.transpile_by_output.get(current)
+            if transpile is not None:
+                return transpile
+            seen.add(current)
+            edge = self.parents.get(current)
+            current = edge.parent if edge is not None and edge.via == "copy" else None
+        return None
+
     def resolved_ops(self, program_id: str) -> list[Op]:
         """Return a program's ops with copied and bound ops attributed to their original lines."""
         if program_id in self._resolved:
@@ -140,12 +158,13 @@ class RunIndex:
     def logical_ops(self, item: ExecItem) -> tuple[str, list[Op]] | None:
         """Return the built program behind an executed item and its ops as they were when it ran.
 
-        For a transpiled circuit this is the transpile's input at the
-        version that was transpiled; otherwise the executed program itself.
+        For a transpiled circuit, or a copy of one, this is the transpile's
+        input at the version that was transpiled; otherwise the executed
+        program itself.
         """
         if item.program is None:
             return None
-        transpile = self.transpile_by_output.get(item.program)
+        transpile = self.transpile_of(item.program)
         if transpile is not None:
             ops = self.resolved_ops(transpile.input)
             return transpile.input, [op for op in ops if op.index < transpile.input_version]
@@ -207,7 +226,7 @@ class CheckContext:
         ``measure_all()`` on the result, say), the input lacks them, so the
         circuit that ran is the one it built.
         """
-        transpile = self.index.transpile_by_output.get(item.program or "")
+        transpile = self.index.transpile_of(item.program)
         if (
             transpile is not None
             and transpile.input_b64 is not None

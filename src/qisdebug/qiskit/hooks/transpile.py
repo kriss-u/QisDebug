@@ -9,15 +9,19 @@ a callback can't report back.
 Each output becomes a new program linked to the input by a ``transpile``
 lineage edge that names the input's version, so later gates added to the
 input are distinguishable from what was transpiled. The target is taken from
-``transpile()``'s own arguments when the run came from there.
+``transpile()``'s own arguments when the run came from there, and otherwise
+from the arguments of the ``generate_preset_pass_manager`` call that built
+the pass manager, which the wrapper below tags it with.
 """
 
 from __future__ import annotations
 
 import functools
+import importlib
+import inspect
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from types import FrameType
 from typing import Any
 
@@ -30,11 +34,67 @@ from . import HookContext, Reentry, active, spec_of
 _TRANSPILE_FILE = "transpiler.py"
 
 
+_PRESET = "generate_preset_pass_manager"
+_PRESET_TAG = "_qisdebug_target"
+# Every namespace that holds its own reference to the function: patching one
+# does not change what ``from <module> import generate_preset_pass_manager``
+# gives in another.
+_PRESET_MODULES = (
+    "qiskit",
+    "qiskit.transpiler",
+    "qiskit.transpiler.preset_passmanagers",
+    "qiskit.transpiler.preset_passmanagers.generate_preset_pass_manager",
+    "qiskit.compiler.transpiler",
+)
+
+
 def install(pass_manager_cls: Any) -> tuple[bool, list[str]]:
-    """Patch ``PassManager.run``; return whether it applied and which targets were missing."""
-    if patches.patch(pass_manager_cls, "run", _run_wrapper):
-        return True, []
-    return False, ["PassManager.run"]
+    """Patch ``PassManager.run`` and ``generate_preset_pass_manager``.
+
+    Return whether ``run`` was patched and which targets were missing.
+    """
+    missing: list[str] = []
+    applied = patches.patch(pass_manager_cls, "run", _run_wrapper)
+    if not applied:
+        missing.append("PassManager.run")
+    tagged = False
+    for name in _PRESET_MODULES:
+        try:
+            module = importlib.import_module(name)
+        except ImportError:
+            continue
+        if getattr(module, _PRESET, None) is not None:
+            tagged = patches.patch(module, _PRESET, _preset_wrapper) or tagged
+    if not tagged:
+        missing.append(_PRESET)
+    return applied, missing
+
+
+def _preset_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
+    """Tag each pass manager it returns with the target it was built for."""
+    signature = inspect.signature(original)
+
+    @functools.wraps(original)
+    def generate(*args: Any, **kwargs: Any) -> Any:
+        manager = original(*args, **kwargs)
+        context = active()
+        if context is None:
+            return manager
+        try:
+            target = _target_from_arguments(signature.bind_partial(*args, **kwargs).arguments)
+            if target is not None:
+                setattr(manager, _PRESET_TAG, target)
+        except Exception as error:  # never let recording break the user's pass manager
+            context.recorder.hook_error("transpile", error)
+        return manager
+
+    return generate
+
+
+def _preset_target(manager: Any) -> Target | None:
+    """Return the target ``generate_preset_pass_manager`` tagged ``manager`` with, if any."""
+    target = getattr(manager, _PRESET_TAG, None)
+    return target if isinstance(target, Target) else None
 
 
 def _run_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
@@ -59,7 +119,11 @@ def _run_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
 
         with Reentry():
             records = _start_records(
-                context, items, site, _target_from_frames(frame), len(items) > 1
+                context,
+                items,
+                site,
+                _target_from_frames(frame) or _preset_target(self),
+                len(items) > 1,
             )
             chained = (
                 _chained_callback(context, records[0], callback) if len(items) == 1 else callback
@@ -153,18 +217,22 @@ def _target_from_frames(frame: FrameType | None) -> Target | None:
     while current is not None:
         code = current.f_code
         if code.co_name == "transpile" and code.co_filename.endswith(_TRANSPILE_FILE):
-            local = current.f_locals
-            target = local.get("target")
-            backend = local.get("backend")
-            if target is not None:
-                return convert.target_of(target, convert.backend_name(backend) if backend else None)
-            if backend is not None:
-                return convert.target_of(backend, convert.backend_name(backend))
-            return convert.target_from_arguments(
-                local.get("basis_gates"), local.get("coupling_map")
-            )
+            return _target_from_arguments(current.f_locals)
         current = current.f_back
     return None
+
+
+def _target_from_arguments(arguments: Mapping[str, Any]) -> Target | None:
+    """Describe the target a transpile was asked for: ``target``, else ``backend``, else bases."""
+    target = arguments.get("target")
+    backend = arguments.get("backend")
+    if target is not None:
+        return convert.target_of(target, convert.backend_name(backend) if backend else None)
+    if backend is not None:
+        return convert.target_of(backend, convert.backend_name(backend))
+    return convert.target_from_arguments(
+        arguments.get("basis_gates"), arguments.get("coupling_map")
+    )
 
 
 def _chained_callback(

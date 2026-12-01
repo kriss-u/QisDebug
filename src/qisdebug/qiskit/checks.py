@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+import re
+
 from ..core.adapter import Skip
 from ..core.checks import CheckContext, CheckResult, Detail, make_finding
 from ..core.checks.base import Evidence
@@ -50,7 +52,7 @@ def unmapped_observable(context: CheckContext) -> CheckResult:
         if execution.kind != "estimator":
             continue
         for item in execution.items:
-            transpile = context.index.transpile_by_output.get(item.program or "")
+            transpile = context.index.transpile_of(item.program)
             if transpile is None or item.observables_layout_applied is None:
                 continue
             result.saw(execution.at)
@@ -91,7 +93,7 @@ def target_mismatch(context: CheckContext) -> CheckResult:
     for execution in context.run.executions:
         backend_target = execution.backend.target
         for item in execution.items:
-            transpile = context.index.transpile_by_output.get(item.program or "")
+            transpile = context.index.transpile_of(item.program)
             if transpile is None or transpile.target is None or backend_target is None:
                 continue
             result.saw(execution.at)
@@ -115,6 +117,11 @@ def _unsupported(item: ExecItem, backend: Target) -> tuple[list[tuple[int, ...]]
     return missing_pairs, missing_gates
 
 
+def _short_class(cls: str) -> str:
+    """Drop module paths from a class name: ``Sampler(pkg.Fake)`` reads ``Sampler(Fake)``."""
+    return re.sub(r"[A-Za-z_][\w]*\.(?=[A-Za-z_])", "", cls)
+
+
 def _mismatch(
     execution: Execution, item: ExecItem, transpile: Transpile, backend: Target
 ) -> Finding | None:
@@ -130,7 +137,7 @@ def _mismatch(
             parts.append(f"qubit pairs {missing_pairs} it does not couple")
         if missing_gates:
             parts.append(f"gates {missing_gates} it does not support")
-        backend_name = execution.backend.cls.rsplit(".", 1)[-1]
+        backend_name = _short_class(execution.backend.cls)
         message = (
             f"the circuit was transpiled for a different target than {backend_name}, "
             f"and uses {' and '.join(parts)}"

@@ -8,8 +8,10 @@ as not attached, with the missing targets listed in the run's coverage.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 
 from ..core.adapter import Amplitudes, Evolved, InstallReport, Instruction, Skip, Tracked
 from ..core.budget import Budget
@@ -19,7 +21,7 @@ from ..core.model import Op, SourceLoc
 from ..core.recorder import Recorder
 from ..core.source import SourceLocator
 from . import checks, convert, hooks, shadow, state_checks
-from .compat import distribution_version, resolve
+from .compat import distribution_version, resolve, when_imported
 from .hooks import construction, execution, results, transpile, uses
 
 
@@ -27,6 +29,10 @@ class QiskitAdapter:
     """Implements :class:`qisdebug.core.adapter.Adapter` for Qiskit."""
 
     name = "qiskit"
+
+    def __init__(self) -> None:
+        """Start with nothing installed."""
+        self._stop_watching: Callable[[], None] | None = None
 
     def install(self, recorder: Recorder, locator: SourceLocator, config: Config) -> InstallReport:
         """Patch Qiskit and point the hooks at ``recorder``."""
@@ -56,13 +62,28 @@ class QiskitAdapter:
         report.missing.extend(missing)
         report.hooks["execution"] = applied
 
+        runtime = sys.modules.get(execution.RUNTIME_MODULE)
+        if runtime is None:
+            self._stop_watching = when_imported(
+                execution.RUNTIME_MODULE, lambda module: _attach_runtime(recorder, module)
+            )
+        else:
+            applied, missing = execution.install_runtime(runtime)
+            report.missing.extend(missing)
+            report.hooks["execution.ibm_runtime"] = applied
+
         result_cls = resolve("qiskit.result.result", "Result")
         counts_cls = resolve("qiskit.result.counts", "Counts")
         if result_cls is None or counts_cls is None:
             report.hooks["results"] = False
             report.missing.append("Result/Counts")
         else:
-            applied, missing = results.install(result_cls, counts_cls)
+            applied, missing = results.install(
+                result_cls,
+                counts_cls,
+                resolve("qiskit.primitives.containers.bit_array", "BitArray"),
+                resolve("qiskit.primitives.containers.sampler_pub_result", "SamplerPubResult"),
+            )
             report.missing.extend(missing)
             report.hooks["results"] = applied
 
@@ -80,6 +101,9 @@ class QiskitAdapter:
 
     def uninstall(self) -> None:
         """Detach the hooks from the session; the core restores the patches."""
+        if self._stop_watching is not None:
+            self._stop_watching()
+            self._stop_watching = None
         hooks.CONTEXT = None
 
     def sdk_version(self) -> str | None:
@@ -175,3 +199,13 @@ class QiskitAdapter:
             if version is not None:
                 found[name] = version
         return found
+
+
+def _attach_runtime(recorder: Recorder, module: ModuleType) -> None:
+    """Patch the IBM Runtime primitives once the user's program imports them."""
+    try:
+        applied, missing = execution.install_runtime(module)
+    except Exception as error:  # a changed runtime package is a coverage gap, not a crash
+        recorder.hook_error("execution", error)
+        applied, missing = False, [f"{execution.RUNTIME_MODULE} primitives"]
+    recorder.add_hooks({"execution.ibm_runtime": applied}, missing)

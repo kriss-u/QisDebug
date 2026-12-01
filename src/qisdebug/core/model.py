@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -277,12 +277,19 @@ class Execution(_Model):
 
 
 class Read(_Model):
-    """A counts key the user's code looked up."""
+    """A counts key the user's code looked up.
+
+    ``creg`` names the classical register a Sampler result's counts came
+    from (``data.meas.get_counts()``), whose keys hold only that register.
+    None means the key covers every register: Qiskit's ``Counts``, with a
+    space between registers, or ``join_data()``, without.
+    """
 
     execution: str
     item: int
     key: str
     at: SourceLoc
+    creg: str | None = None
 
 
 class Use(_Model):

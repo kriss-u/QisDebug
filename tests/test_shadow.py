@@ -10,6 +10,8 @@ import pytest
 from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
 from qiskit.circuit import Parameter
 
+from _helpers import two_registers
+
 from qisdebug.core.adapter import Skip
 from qisdebug.core.budget import Budget
 from qisdebug.core.config import Config
@@ -29,6 +31,12 @@ def test_keys_follow_qiskit_counts_layout() -> None:
     qc.measure(0, 0)
     qc.measure(1, 1)
     assert shadow.exact_distribution(_b64(qc), None, Budget(Config())) == {"0 1": 1.0}
+
+
+def test_a_qubit_measured_into_two_clbits_gives_both_its_value() -> None:
+    """Measuring q0 into a[0] and b[0] puts its value in both, instead of failing."""
+    qc = two_registers()
+    assert shadow.exact_distribution(_b64(qc), None, Budget(Config())) == {"01 1": 1.0}
 
 
 def test_idle_wires_are_not_simulated() -> None:

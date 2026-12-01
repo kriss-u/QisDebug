@@ -214,14 +214,30 @@ drawn in the terminal (the `tui` extra, which needs Textual):
 
 ## A bit-order misread
 
-Qiskit writes count keys with classical bit 0 on the **right**. A script
-that reads `counts["10"]` meaning "bit 0 is 1" reads the wrong outcome.
-qisdebug records the lookup and compares it with the exact probabilities:
+Qiskit's count keys are **little-endian**: read them right to left. The
+rightmost character is classical bit 0, so `"01"` means c[0]=1, c[1]=0. A
+script that reads `counts["10"]` meaning "bit 0 is 1" reads the wrong
+outcome. qisdebug records the lookup, compares it with the exact
+probabilities, and spells out the key you probably meant:
 
 ```text
-PROBLEM  C1  buggy.py:10  counts['10'] has ideal probability 0.00, but the bit-reversed
-                          key '01' has 1.00; Qiskit writes classical bit 0 on the right
+WARNING  C1  buggy.py:10  `counts['10']` can never occur, but `'01'` has ideal probability
+                          1.00: did you mean `'01'`? Qiskit count keys are little-endian, read
+                          right to left: `'01'` means c[0]=1, c[1]=0
 ```
+
+C1 is a warning, not a problem: from the lookup alone it cannot tell a
+misread from a deliberate check that an impossible outcome never happened.
+Code that also reads the reversed key (`'01'` here), such as a loop printing
+every outcome, is reading both and gets no warning.
+
+Count keys follow classical bits, not qubits. `measure_all()` measures qubit
+i into classical bit i, so there the two agree; measure qubit 0 into
+classical bit 2 and it shows up on the left.
+
+The same goes for a Sampler: `result[0].data.meas.get_counts()["10"]`
+is checked against register `meas`, and `result[0].join_data().get_counts()`
+against every register at once.
 
 Every state view says the same: basis labels put qubit 0 on the right, and
 the window's probability chart labels the order (`|q1 q0⟩`).
@@ -391,6 +407,15 @@ of your own.
   M-series, `python bench/overhead.py`: 1.6 µs per gate without recording).
   A script that builds 10,000 gates takes about 0.6 s longer; circuits
   built once and run many times barely notice.
+- **Runs are recorded** from Qiskit's `BasicSimulator` and
+  `GenericBackendV2`, Qiskit Aer's backends, and the V2 primitives of
+  Qiskit, Aer and IBM Runtime (`SamplerV2`, `EstimatorV2`, in local testing
+  mode or on a device). Circuits run on another provider's backend are
+  recorded as built and transpiled, but not the run itself, so the checks
+  that need what ran are skipped. On an IBM device qisdebug never submits
+  anything and never asks IBM for backend data, so the device's target is
+  recorded only if your code already loaded it, for example by
+  transpiling for that device.
 - **Dynamic circuits** (mid-circuit measurement, reset, control flow) and
   **noisy backends** are skipped by the exact checks, with the reason.
 - **Notebooks**: a finding's location is the kernel's temporary file for the

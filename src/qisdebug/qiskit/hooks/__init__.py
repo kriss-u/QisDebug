@@ -62,8 +62,10 @@ class HookContext:
         Walking outward from the append, every frame before the user's code
         must be qisdebug's own wrapper, a method of this same circuit or of a
         scope object wrapping it (Qiskit 2.x appends standard gates through
-        ``_OuterCircuitScopeInterface``, whose ``.circuit`` is the circuit), or
-        Qiskit's control-flow builder. Any other library frame means Qiskit is
+        ``_OuterCircuitScopeInterface``, whose ``.circuit`` is the circuit),
+        a method of the circuit this one was copied from (``measure_all(
+        inplace=False)`` copies, then measures the copy), or Qiskit's
+        control-flow builder. Any other library frame means Qiskit is
         building a circuit for its own use (a gate definition, ``to_gate``,
         ``copy``), which is not the user's construction.
         """
@@ -75,10 +77,24 @@ class HookContext:
             filename = code.co_filename
             if not filename.startswith(QISDEBUG_DIR) and _CONTROL_FLOW_DIR not in filename:
                 owner = current.f_locals.get("self")
-                if owner is not circuit and getattr(owner, "circuit", None) is not circuit:
+                if (
+                    owner is not circuit
+                    and getattr(owner, "circuit", None) is not circuit
+                    and not self._copied_from(circuit, owner)
+                ):
                     return None
             current = current.f_back
         return None
+
+    def _copied_from(self, circuit: Any, owner: Any) -> bool:
+        """Return whether ``circuit`` is a recorded copy of ``owner``."""
+        child = convert.program_id_of(circuit)
+        parent = convert.program_id_of(owner)
+        return (
+            child is not None
+            and parent is not None
+            and self.recorder.parent_of(child, "copy") == parent
+        )
 
     def ensure_program(
         self, circuit: Any, created_at: SourceLoc | None, baseline: int | None = None

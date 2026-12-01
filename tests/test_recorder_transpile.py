@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from qiskit import QuantumCircuit, transpile
 from qiskit.providers.fake_provider import GenericBackendV2
+from qiskit.transpiler import generate_preset_pass_manager
 
 from _helpers import record
 
@@ -47,6 +48,49 @@ def test_single_transpile_records_passes_layout_target_and_lineage() -> None:
     assert circuit_from_b64(record_.output_b64).count_ops() == holder[0].count_ops()
     (edge,) = [e for e in run.lineage if e.via == "transpile"]
     assert edge.parent == source.id and edge.child == record_.output and edge.parent_version == 3
+
+
+def test_a_preset_pass_manager_run_records_the_target_it_was_built_for() -> None:
+    """``generate_preset_pass_manager(backend=...).run`` records the backend's target."""
+    device = GenericBackendV2(3, coupling_map=[[0, 1], [1, 2]], seed=1)
+
+    def body() -> None:
+        import qiskit.transpiler
+
+        manager = qiskit.transpiler.generate_preset_pass_manager(
+            optimization_level=1, backend=device, seed_transpiler=3
+        )
+        manager.run(_ghz())
+
+    (record_,) = record(body).transpiles
+    assert record_.target is not None and record_.target.num_qubits == 3
+    assert record_.target.coupling == [(0, 1), (1, 2)]
+
+
+def test_a_preset_pass_manager_from_bases_records_them() -> None:
+    """Built from ``basis_gates`` and ``coupling_map``, the target is those two."""
+
+    def body() -> None:
+        import qiskit.transpiler
+
+        manager = qiskit.transpiler.generate_preset_pass_manager(
+            1, basis_gates=["cx", "rz", "sx", "x"], coupling_map=[[0, 1], [1, 2]]
+        )
+        manager.run(_ghz())
+
+    (record_,) = record(body).transpiles
+    assert record_.target is not None
+    assert record_.target.basis is not None and "cx" in record_.target.basis
+
+
+def test_generate_preset_pass_manager_is_restored_after_the_session() -> None:
+    """Every namespace holds Qiskit's own function again once the session ends."""
+    import qiskit
+    import qiskit.transpiler
+
+    record(lambda: None)
+    assert qiskit.transpiler.generate_preset_pass_manager is generate_preset_pass_manager
+    assert qiskit.generate_preset_pass_manager is generate_preset_pass_manager
 
 
 def test_transpile_internals_are_not_recorded_as_user_construction() -> None:

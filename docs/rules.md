@@ -54,7 +54,7 @@ Every view lists findings and coverage under these group names:
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
 | P1 Gates added after transpile | problem | Gates were added to a circuit after it was transpiled, and the transpiled copy without them is what ran | Lineage plus the version of the source that each run used | p08 |
-| P2 Transpiled for a different backend | problem / warning | A circuit transpiled for one backend ran on another: it uses qubit pairs or gates the second one lacks (problem), or the targets merely differ (warning). Backends are compared by coupling map and basis gates, never by name | The transpile target and the executing backend's target | p09 |
+| P2 Transpiled for a different backend | problem / warning | A circuit transpiled for one backend ran on another: it uses qubit pairs or gates the second one lacks (problem), or the targets merely differ (warning). Backends are compared by coupling map and basis gates, never by name | The transpile target (from `transpile()` or `generate_preset_pass_manager`) and the executing backend's target | p09 |
 | P3 Impossible or unlikely counts | problem | An ideal backend returned an outcome the circuit cannot produce (exact probability below 1e-12). For a transpiled circuit the reference is the circuit as it was when transpiled, so a transpiler or layout fault shows here; instructions the program added to the transpiled circuit itself (a `measure_all()` on the result) are part of the reference. Classical bits nothing measures read 0. A noise model passed to `run` makes the run noisy, and P3 skips it | Shadow simulation of the recorded circuit | none (n01 for the skip) |
 | P4 Counts that do not fit the circuit | warning | The counts are far less likely than shot noise allows under the exact distribution (G-test, alpha 1e-3, Holm-corrected across executions) | Shadow simulation and the counts | none |
 | P5 Transpiled circuit does something else | problem | The circuit a transpile (`transpile()` or any `PassManager.run`) returned does not do what the circuit it was given does. The finding names the first pass after which they differ | The transpile's input and output, and the snapshots kept for passes that changed the circuit | p14, p20 |
@@ -94,7 +94,7 @@ threshold would be a hidden expectation.
 
 | Rule | Severity | Fires when | Fact it needs | Pattern |
 | --- | --- | --- | --- | --- |
-| C1 Bit order in a counts lookup | problem | Your code reads a counts key whose exact probability is about zero while the same key with its bits reversed (within each register) holds the probability | The lookup itself (recorded from the counts object) and the exact distribution | p04 |
+| C1 Bit order in a counts lookup | warning | Your code reads a counts key whose exact probability is about zero while the same key with its bits reversed (within each register) holds the probability, and never reads that reversed key. Qiskit's count keys are little-endian, read right to left: the rightmost character is classical bit 0. The message spells out the reversed key bit by bit (`'011'` means meas[0]=1, meas[1]=1, meas[2]=0). A warning, because a lookup alone cannot show intent: checking on purpose that an impossible outcome never happens reads the same key | The lookup itself (recorded from a backend's `Counts`, a Sampler register's `get_counts()` or `join_data().get_counts()`) and the exact distribution | p04 |
 
 ## E: Your expectations
 

@@ -147,6 +147,25 @@ def test_copy_and_assign_parameters_create_new_programs() -> None:
     assert binds[0].positional_binding is True and binds[0].parameter_order == ["alpha", "theta"]
 
 
+def test_measure_all_not_inplace_records_the_measurements_on_the_copy() -> None:
+    """``measure_all(inplace=False)`` copies, then measures the copy: both land on the copy."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, name="base")
+        qc.h(0)
+        qc.cx(0, 1)
+        qc.measure_all(inplace=False)
+
+    run = record(body)
+    (edge,) = [e for e in run.lineage if e.via == "copy"]
+    base = next(p for p in run.programs if p.id == edge.parent)
+    added = [o for o in run.ops if o.program == edge.child and o.origin == "append"]
+    assert [o.name for o in added] == ["barrier", "measure", "measure"]
+    assert {o.at.line for o in added if o.at} == {_line_of("qc.measure_all(inplace=False)")}
+    assert [o.name for o in ops_of(run, base)] == ["h", "cx"]
+    assert all(run.coverage.op_count_match.values())
+
+
 def test_circuit_built_before_start_counts_only_new_ops() -> None:
     """A circuit built before start() is tracked from its current length."""
     early = QuantumCircuit(1, name="early")

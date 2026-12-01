@@ -8,6 +8,10 @@ Only the outermost ``run`` is recorded. ``GenericBackendV2.run`` delegates to
 an inner simulator, and the ``Backend*V2`` primitives call ``backend.run`` on
 a worker thread; the reentry guard covers the first, and the second is never
 recorded because a worker thread has no user frame to attribute it to.
+
+The IBM Runtime primitives are patched when the user's program imports
+``qiskit_ibm_runtime``, not at session start, since importing it costs about
+half a second. A dry run returns mock data and is passed through unrecorded.
 """
 
 from __future__ import annotations
@@ -27,6 +31,8 @@ from .. import convert
 from . import HookContext, Reentry, active
 
 RESULT_TAG = "_qisdebug_execution"
+PUB_TAG = "_qisdebug_pub"
+BITS_TAG = "_qisdebug_bits"
 LAYOUT_TAG = "_qisdebug_layout_applied"
 OBSERVABLES = (
     ("qiskit.quantum_info.operators.symplectic.sparse_pauli_op", "SparsePauliOp"),
@@ -47,6 +53,11 @@ PRIMITIVES: tuple[tuple[str, str, Kind], ...] = (
     ("qiskit.primitives", "BackendEstimatorV2", "estimator"),
     ("qiskit_aer.primitives", "SamplerV2", "sampler"),
     ("qiskit_aer.primitives", "EstimatorV2", "estimator"),
+)
+RUNTIME_MODULE = "qiskit_ibm_runtime"
+RUNTIME_PRIMITIVES: tuple[tuple[str, Kind], ...] = (
+    ("SamplerV2", "sampler"),
+    ("EstimatorV2", "estimator"),
 )
 IDEAL = frozenset(
     {
@@ -87,6 +98,19 @@ def install(resolve: Callable[[str, str], Any]) -> tuple[bool, list[str]]:
         owner = resolve(module, name)
         if owner is not None and not patches.patch(owner, "apply_layout", _apply_layout_wrapper):
             missing.append(f"{name}.apply_layout")
+    return applied, missing
+
+
+def install_runtime(module: Any) -> tuple[bool, list[str]]:
+    """Patch the IBM Runtime primitives in the imported ``qiskit_ibm_runtime`` module."""
+    applied = False
+    missing: list[str] = []
+    for name, kind in RUNTIME_PRIMITIVES:
+        owner = getattr(module, name, None)
+        if patches.patch(owner, "run", _primitive_factory(kind, _runtime_backend)):
+            applied = True
+        else:
+            missing.append(f"{RUNTIME_MODULE}.{name}.run")
     return applied, missing
 
 
@@ -155,7 +179,7 @@ def _item(context: HookContext, circuit: Any, at: Any, shots: int | None) -> Exe
     program_id = context.ensure_program(circuit, at)
     with context.recorder.suspended():
         circuit_b64 = convert.qpy_b64(circuit)
-    source = context.recorder.parent_of(program_id, "transpile")
+    source = _transpile_source(context, program_id)
     return ExecItem(
         program=program_id,
         version=context.recorder.version(program_id),
@@ -163,6 +187,17 @@ def _item(context: HookContext, circuit: Any, at: Any, shots: int | None) -> Exe
         circuit_b64=circuit_b64,
         shots=shots,
     )
+
+
+def _transpile_source(context: HookContext, program_id: str) -> str | None:
+    """Return the program transpiled into ``program_id``, looking through copies of it."""
+    current: str | None = program_id
+    while current is not None:
+        source = context.recorder.parent_of(current, "transpile")
+        if source is not None:
+            return source
+        current = context.recorder.parent_of(current, "copy")
+    return None
 
 
 def _backend_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
@@ -255,12 +290,16 @@ def _ingest_backend_result(
         item.shots = item.shots or sum(counts.values())
 
 
-def _primitive_factory(kind: Kind) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+def _primitive_factory(
+    kind: Kind, describe: Callable[[Any], Backend] | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    describe_primitive = describe or _primitive_backend
+
     def factory(original: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(original)
         def run(self: Any, pubs: Any, *args: Any, **kwargs: Any) -> Any:
             context = active()
-            if context is None:
+            if context is None or kwargs.get("dry_run"):
                 return original(self, pubs, *args, **kwargs)
             # Fast frame access; inspect.stack() reads every frame's source.
             frame = sys._getframe(1)  # pylint: disable=protected-access
@@ -279,7 +318,7 @@ def _primitive_factory(kind: Kind) -> Callable[[Callable[..., Any]], Callable[..
                             id=new_id(),
                             kind=kind,
                             at=site[0],
-                            backend=_primitive_backend(self),
+                            backend=describe_primitive(self),
                             options={
                                 k: v
                                 for k, v in kwargs.items()
@@ -313,6 +352,32 @@ def _primitive_backend(primitive: Any) -> Backend:
         cls=f"{type(primitive).__module__}.{type(primitive).__qualname__}",
         ideal=cls in IDEAL,
     )
+
+
+def _runtime_backend(primitive: Any) -> Backend:
+    """Describe what an IBM Runtime primitive runs on, without contacting IBM.
+
+    A remote ``IBMBackend`` builds its target from properties it fetches over
+    the network, so only a target it has already built is used. A fake
+    device runs with that device's noise.
+    """
+    cls = f"{type(primitive).__module__}.{type(primitive).__qualname__}"
+    inner = getattr(primitive, "_backend", None)
+    if inner is None:
+        return Backend(name=type(primitive).__name__, cls=cls, noisy=True)
+    remote = getattr(sys.modules.get(RUNTIME_MODULE), "IBMBackend", None)
+    if isinstance(remote, type) and isinstance(inner, remote):
+        name = convert.backend_name(inner)
+        described = Backend(
+            name=name,
+            cls=f"{type(inner).__module__}.{type(inner).__qualname__}",
+            target=convert.target_of(getattr(inner, "_target", None), name),
+            noisy=True,
+        )
+    else:
+        described = describe_backend(inner)
+        described = described.model_copy(update={"noisy": described.noisy or not described.ideal})
+    return described.model_copy(update={"cls": f"{type(primitive).__name__}({described.cls})"})
 
 
 def _pub_item(
@@ -391,11 +456,31 @@ def _intercept_primitive_result(
                 record.duration = time.perf_counter() - started
                 for index, item in enumerate(record.items):
                     _ingest_pub(outcome[index], item, kind)
+                    if kind == "sampler":
+                        _tag_pub(outcome[index], record.id, index)
             except Exception as error:  # a result we can't read is a gap, not a crash
                 context.recorder.hook_error("execution", error)
         return outcome
 
     job.result = result
+
+
+def _tag_pub(pub_result: Any, execution_id: str, index: int) -> None:
+    """Mark a Sampler PUB result and each register's bits with the run they came from.
+
+    The results hook reads these marks to record which counts keys the
+    user's code looks up (check C1).
+    """
+    _mark(pub_result, PUB_TAG, (execution_id, index))
+    for name, bits in pub_result.data.items():
+        _mark(bits, BITS_TAG, (execution_id, index, str(name)))
+
+
+def _mark(target: Any, attribute: str, tag: tuple[Any, ...]) -> None:
+    try:
+        setattr(target, attribute, tag)
+    except (AttributeError, TypeError):
+        pass
 
 
 def _ingest_pub(pub_result: Any, item: ExecItem, kind: Kind) -> None:

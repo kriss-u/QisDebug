@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import pickle
 from pathlib import Path
 
-from qiskit import QuantumCircuit
+from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
+from qiskit.primitives import BitArray, StatevectorSampler
 from qiskit.providers.basic_provider import BasicSimulator
 
-from _helpers import record
+from _helpers import record, two_registers
 
 
 def _line(marker: str) -> int:
@@ -63,3 +65,75 @@ def test_counts_of_a_multi_circuit_run_map_to_their_item() -> None:
 
     run = record(body)
     assert [(r.key, r.item) for r in run.reads] == [("1", 1)]
+
+
+def test_sampler_counts_record_reads_with_their_register() -> None:
+    """``data.b.get_counts()`` lookups name register b; ``join_data()`` ones name none."""
+
+    def body() -> None:
+        pub = StatevectorSampler(seed=1).run([two_registers()], shots=10).result()[0]
+        counts = pub.data["b"].get_counts()
+        assert counts["01"] == 10, "register b"
+        assert counts.get("10", 0) == 0
+        joined = pub.join_data()
+        assert isinstance(joined, BitArray)
+        assert joined.get_counts().get("011") == 10
+
+    run = record(body)
+    execution = run.executions[0]
+    assert [(r.key, r.creg, r.item, r.execution) for r in run.reads] == [
+        ("01", "b", 0, execution.id),
+        ("10", "b", 0, execution.id),
+        ("011", None, 0, execution.id),
+    ]
+    assert run.reads[0].at.line == _line('assert counts["01"] == 10, "register b"')
+
+
+def test_a_missing_sampler_key_is_still_recorded() -> None:
+    """A misread key is often absent: ``counts["10"]`` raising KeyError still counts as read."""
+
+    def body() -> None:
+        counts = StatevectorSampler(seed=1).run([two_registers()], shots=10).result()[0]
+        try:
+            counts.data["b"].get_counts()["10"]  # pylint: disable=expression-not-assigned
+        except KeyError:
+            pass
+
+    assert [(r.key, r.creg) for r in record(body).reads] == [("10", "b")]
+
+
+def test_recorded_sampler_counts_behave_and_pickle_as_a_dict() -> None:
+    """The counts compare equal to Qiskit's, and a pickled copy loads as a plain dict."""
+    held: list[dict[str, int]] = []
+
+    def body() -> None:
+        pub = StatevectorSampler(seed=1).run([two_registers()], shots=10).result()[0]
+        held.append(pub.data["b"].get_counts())
+
+    record(body)
+    counts = held[0]
+    assert isinstance(counts, dict) and counts == {"01": 10}
+    # The exact type is the point: a pickled copy must not need qisdebug.
+    assert type(pickle.loads(pickle.dumps(counts))) is dict  # pylint: disable=unidiomatic-typecheck
+
+
+def test_sampler_counts_outside_a_session_are_plain_dicts() -> None:
+    """Without a session, ``get_counts`` returns exactly what Qiskit returns."""
+    pub = StatevectorSampler(seed=1).run([two_registers()], shots=10).result()[0]
+    # The exact type is the point: outside a session nothing is wrapped.
+    assert type(pub.data["b"].get_counts()) is dict  # pylint: disable=unidiomatic-typecheck
+
+
+def test_joining_some_registers_records_nothing() -> None:
+    """Keys joined from a subset of several registers match no exact distribution."""
+    a, b, c = (ClassicalRegister(1, name) for name in "abc")
+
+    def body() -> None:
+        qc = QuantumCircuit(QuantumRegister(3), a, b, c)
+        qc.measure([0, 1, 2], [a[0], b[0], c[0]])
+        pub = StatevectorSampler(seed=1).run([qc], shots=5).result()[0]
+        joined = pub.join_data(["a", "b"])
+        assert isinstance(joined, BitArray)
+        assert joined.get_counts().get("00") == 5
+
+    assert record(body).reads == []

@@ -31,7 +31,7 @@ def stale_transpile(context: CheckContext) -> CheckResult:
     index = context.index
     for execution in context.run.executions:
         for item in execution.items:
-            transpile = index.transpile_by_output.get(item.program or "")
+            transpile = index.transpile_of(item.program)
             if transpile is None or item.source_version is None:
                 continue
             result.saw(execution.at)
@@ -42,10 +42,12 @@ def stale_transpile(context: CheckContext) -> CheckResult:
             ]
             if not later:
                 continue
-            names = ", ".join(op.name for op in later[:MAX_LISTED])
+            home = execution.at
+            transpiled = f" at {_where(transpile.at, home)}" if transpile.at else ""
             message = (
-                f"this run executed a circuit transpiled before {len(later)} more gate(s) "
-                f"({names}) were added to its source; those gates did not run"
+                f"this run executed a copy transpiled{transpiled}, before {len(later)} more "
+                f"gate(s) were added to its source ({_gates_by_line(later, home)}); "
+                "those gates did not run"
             )
             detail = Detail(
                 related=[
@@ -62,6 +64,26 @@ def stale_transpile(context: CheckContext) -> CheckResult:
             )
             result.findings.append(make_finding("P1", "problem", message, execution.at, detail))
     return result
+
+
+def _where(loc: SourceLoc, home: SourceLoc | None) -> str:
+    """Return ``line N`` within ``home``'s file, or ``file:N`` for another file."""
+    if home is not None and loc.file == home.file:
+        return f"line {loc.line}"
+    return f"{loc.file}:{loc.line}"
+
+
+def _gates_by_line(ops: list[Op], home: SourceLoc | None) -> str:
+    """Name the gates grouped by the line that added them, as "`cx` at line 19"."""
+    groups: dict[str, list[str]] = {}
+    for op in ops:
+        where = f" at {_where(op.at, home)}" if op.at else ""
+        names = groups.setdefault(where, [])
+        if f"`{op.name}`" not in names:
+            names.append(f"`{op.name}`")
+    shown = [", ".join(names) + where for where, names in list(groups.items())[:MAX_LISTED]]
+    more = len(groups) - MAX_LISTED
+    return "; ".join(shown) + (f"; and {more} more line(s)" if more > 0 else "")
 
 
 def _impossible(
@@ -126,7 +148,7 @@ def _last_runs(context: CheckContext) -> dict[str, tuple[int, SourceLoc | None]]
     index = context.index
     runs: dict[str, tuple[int, SourceLoc | None]] = {}
     for execution, _, item in index.submitted_items():
-        transpile = index.transpile_by_output.get(item.program or "")
+        transpile = index.transpile_of(item.program)
         program, version = (
             (transpile.input, item.source_version)
             if transpile is not None

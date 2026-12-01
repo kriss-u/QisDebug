@@ -220,13 +220,15 @@ def _distribution(
         if not circuit.num_clbits:
             return Skip(reason=UNMEASURED_REASON)
         return {_count_key(circuit, {}): 1.0}
-    probabilities = np.asarray(
-        state.probabilities(qargs=[position[measurement[c]] for c in clbits])
-    )
+    # A qubit measured into several clbits gives each the same value, and
+    # Statevector.probabilities rejects a qubit listed twice.
+    qubits = sorted({measurement[c] for c in clbits})
+    probabilities = np.asarray(state.probabilities(qargs=[position[q] for q in qubits]))
     distribution: dict[str, float] = {}
     for outcome, probability in enumerate(probabilities):
         if probability >= 1e-15:
-            key = _count_key(circuit, {c: (outcome >> i) & 1 for i, c in enumerate(clbits)})
+            value = {q: (outcome >> i) & 1 for i, q in enumerate(qubits)}
+            key = _count_key(circuit, {c: value[measurement[c]] for c in clbits})
             distribution[key] = distribution.get(key, 0.0) + float(probability)
     return distribution
 

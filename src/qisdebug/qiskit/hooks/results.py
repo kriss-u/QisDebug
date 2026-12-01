@@ -6,8 +6,12 @@ are wrapped to record a lookup when the direct caller is user code, so a
 lookup inside Qiskit (``most_frequent``, plotting) is not mistaken for the
 user's. Check C1 uses these reads to spot bit-order mistakes.
 
-Counts returned by ``BitArray.get_counts`` (the Sampler path) are plain
-dicts; their lookups are not recorded.
+On the Sampler path, ``BitArray.get_counts`` returns a plain dict, whose
+lookups cannot be watched. For the bits of a recorded run, called from the
+user's code with no ``loc``, it returns a :class:`RecordedCounts` instead:
+a dict subclass that records lookups and otherwise behaves as the dict,
+pickling back to a plain dict. Each register's bits record reads against
+that register; ``join_data()`` bits record them against the whole circuit.
 """
 
 from __future__ import annotations
@@ -17,23 +21,34 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from types import FrameType
+
 from ...core import patches
 from ...core.model import Read
 from .. import convert
 from . import active
-from .execution import RESULT_TAG
+from .execution import BITS_TAG, PUB_TAG, RESULT_TAG
 
 COUNTS_TAG = "_qisdebug_counts"
 
 
-def install(result_cls: Any, counts_cls: Any) -> tuple[bool, list[str]]:
-    """Patch ``Result.get_counts`` and ``Counts`` lookups; return whether all applied."""
+def install(
+    result_cls: Any, counts_cls: Any, bits_cls: Any, pub_result_cls: Any
+) -> tuple[bool, list[str]]:
+    """Patch ``Result``/``Counts`` and the Sampler's ``BitArray``/``SamplerPubResult``.
+
+    Return whether all applied and which targets were missing.
+    """
     missing = []
     if not patches.patch(result_cls, "get_counts", _get_counts_wrapper):
         missing.append("Result.get_counts")
     for attribute in ("__getitem__", "get"):
         if not patches.patch(counts_cls, attribute, _lookup_wrapper):
             missing.append(f"Counts.{attribute}")
+    if not patches.patch(bits_cls, "get_counts", _bits_counts_wrapper):
+        missing.append("BitArray.get_counts")
+    if not patches.patch(pub_result_cls, "join_data", _join_data_wrapper):
+        missing.append("SamplerPubResult.join_data")
     return not missing, missing
 
 
@@ -84,26 +99,104 @@ def _tag(counts: Any, execution_id: str, index: int) -> None:
 def _lookup_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(original)
     def lookup(self: Any, key: Any, *args: Any) -> Any:
-        value = original(self, key, *args)
         tag = getattr(self, COUNTS_TAG, None)
-        if tag is None or not isinstance(key, str):
-            return value
+        if tag is not None:
+            # Fast frame access; inspect.stack() reads every frame's source.
+            _record_read(sys._getframe(1), key, tag[0], tag[1], None)  # pylint: disable=protected-access
+        return original(self, key, *args)
+
+    return lookup
+
+
+def _record_read(
+    frame: FrameType, key: Any, execution_id: str, index: int, register: str | None
+) -> None:
+    """Record a lookup of ``key`` made by the user's code at ``frame``.
+
+    It is recorded before the lookup runs, so a key that is missing, and
+    raises ``KeyError``, still counts as read: a misread key is often absent.
+    """
+    context = active()
+    if context is None or not isinstance(key, str):
+        return
+    if not context.locator.is_user_code(frame.f_code):
+        return
+    try:
+        context.recorder.add_read(
+            Read(
+                execution=execution_id,
+                item=index,
+                key=key,
+                at=context.locator.location(frame),
+                creg=register,
+            )
+        )
+    except Exception as error:  # never let recording break a dictionary lookup
+        context.recorder.hook_error("results", error)
+
+
+class RecordedCounts(dict[str, int]):
+    """A Sampler counts dict that records the keys the user's code looks up."""
+
+    __slots__ = ("_tag",)
+
+    def __init__(self, counts: dict[str, int], tag: tuple[str, int, str | None]) -> None:
+        """Hold ``counts`` and the run, item and register they came from."""
+        super().__init__(counts)
+        self._tag = tag
+
+    def __getitem__(self, key: str) -> int:
+        """Record the lookup, then look ``key`` up."""
+        # Fast frame access; inspect.stack() reads every frame's source.
+        _record_read(sys._getframe(1), key, *self._tag)  # pylint: disable=protected-access
+        return super().__getitem__(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Record the lookup, then look ``key`` up."""
+        # Fast frame access; inspect.stack() reads every frame's source.
+        _record_read(sys._getframe(1), key, *self._tag)  # pylint: disable=protected-access
+        return super().get(key, default)
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Pickle as a plain dict, so a saved copy never needs qisdebug to load."""
+        return (dict, (dict(self),))
+
+
+def _bits_counts_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(original)
+    def get_counts(self: Any, loc: Any = None) -> Any:
+        counts = original(self, loc)
+        tag = getattr(self, BITS_TAG, None)
         context = active()
-        if context is None:
-            return value
+        if tag is None or context is None or loc is not None or not isinstance(counts, dict):
+            return counts
         # Fast frame access; inspect.stack() reads every frame's source.
         frame = sys._getframe(1)  # pylint: disable=protected-access
         if not context.locator.is_user_code(frame.f_code):
-            return value
-        try:
-            execution_id, index = tag
-            context.recorder.add_read(
-                Read(
-                    execution=execution_id, item=index, key=key, at=context.locator.location(frame)
-                )
-            )
-        except Exception as error:  # never let recording break a dictionary lookup
-            context.recorder.hook_error("results", error)
-        return value
+            return counts
+        return RecordedCounts(counts, tag)
 
-    return lookup
+    return get_counts
+
+
+def _join_data_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(original)
+    def join_data(self: Any, names: Any = None) -> Any:
+        joined = original(self, names)
+        tag = getattr(self, PUB_TAG, None)
+        if tag is None or active() is None:
+            return joined
+        every = [str(name) for name in self.data.keys()]
+        chosen = every if names is None else [str(name) for name in names]
+        # Keys joined from every register, in order, read as the whole
+        # circuit's; one register reads as that register. Any other
+        # selection matches neither, so its reads are not recorded.
+        if chosen == every or len(chosen) == 1:
+            register = None if chosen == every else chosen[0]
+            try:
+                setattr(joined, BITS_TAG, (tag[0], tag[1], register))
+            except (AttributeError, TypeError):
+                pass
+        return joined
+
+    return join_data

@@ -6,15 +6,19 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-from _helpers import record_and_analyze, rules
+from _helpers import record_and_analyze, rules, two_registers
 from qiskit import QuantumCircuit, transpile
 from qiskit.circuit import Parameter
 from qiskit.exceptions import QiskitError
-from qiskit.primitives import StatevectorSampler
+from qiskit.primitives import BitArray, StatevectorSampler
 from qiskit.providers.basic_provider import BasicSimulator
 from qiskit.quantum_info import Clifford, DensityMatrix, Operator, Statevector
 
 SIM = BasicSimulator()
+
+
+def _run_counts(qc: QuantumCircuit) -> dict[str, int]:
+    return SIM.run(qc, shots=200, seed_simulator=3).result().get_counts()
 
 
 def _run(qc: QuantumCircuit) -> None:
@@ -59,6 +63,139 @@ def test_retranspiling_after_extending_is_not_stale() -> None:
         _run(transpile(qc2, SIM, seed_transpiler=1))
 
     assert "P1" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_stale_transpile_says_where_it_transpiled_and_which_lines_added_gates() -> None:
+    """P1 stays on the run line, and its message names the transpile line and each added gate."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        isa = transpile(qc, SIM, seed_transpiler=1)
+        qc.cx(0, 1)
+        qc.measure([0, 1], [0, 1])
+        isa.measure([0, 1], [0, 1])
+        SIM.run(isa, shots=200, seed_simulator=3).result()
+
+    (finding,) = [f for f in record_and_analyze(body).findings if f.rule == "P1"]
+    transpiled, cx_at, measure_at = finding.related[:3]
+    assert finding.at is not None and finding.at.line == measure_at.line + 2
+    assert f"transpiled at line {transpiled.line}," in finding.message
+    assert f"(`cx` at line {cx_at.line}; `measure` at line {measure_at.line})" in finding.message
+
+
+def test_a_measured_copy_of_a_stale_transpile_is_still_p1() -> None:
+    """Running ``isa.measure_all(inplace=False)`` runs the stale transpile, so P1 still fires."""
+
+    def body() -> None:
+        qc = QuantumCircuit(3)
+        qc.h(0)
+        qc.cx(0, 1)
+        isa = transpile(qc, SIM, seed_transpiler=1)
+        qc.cx(1, 2)
+        measured = isa.measure_all(inplace=False)
+        assert measured is not None
+        StatevectorSampler(seed=1).run([measured]).result()
+
+    assert rules(record_and_analyze(body)) == [("P1", "problem")]
+
+
+def test_measure_all_not_inplace_counts_as_a_measured_circuit() -> None:
+    """S2 to S5 examine a circuit measured through ``measure_all(inplace=False)``."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2)
+        qc.h(0)
+        qc.cx(0, 1)
+        measured = qc.measure_all(inplace=False)
+        assert measured is not None
+        StatevectorSampler(seed=1).run([measured]).result()
+
+    run = record_and_analyze(body)
+    assert run.findings == []
+    for rule in ("S2", "S3", "S4", "S5"):
+        assert run.coverage.checks[rule] == "ok: 1 measured circuit checked"
+
+
+def test_c1_reads_a_sampler_register_against_that_register() -> None:
+    """Reading register b's counts left to right is C1, and the message names b."""
+
+    def body() -> None:
+        pub = StatevectorSampler(seed=1).run([two_registers()]).result()[0]
+        pub.data["b"].get_counts().get("10", 0)
+
+    findings = [f for f in record_and_analyze(body).findings if f.rule == "C1"]
+    assert len(findings) == 1 and "`counts['10']` (register `b`)" in findings[0].message
+    assert findings[0].message.endswith(
+        "Qiskit count keys are little-endian, read right to left: `'01'` means b[0]=1, b[1]=0"
+    )
+
+
+def test_c1_reads_joined_sampler_counts_register_by_register() -> None:
+    """``join_data()`` keys drop the spaces; reversing still happens within each register."""
+
+    def body() -> None:
+        pub = StatevectorSampler(seed=1).run([two_registers()]).result()[0]
+        joined = pub.join_data()
+        assert isinstance(joined, BitArray)
+        joined.get_counts().get("101", 0)
+
+    findings = [f for f in record_and_analyze(body).findings if f.rule == "C1"]
+    assert len(findings) == 1
+    assert findings[0].message.endswith("`'011'` means b[0]=1, b[1]=0, a[0]=1")
+
+
+def test_c1_is_a_warning_that_asks() -> None:
+    """A lookup cannot show intent, so C1 warns and asks instead of declaring a bug."""
+
+    def body() -> None:
+        _run_counts(two_registers()).get("10 1", 0)
+
+    (finding,) = [f for f in record_and_analyze(body).findings if f.rule == "C1"]
+    assert finding.severity == "warning"
+    assert finding.message.startswith(
+        "`counts['10 1']` can never occur, but `'01 1'` has ideal probability 1.00: "
+        "did you mean `'01 1'`?"
+    )
+
+
+def test_c1_is_quiet_when_the_reversed_key_is_read_too() -> None:
+    """A loop printing every outcome reads both '10' and '01': not a misread."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.x(0)
+        qc.measure([0, 1], [0, 1])
+        counts = _run_counts(qc)
+        for key in ("00", "01", "10", "11"):
+            counts.get(key, 0)
+
+    assert "C1" not in [rule for rule, _ in rules(record_and_analyze(body))]
+
+
+def test_c1_reversed_read_counts_only_on_the_same_result() -> None:
+    """Reading '01' from another run's counts does not excuse reading '10' here."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.x(0)
+        qc.measure([0, 1], [0, 1])
+        _run_counts(qc).get("01", 0)
+        _run_counts(qc).get("10", 0)
+
+    assert rules(record_and_analyze(body)) == [("C1", "warning")]
+
+
+def test_c1_spells_out_each_register_of_a_spaced_counts_key() -> None:
+    """A backend's ``Counts`` key holds every register, last first, with a space between."""
+
+    def body() -> None:
+        counts = _run_counts(two_registers())
+        counts.get("10 1", 0)
+
+    findings = [f for f in record_and_analyze(body).findings if f.rule == "C1"]
+    assert len(findings) == 1
+    assert findings[0].message.endswith("`'01 1'` means b[0]=1, b[1]=0, a[0]=1")
 
 
 def test_unused_copy_is_r1_but_used_copy_is_not() -> None:

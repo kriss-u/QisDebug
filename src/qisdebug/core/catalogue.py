@@ -125,7 +125,8 @@ CATALOGUE: dict[str, CheckInfo] = {
     ),
     "C1": CheckInfo(
         "Bit order in a counts lookup",
-        "Your code read a counts key whose bits look reversed (Qiskit puts bit 0 on the right).",
+        "Your code read a counts key whose bits look reversed. Qiskit's count keys are "
+        "little-endian, read right to left: the rightmost character is classical bit 0.",
         "counts lookup",
         "counts lookups",
     ),

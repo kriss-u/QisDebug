@@ -266,6 +266,12 @@ class Recorder:
             self._coverage.hooks = dict(hooks)
             self._coverage.missing_targets = list(missing)
 
+    def add_hooks(self, hooks: dict[str, bool], missing: list[str]) -> None:
+        """Add hook layers that attached after the session started, such as on a later import."""
+        with self._lock:
+            self._coverage.hooks.update(hooks)
+            self._coverage.missing_targets.extend(missing)
+
     def build_run(self, manifest: Manifest) -> Run:
         """Convert everything recorded into a validated :class:`~.model.Run`."""
         with self._lock:

@@ -1,5 +1,56 @@
 # What's new
 
+## 1.3
+
+- **IBM Runtime primitives are recorded.** `SamplerV2` and `EstimatorV2`
+  from `qiskit_ibm_runtime` were not recorded before, so a script that ran
+  on them got only the structure checks, and a verdict of "no problems" from
+  far fewer checks than it seemed. Their runs are now recorded like
+  Qiskit's and Aer's primitives, in local testing mode (a fake device or
+  `AerSimulator`) and on an IBM device, so P1, P2, S7 and the other checks
+  that need what ran see them. qisdebug only watches the call: it never
+  submits a job, and it never asks IBM for backend data, so a device's
+  target is recorded only if your code already loaded it. A dry run
+  (`dry_run=True`) is not recorded, since its results are mock data. The
+  primitives are patched when your script imports `qiskit_ibm_runtime`, so
+  scripts that don't use it don't pay the half second its import takes.
+- **P1 says where the stale copy came from.** It still points at the run,
+  and now names the line that transpiled too early and the line of each
+  gate added afterwards: "this run executed a copy transpiled at line 17,
+  before 1 more gate(s) were added to its source (`cx` at line 18)". A gate
+  added in another file shows as `file:line`.
+- **`measure_all(inplace=False)` is seen.** The copy it returns was
+  recorded without its measurements, so S2 to S5 said "no measured
+  circuits" when one ran. Running a measured copy of a transpiled circuit
+  (`isa.measure_all(inplace=False)`) also hid P1, P2 and S7, which now look
+  through copies to the transpile behind them.
+- **P2 sees pass managers.** A circuit transpiled with
+  `generate_preset_pass_manager(backend=...).run(...)`, the way Qiskit and
+  IBM Runtime document it, had no recorded target, so P2 never checked it.
+  The pass manager now carries the target it was built for. (Bound before
+  `qisdebug.start()` in a notebook, it still has none.)
+- **C1 reads Sampler results.** Lookups into `data.<register>.get_counts()`
+  and `join_data().get_counts()` were not recorded, so a bit-order misread
+  through a Sampler went unseen. They are now, against that register or
+  every register. To see them, those counts come back as a `dict` subclass
+  that records lookups; it compares, prints and serialises as the dict, and
+  pickles to a plain `dict`. A key that is missing (`KeyError`) still counts
+  as read, for `Counts` too.
+- **C1 is a warning that asks, and spells out the key you meant.** It was
+  a problem, but a lookup alone cannot tell a misread from a deliberate
+  check that an impossible outcome never happened, so it now asks: "can
+  never occur … did you mean `'011'`? Qiskit count keys are little-endian,
+  read right to left: `'011'` means meas[0]=1, meas[1]=1, meas[2]=0",
+  naming your own registers. Code that also reads the reversed key, such as
+  a loop printing every outcome, gets no warning. As a warning, C1 no longer
+  makes `--fail-on-findings` exit 3 on its own.
+- **A qubit measured into two classical bits** no longer makes P3, P4 and
+  C1 fail with "check failed"; each bit gets the qubit's value.
+- **Run files are schema 4**, adding which register a Sampler read came
+  from. 1.3 reads 1.2 files; 1.2 cannot read 1.3 files and says so.
+- **P2 names the backend plainly.** A run through a primitive showed as
+  "than FakeLimaV2)"; it now reads "than Sampler(FakeLimaV2)".
+
 ## 1.2.1
 
 - **P5 catches a broken pass before it reaches your counts again.** 1.1.1

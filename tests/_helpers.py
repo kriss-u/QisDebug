@@ -8,10 +8,13 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import qisdebug
 from qisdebug.core.model import Op, Program, Run
+
+if TYPE_CHECKING:
+    from qiskit import QuantumCircuit
 
 
 def record_path(body: Callable[[], object]) -> Path:
@@ -191,3 +194,15 @@ def drop_cx() -> Any:
             return dag
 
     return DropCX()
+
+
+def two_registers() -> QuantumCircuit:
+    """Return |q1 q0> = |01> measured into ``a`` (q0) and ``b`` (q1 q0): q0 lands in two clbits."""
+    from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
+
+    a, b = ClassicalRegister(1, "a"), ClassicalRegister(2, "b")
+    qc = QuantumCircuit(QuantumRegister(2), a, b, name="registers")
+    qc.x(0)
+    qc.measure(0, a[0])
+    qc.measure([0, 1], [b[0], b[1]])
+    return qc

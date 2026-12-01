@@ -10,7 +10,7 @@
     "expect": [
       {
         "rule": "C1",
-        "severity": "problem",
+        "severity": "warning",
         "file": "buggy.py",
         "line": 10,
         "line_contains": "p_q0_one = counts.get(\"10\", 0) / 1000"

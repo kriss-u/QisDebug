@@ -33,14 +33,14 @@ configuration.
 
 | Tool | Does | CLI equivalent |
 | --- | --- | --- |
-| `run(script, args=[], timeout_s=120, baseline=None)` | Records and analyses a script in a child process; returns the run id, verdict counts, findings with `file:line`, skipped checks and the last 40 lines of output. `script_failed` is true when the script exited non-zero, and `script_raised` gives its exception and line; `skipped_checks` then has a `script` entry, and when no check ran it lists every check's reason, so it is never empty for a script that did not finish. With `baseline` (a run id, or `saved` for the script's saved baseline), circuits whose outcomes changed are E2 findings, and `baseline_diff` gives each circuit's first differing gate | `qisdebug run --json --baseline-run RUN` |
-| `list_runs(limit=10)` | Recent runs with their verdicts | `qisdebug runs --json` |
+| `run(script, args=[], timeout_s=120, baseline=None, expect=None, save_baseline=False)` | Records and analyses a script in a child process; returns the run id, verdict counts, findings with `file:line`, skipped checks, the last 40 lines of output (`stderr_tail` holds only what the script wrote to stderr), and `qisdebug_version` and `python`, the install that answered. `script_failed` is true when the script exited non-zero, and `script_raised` gives its exception and line; `skipped_checks` then has a `script` entry, and when no check ran it lists every check's reason, so it is never empty for a script that did not finish. With `baseline` (a run id, `latest`, or `saved` for the script's saved baseline), circuits whose outcomes changed are E2 findings, and `baseline_diff` gives each circuit's first differing gate. `save_baseline` keeps the run as the script's saved baseline; `expect` evaluates an expectations file and returns the report under `expectations`. A glob (`*.py`, `controls/*.py`) runs every match and returns one row per script: its findings as `rule severity file:line`, skipped count and run id | `qisdebug run --json [--baseline-run RUN] [--save-baseline] [--expect FILE]` |
+| `list_runs(limit=10)` | Recent runs with their verdicts, and `qisdebug_version` and `python` | `qisdebug runs --json` |
 | `get_finding(run_id, finding_id)` | One finding with evidence, source excerpt, circuit excerpt and the state there; for E2 and P5 also `comparison`: each side's circuit, the gate the finding points at there, its outcomes and the state just after it, with the two states' fidelity | `qisdebug show RUN --finding ID --json` |
-| `inspect(run_id, at, top_k=8)` | What a line (`file:line`, `file:line#k`, `circuit:op`) added, and the top amplitudes after it | `qisdebug show RUN --at POINT --json` |
-| `check_expectation(run_id, expectations)` | Evaluates expected states, distributions, marginals or equivalence at points; returns each result and `first_failing` | `qisdebug check RUN --expect FILE --json` |
+| `inspect(run_id, at, top_k=8)` | What a point (`file:line`, `file:function`, either with `#k`, or `circuit:op`) added, and the top amplitudes after it | `qisdebug show RUN --at POINT --json` |
+| `check_expectation(run_id, expectations=None, expect_file=None)` | Evaluates expected states, distributions, marginals or equivalence at points, given inline or as an expectations file; returns each result and `first_failing` | `qisdebug check RUN --expect FILE --json` |
 | `diff_runs(run_a, run_b)` | The first instruction that differs, with the line on each side, and the findings that appeared or went away | `qisdebug diff A B --json` |
 
-Every reply is cut to about 8 KB (the longest list loses its tail first,
+Any `run_id` may be `latest`, the newest run. Every reply is cut to about 8 KB (the longest list loses its tail first,
 and the reply names what was cut), never contains a full statevector, and
 is scrubbed for secrets again before it is sent. A tool that cannot answer
 (a script that is not there, a line that added nothing) fails the call
@@ -60,11 +60,15 @@ together with any processes it started.
    wrong. `inspect` a few lines to see what they built, then
    `check_expectation` with the states the algorithm should reach there.
    `first_failing` is where it departs; add points between the last pass and
-   the first failure until it is one line.
+   the first failure until it is one line. Anchor to functions
+   (`"at": "qpe.py:inverse_qft"`, the state after that function's last gate)
+   where you can: unlike line numbers, they survive the fix.
+4. To check a whole folder, `run("*.py")` and open the rows with findings.
 
 ## Rules for agents
 
-- Basis labels and count keys put qubit 0 on the **right**.
+- Basis labels put qubit 0 on the **right**. Count keys are little-endian
+  too: the rightmost character is classical bit 0.
 - A skipped check is not a pass. Never report code as correct while a check
   the question depends on was skipped; say which and why.
 - Warnings are leads, not conclusions: check them against the code.

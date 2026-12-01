@@ -260,8 +260,11 @@ qisdebug show --at phase_estimation_bug.py:32#1
 ```
 
 A point is `file:line`, `file:line#k` (the k-th time that line added
-instructions, for loops) or `circuit:op`. Without `#k`, the line's last turn
-is used. Then write the states the algorithm should reach in an
+instructions, for loops), `file:function` (the state after that function's
+last gate) or `file:function#k` (after its k-th call), or `circuit:op`.
+Without `#k`, the last time is used. A function point survives edits that
+move lines, so an expectations file written with them still holds after the
+fix. Calls made back to back from one line, as in a loop, count as one. Then write the states the algorithm should reach in an
 expectations file (`examples/phase_estimation_expectations.json`):
 
 ```json

@@ -144,7 +144,7 @@ class Bridge:
 
     @_reported
     def ops_at(self, at: str) -> Payload:
-        """Return what ``file:line[#k]`` or ``circuit:op`` added, and the state after it."""
+        """Return what ``file:line[#k]``, ``file:function[#k]`` or ``circuit:op`` added."""
         return query.ops_at(self._run(), at).model_dump(mode="json")
 
     @_reported

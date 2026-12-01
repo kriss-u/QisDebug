@@ -1,5 +1,29 @@
 # What's new
 
+## 1.4
+
+From an agent's report after checking the whole playground over MCP:
+
+- **Run ids are no longer redacted.** The IBM Cloud key pattern matched any
+  44 characters of letters, digits, `-` and `_`, including the tail of a run
+  id with a long script name and long snake_case names in source excerpts.
+  It now needs a whole 44-character token with a random key's mix of
+  upper case, lower case and digits. Any run id may also be `latest`.
+- **Expectations anchor to functions.** `"at": "qft.py:inverse_qft"` is the
+  state after that function's last gate (`#k` for its k-th call), in
+  `check_expectation`, `--expect` files, `inspect` and `show --at`. Unlike
+  a line number it survives the fix.
+- **The MCP server catches up with the CLI.** `run` takes `expect` (an
+  expectations file) and `save_baseline`; `check_expectation` takes
+  `expect_file`. `run` with a glob (`run("*.py")`) checks a folder in one
+  call, one row per script. `run` and `list_runs` say which
+  `qisdebug_version` and `python` answered, and `stderr_tail` no longer
+  repeats the script's stdout and qisdebug's status lines.
+- **A noisy skip says what to do.** P3, P4 and C1 on a noisy backend are
+  skipped with "to run it, also run the circuit on an ideal simulator
+  (StatevectorSampler or AerSimulator)"; qisdebug still never runs it for
+  you.
+
 ## 1.3.1
 
 - **Qiskit is capped below 3** (`qiskit>=2.0,<3`). qisdebug patches Qiskit

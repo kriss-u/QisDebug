@@ -29,6 +29,21 @@ SECRET_KEY = re.compile(
     re.IGNORECASE,
 )
 
+# An IBM Cloud API key is a whole token of exactly 44 random base64url
+# characters. Random keys mix cases and digits (fewer than 4 uppercase or
+# lowercase, or no digit, happens about once in 1,500 keys, and a key under a
+# credential-like name is redacted by name anyway); qisdebug's own
+# run ids (one "T") and snake_case names (no uppercase) do not, and neither
+# does a 44-character slice of a longer token.
+_IBM_CLOUD_KEY = (
+    r"(?<![A-Za-z0-9_-])"
+    r"(?=(?:[a-z0-9_-]*[A-Z]){4})"
+    r"(?=(?:[A-Z0-9_-]*[a-z]){4})"
+    r"(?=[A-Za-z_-]*[0-9])"
+    r"[A-Za-z0-9_-]{44}"
+    r"(?![A-Za-z0-9_-])"
+)
+
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("bearer", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")),
     ("url-credentials", re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)")),
@@ -36,7 +51,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
     ("api-key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
     ("hex-token", re.compile(r"\b[0-9a-fA-F]{40,}\b")),
-    ("ibm-cloud-key", re.compile(r"\b[A-Za-z0-9_-]{44}\b(?=[^A-Za-z0-9_-]|$)")),
+    ("ibm-cloud-key", re.compile(_IBM_CLOUD_KEY)),
 )
 
 

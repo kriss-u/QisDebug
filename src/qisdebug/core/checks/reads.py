@@ -23,7 +23,7 @@ from collections import defaultdict
 from typing import NamedTuple
 
 from ..model import ExecItem, Execution, Finding, FindingTarget, Read, Register
-from .base import CheckContext, CheckResult, Detail, make_finding
+from .base import NOISY_REASON, CheckContext, CheckResult, Detail, make_finding
 
 ZERO = 1e-9
 MASS = 0.05
@@ -144,7 +144,7 @@ def bit_order_read(context: CheckContext) -> CheckResult:
         if execution is None or read.item >= len(execution.items):
             continue
         if not execution.backend.ideal:
-            result.skipped.append("noisy or non-ideal backend")
+            result.skipped.append(NOISY_REASON)
             continue
         item = execution.items[read.item]
         exact = context.exact_distribution(item.circuit_b64, item.parameter_values)

@@ -18,10 +18,11 @@ Commands in this release:
 * ``qisdebug show [RUN] [--json]`` -- print the verdict: findings, skipped
   checks and coverage gaps. Analyses the run first if nothing else has.
   ``--finding ID`` prints one finding in full (evidence, source, circuit
-  and state); ``--at FILE:LINE[#K]`` (or ``CIRCUIT:OP``) prints what that
-  line added and the state after it, with or without a finding. ``--gui``
-  opens the run in the qisdebug window (the ``gui`` extra) and ``--tui`` in
-  the terminal view (the ``tui`` extra) instead.
+  and state); ``--at FILE:LINE[#K]`` (or ``FILE:FUNCTION[#K]`` or
+  ``CIRCUIT:OP``) prints what that line added and the state after it, with
+  or without a finding. ``--gui`` opens the run in the qisdebug window (the
+  ``gui`` extra) and ``--tui`` in the terminal view (the ``tui`` extra)
+  instead.
 * ``qisdebug check [RUN] --expect FILE`` -- evaluate expected states,
   distributions or marginals at source lines and report the first failing
   one.
@@ -133,7 +134,11 @@ def _parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="one finding in full: its id (S1-1), its rule when only one has it (S1), or number",
     )
-    target.add_argument("--at", metavar="FILE:LINE[#K]", help="what a line added, and the state")
+    target.add_argument(
+        "--at",
+        metavar="FILE:LINE[#K]",
+        help="what a line (or FILE:FUNCTION, CIRCUIT:OP) added, and the state",
+    )
     target.add_argument("--gui", action="store_true", help="open the run in the qisdebug window")
     target.add_argument("--tui", action="store_true", help="open the run in the terminal view")
     show.add_argument("--program", help="with --at: the circuit, when a line built several")

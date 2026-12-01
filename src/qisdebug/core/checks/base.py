@@ -40,6 +40,14 @@ MAX_PLACES = 50
 Evidence = float | int | str | bool | None | list[str]
 
 
+# A noisy run cannot be compared with exact probabilities. qisdebug never runs
+# anything itself, so the reason names how the user can get the check to run.
+NOISY_REASON = (
+    "noisy or non-ideal backend; to run it, also run the circuit on an ideal "
+    "simulator (StatevectorSampler or AerSimulator)"
+)
+
+
 class Detail(BaseModel):
     """The optional parts of a finding."""
 

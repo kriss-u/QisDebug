@@ -73,7 +73,7 @@ def test_timeout_stops_the_process_group(workspace: tools.Workspace) -> None:
     script = workspace.root / "slow.py"
     script.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
     started = time.monotonic()
-    reply = tools.run(workspace, "slow.py", timeout_s=2)
+    reply = tools.run(workspace, "slow.py", tools.RunRequest(timeout_s=2))
     assert reply["timed_out"] is True
     assert time.monotonic() - started < 30
 
@@ -117,7 +117,7 @@ def test_drill_down_tools(workspace: tools.Workspace) -> None:
 def test_run_with_baseline_includes_the_diff(workspace: tools.Workspace) -> None:
     """run(baseline=...) compares the new run with the baseline run."""
     baseline = tools.run(workspace, "p01.py")["run_id"]
-    reply = tools.run(workspace, "p01_fixed.py", baseline=baseline)
+    reply = tools.run(workspace, "p01_fixed.py", tools.RunRequest(baseline=baseline))
     assert reply["baseline_diff"]["findings_only_in_a"] == ["S1 p01.py:16"]
 
 
@@ -195,3 +195,80 @@ def test_tool_errors_are_failed_calls_and_the_server_has_a_version(
 
     version, failed, listed = asyncio.run(session())
     assert version == __version__ and failed and not listed
+
+
+def _expectations(workspace: tools.Workspace) -> str:
+    """Write an expectations file for p12 (q0 is 1 half the time after its H) and return it."""
+    path = workspace.root / "checks" / "p12.json"
+    path.parent.mkdir()
+    path.write_text(
+        json.dumps({"expectations": [{"at": "../p12.py:7", "marginals": {"0": 0.5}}]}),
+        encoding="utf-8",
+    )
+    return "checks/p12.json"
+
+
+def test_run_evaluates_an_expectations_file_and_saves_a_baseline(
+    workspace: tools.Workspace,
+) -> None:
+    """``expect`` and ``save_baseline`` do what ``qisdebug run`` does with them."""
+    reply = tools.run(
+        workspace,
+        "p12.py",
+        tools.RunRequest(expect=_expectations(workspace), save_baseline=True),
+    )
+    assert reply["expectations"]["passed"] == 1 and reply["expectations"]["failed"] == 0
+    assert reply["baseline_saved"] is not None and Path(reply["baseline_saved"]).is_file()
+    again = tools.run(workspace, "p12.py", tools.RunRequest(baseline="saved"))
+    assert "error" not in again and "baseline_diff" in again
+
+
+def test_check_expectation_reads_an_expectations_file(workspace: tools.Workspace) -> None:
+    """``expect_file`` reads the CLI's format, with paths relative to the file."""
+    run_id = tools.run(workspace, "p12.py")["run_id"]
+    reply = tools.check_expectation(workspace, run_id, expect_file=_expectations(workspace))
+    assert reply["passed"] == 1 and reply["failed"] == 0
+    both = tools.check_expectation(
+        workspace, run_id, [{"at": "p12.py:7", "marginals": {"0": 0.5}}], "checks/p12.json"
+    )
+    assert "exactly one" in both["error"]
+    assert "exactly one" in tools.check_expectation(workspace, run_id)["error"]
+
+
+def test_latest_names_the_newest_run(workspace: tools.Workspace) -> None:
+    """Any run id may be ``latest``, which no redaction can mangle."""
+    tools.run(workspace, "p01.py")
+    newest = tools.run(workspace, "p12.py")["run_id"]
+    assert tools.inspect(workspace, "latest", "p12.py:8")["chosen"] is not None
+    assert tools.list_runs(workspace, 1)["runs"][0]["run_id"] == newest
+
+
+def test_replies_say_which_qisdebug_and_python_answered(workspace: tools.Workspace) -> None:
+    """``run`` and ``list_runs`` carry the qisdebug version and the interpreter path."""
+    from qisdebug import __version__
+
+    for reply in (tools.run(workspace, "p12.py"), tools.list_runs(workspace)):
+        assert reply["qisdebug_version"] == __version__ and reply["python"]
+
+
+def test_stderr_tail_holds_only_what_stdout_does_not(workspace: tools.Workspace) -> None:
+    """The script's stdout and qisdebug's status lines are not repeated in ``stderr_tail``."""
+    (workspace.root / "noisy_output.py").write_text(
+        "import sys\nprint('to stdout')\nprint('to stderr', file=sys.stderr)\n",
+        encoding="utf-8",
+    )
+    reply = tools.run(workspace, "noisy_output.py")
+    assert "to stdout" in reply["stdout_tail"]
+    assert reply["stderr_tail"] == ["to stderr"]
+
+
+def test_a_glob_runs_every_matching_script(workspace: tools.Workspace) -> None:
+    """``*.py`` runs each script and returns one row per script, with its findings."""
+    reply = tools.run(workspace, "*.py")
+    rows = {row["script"]: row for row in reply["runs"]}
+    assert sorted(rows) == ["p01.py", "p01_fixed.py", "p12.py"]
+    assert rows["p01.py"]["findings"] == ["S1 problem p01.py:16"]
+    assert rows["p01_fixed.py"]["findings"] == []
+    assert reply["scripts"] == 3 and all(row["run_id"] for row in rows.values())
+    refused = tools.run(workspace, "*.py", tools.RunRequest(save_baseline=True))
+    assert "single script" in refused["error"]

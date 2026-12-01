@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from .. import stats
 from ..model import ExecItem, Execution, Finding, FindingTarget, Op, SourceLoc
-from .base import CheckContext, CheckResult, Detail, flat, make_finding
+from .base import NOISY_REASON, CheckContext, CheckResult, Detail, flat, make_finding
 
 ALPHA = 1e-3
 MAX_LISTED = 4
@@ -118,7 +118,7 @@ def sampled_counts(context: CheckContext) -> CheckResult:
     tested: list[tuple[Execution, ExecItem, float, float]] = []
     for execution, _, item in context.index.measured_items():
         if not execution.backend.ideal:
-            result.skipped.append("noisy or non-ideal backend")
+            result.skipped.append(NOISY_REASON)
             continue
         exact = context.exact_distribution(context.built_bytes(item), item.parameter_values)
         if isinstance(exact, str):

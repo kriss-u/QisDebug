@@ -216,10 +216,16 @@ def run_dir(config: Config | None = None) -> Path:
     return Config.from_env(config).run_dir
 
 
+LATEST = "latest"
+
+
 def resolve_run(ref: str | Path | None, directory: Path | None = None) -> Path:
-    """Return the run file ``ref`` names: a path, a run id, an id prefix, or None for the newest."""
+    """Return the run file ``ref`` names: a path, a run id, an id prefix, or None for the newest.
+
+    ``"latest"`` also names the newest run.
+    """
     base = directory if directory is not None else run_dir()
-    if ref is None:
+    if ref is None or ref == LATEST:
         return runfile.latest(base)
     candidate = Path(ref)
     if candidate.suffix == runfile.SUFFIX or candidate.exists():
@@ -765,12 +771,17 @@ def _forget_states(max_bytes: int, circuit_b64: str, upto: int) -> None:
 
 
 def ops_at(run: Run, at: str, top_k: int = DEFAULT_TOP_K, program_ref: str | None = None) -> OpsAt:
-    """Return what ``at`` (``file:line[#k]`` or ``circuit:op``) added, and the state after it."""
+    """Return what ``at`` added, and the state after it.
+
+    ``at`` is ``file:line[#k]``, ``file:function[#k]`` or ``circuit:op``.
+    """
     index = RunIndex(run)
     point = locate.resolve(index, at, program_ref)
     parsed = locate.parse_at(at, index)
     names = {p.id: p.name for p in run.programs}
-    if parsed.file is not None and parsed.line is not None:
+    if parsed.file is not None and parsed.function is not None:
+        found = locate.function_hits(index, parsed.file, parsed.function)
+    elif parsed.file is not None and parsed.line is not None:
         found = locate.hits(index, parsed.file, parsed.line)
     else:
         found = [locate.Hit(program=point.program, op_start=point.upto - 1, op_end=point.upto - 1)]

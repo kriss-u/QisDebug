@@ -198,6 +198,21 @@ def test_c1_spells_out_each_register_of_a_spaced_counts_key() -> None:
     assert findings[0].message.endswith("`'01 1'` means b[0]=1, b[1]=0, a[0]=1")
 
 
+def test_a_noisy_skip_says_how_to_get_the_check_to_run() -> None:
+    """P3 on a noisy device is skipped with a next step, not silently."""
+    from qiskit.providers.fake_provider import GenericBackendV2
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.measure([0, 1], [0, 1])
+        GenericBackendV2(2, seed=1).run(qc, shots=50, seed_simulator=1).result()
+
+    reason = record_and_analyze(body).coverage.checks["P3"]
+    assert reason.startswith("skipped: noisy or non-ideal backend")
+    assert "StatevectorSampler or AerSimulator" in reason
+
+
 def test_unused_copy_is_r1_but_used_copy_is_not() -> None:
     """S1 fires for a discarded copy and not for one that runs."""
 

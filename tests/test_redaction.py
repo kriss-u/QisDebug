@@ -75,3 +75,18 @@ def test_s01_token_never_reaches_the_run_file(tmp_path: Path) -> None:
     assert TOKEN not in document
     assert json.loads(document)["manifest"]["argv"] == ["--token", REDACTED]
     assert TOKEN not in result.stderr
+
+
+def test_run_ids_and_long_names_are_not_taken_for_ibm_cloud_keys() -> None:
+    """Only a whole 44-character token with a random mix of cases and digits is a key."""
+    redactor = Redactor()
+    kept = [
+        "2026-12-01T09-15-02-411-16_check_iqft_missing_swaps",
+        "test_sampler_counts_record_reads_with_their_reg",
+        "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqr",
+    ]
+    for text in kept:
+        assert redactor.scrub_text(text) == text
+    key = "Ab3dEfGh1jKlMnOpQrStUvWxYz0123456789_-abcdef"
+    assert redactor.scrub_text(f"apikey: {key}") == "apikey: [REDACTED:ibm-cloud-key]"
+    assert redactor.scrub_text(f"x{key}") == f"x{key}"

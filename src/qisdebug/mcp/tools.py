@@ -30,9 +30,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
+
+from .. import __version__
 from ..core import comparison, query, runfile
 from ..core.catalogue import checked
-from ..core.checks.expectations import Expectation
+from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
 from ..core.errors import QisDebugError
 from ..core.model import ScriptError
@@ -174,11 +177,24 @@ def _terminate(process: subprocess.Popen[str]) -> None:
         process.wait()
 
 
+@dataclass(frozen=True)
+class RunOptions:
+    """What ``run`` asks of ``qisdebug run`` beyond recording the script."""
+
+    baseline: Path | None = None
+    expect: Path | None = None
+    save_baseline: bool = False
+
+
 def _run_command(
-    workspace: Workspace, script: Path, args: list[str], baseline: Path | None = None
+    workspace: Workspace, script: Path, args: list[str], options: RunOptions = RunOptions()
 ) -> list[str]:
-    """Return the ``qisdebug run --json`` command for ``script``, compared with ``baseline``."""
-    compare = ["--baseline-run", str(baseline)] if baseline is not None else []
+    """Return the ``qisdebug run --json`` command for ``script`` with ``options``."""
+    extra = ["--baseline-run", str(options.baseline)] if options.baseline is not None else []
+    if options.expect is not None:
+        extra += ["--expect", str(options.expect)]
+    if options.save_baseline:
+        extra.append("--save-baseline")
     return [
         sys.executable,
         "-m",
@@ -187,10 +203,36 @@ def _run_command(
         "--json",
         "--dir",
         str(workspace.run_dir),
-        *compare,
+        *extra,
         str(script),
         *args,
     ]
+
+
+def _environment() -> dict[str, str]:
+    """Say which qisdebug and Python answer, so an agent can tell which install it is using."""
+    return {"qisdebug_version": __version__, "python": sys.executable}
+
+
+def _new_stderr(stderr: str, stdout_tail: list[str]) -> list[str]:
+    """Return the stderr lines the reply does not already hold.
+
+    ``qisdebug run --json`` copies the script's stdout to stderr as it runs,
+    and prints its own ``qisdebug:`` status lines there; both are dropped,
+    leaving what the script itself wrote to stderr, such as a traceback.
+    """
+    echoed: dict[str, int] = {}
+    for line in stdout_tail:
+        echoed[line] = echoed.get(line, 0) + 1
+    kept = []
+    for line in stderr.splitlines():
+        if line.startswith("qisdebug: "):
+            continue
+        if echoed.get(line, 0) > 0:
+            echoed[line] -= 1
+            continue
+        kept.append(line)
+    return kept[-TAIL_LINES:]
 
 
 def _baseline_path(workspace: Workspace, script: Path, baseline: str) -> Path:
@@ -222,28 +264,119 @@ def _run_child(command: list[str], cwd: Path, timeout: float) -> tuple[str, str,
             return stdout or "", stderr or "", True
 
 
-def run(
-    workspace: Workspace,
-    script: str,
-    args: list[str] | None = None,
-    timeout_s: float = 120,
-    baseline: str | None = None,
-) -> dict[str, Any]:
-    """Record and analyse ``script``; return its verdict, top findings and output tail."""
+class RunRequest(BaseModel):
+    """What ``run`` asks for beyond the script: its arguments, a timeout, and extras."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    args: list[str] = Field(default_factory=list)
+    timeout_s: float = 120
+    baseline: str | None = None
+    expect: str | None = None
+    save_baseline: bool = False
+
+
+def run(workspace: Workspace, script: str, request: RunRequest | None = None) -> dict[str, Any]:
+    """Record and analyse ``script``; return its verdict, top findings and output tail.
+
+    A ``script`` with glob characters (``*.py``, ``controls/*.py``) runs each
+    match in turn and returns one summary row per script instead.
+    """
+    asked = request or RunRequest()
     try:
-        target = workspace.inside(script)
-        if not target.is_file():
-            raise QisDebugError(f"no script at {script}")
-        timeout = max(1.0, min(float(timeout_s), MAX_TIMEOUT_SECONDS))
-        compared = _baseline_path(workspace, target, baseline) if baseline is not None else None
-        stdout, stderr, timed_out = _run_child(
-            _run_command(workspace, target, args or [], compared), workspace.root, timeout
-        )
-        reply = _run_reply(workspace, stdout, compared)
-        reply.update({"timed_out": timed_out, "timeout_s": timeout, "stderr_tail": _tail(stderr)})
-        return _reply(reply)
+        if _is_pattern(script):
+            return _reply(_run_many(workspace, script, asked))
+        return _reply(_run_one(workspace, workspace.inside(script), script, asked))
     except QisDebugError as error:
         return _error(error)
+
+
+def _is_pattern(script: str) -> bool:
+    return any(char in script for char in "*?[")
+
+
+def _run_one(
+    workspace: Workspace, target: Path, script: str, asked: RunRequest
+) -> dict[str, Any]:
+    """Run one script and return its full reply."""
+    if not target.is_file():
+        raise QisDebugError(f"no script at {script}")
+    timeout = max(1.0, min(float(asked.timeout_s), MAX_TIMEOUT_SECONDS))
+    options = RunOptions(
+        baseline=(
+            _baseline_path(workspace, target, asked.baseline)
+            if asked.baseline is not None
+            else None
+        ),
+        expect=_expectations_file(workspace, asked.expect) if asked.expect is not None else None,
+        save_baseline=asked.save_baseline,
+    )
+    stdout, stderr, timed_out = _run_child(
+        _run_command(workspace, target, asked.args, options), workspace.root, timeout
+    )
+    reply = _run_reply(workspace, stdout, options.baseline)
+    if asked.save_baseline and reply.get("run_id") is not None:
+        saved = runfile.baseline_file(workspace.run_dir, target)
+        reply["baseline_saved"] = str(saved) if saved.exists() else None
+    reply.update(
+        {
+            "timed_out": timed_out,
+            "timeout_s": timeout,
+            "stderr_tail": _new_stderr(stderr, reply.get("stdout_tail", [])),
+            **_environment(),
+        }
+    )
+    return reply
+
+
+def _run_many(workspace: Workspace, pattern: str, asked: RunRequest) -> dict[str, Any]:
+    """Run every script ``pattern`` matches; return one compact row per script.
+
+    A row keeps what tells scripts apart (its findings as ``rule severity
+    line``, how many checks were skipped, whether it failed); ``run_id``
+    leads to the rest. Baselines and expectations belong to one script, so
+    they are refused here.
+    """
+    if asked.baseline is not None or asked.expect is not None or asked.save_baseline:
+        raise QisDebugError("baseline, expect and save_baseline need a single script")
+    matches = sorted(
+        path
+        for path in workspace.root.glob(pattern)
+        if path.is_file() and path.suffix == ".py" and workspace.root in path.resolve().parents
+    )
+    if not matches:
+        raise QisDebugError(f"no scripts match {pattern}")
+    rows = []
+    for path in matches:
+        name = path.relative_to(workspace.root).as_posix()
+        reply = _run_one(workspace, path, name, asked)
+        rows.append(
+            {
+                "script": name,
+                "run_id": reply.get("run_id"),
+                "findings": [
+                    f"{f['rule']} {f['severity']} {f['at'] or ''}".rstrip()
+                    for f in reply.get("findings", [])
+                ],
+                "skipped": len(reply.get("skipped_checks", {})),
+                "script_failed": reply.get("script_failed", True),
+                "timed_out": reply.get("timed_out", False),
+            }
+        )
+    return {
+        "scripts": len(rows),
+        "with_findings": sum(1 for row in rows if row["findings"]),
+        "runs": rows,
+        **_environment(),
+    }
+
+
+def _expectations_file(workspace: Workspace, path: str) -> Path:
+    """Return the expectations file at ``path`` inside the workspace, checked to exist."""
+    resolved = workspace.inside(path)
+    if not resolved.is_file():
+        raise QisDebugError(f"no expectations file at {path}")
+    return resolved
 
 
 def _run_reply(workspace: Workspace, stdout: str, compared: Path | None) -> dict[str, Any]:
@@ -258,6 +391,8 @@ def _run_reply(workspace: Workspace, stdout: str, compared: Path | None) -> dict
         return reply
     run_path = Path(str(summary["run"]))
     reply |= _compact(run_path, summary)
+    if summary.get("expectations") is not None:
+        reply["expectations"] = summary["expectations"]
     if compared is not None and compared.exists():
         reply["baseline_diff"] = _diff(workspace, str(compared), query.run_id(run_path))
     return reply
@@ -278,7 +413,8 @@ def list_runs(workspace: Workspace, limit: int = 10) -> dict[str, Any]:
                     "warnings": s.warnings,
                 }
                 for s in summaries
-            ]
+            ],
+            **_environment(),
         }
     )
 
@@ -315,16 +451,31 @@ def inspect(
 
 
 def check_expectation(
-    workspace: Workspace, run_id: str, expectations: list[dict[str, Any]]
+    workspace: Workspace,
+    run_id: str,
+    expectations: list[dict[str, Any]] | None = None,
+    expect_file: str | None = None,
 ) -> dict[str, Any]:
-    """Evaluate expected states, distributions or marginals at points of a run."""
+    """Evaluate expected states, distributions or marginals at points of a run.
+
+    The expectations come inline or from ``expect_file``, the JSON file
+    ``qisdebug run --expect`` reads; paths in a file are relative to it.
+    """
     try:
-        parsed = [Expectation.model_validate(item) for item in expectations]
+        if (expectations is None) == (expect_file is None):
+            raise QisDebugError("give exactly one of expectations and expect_file")
+        if expect_file is not None:
+            source = _expectations_file(workspace, expect_file)
+            parsed = ExpectationSet.model_validate_json(source.read_bytes()).expectations
+            base = source.parent
+        else:
+            parsed = [Expectation.model_validate(item) for item in expectations or []]
+            base = workspace.root
         for item in parsed:
             if item.equivalent_to is not None:
-                workspace.inside(item.equivalent_to)
+                workspace.inside(base / item.equivalent_to)
         _, loaded = query.load(run_id, workspace.run_dir)
-        report = query.check_expectations(loaded, parsed, workspace.root)
+        report = query.check_expectations(loaded, parsed, base)
         return _reply(report.model_dump(mode="json"))
     except (QisDebugError, ValueError) as error:
         return _error(error)

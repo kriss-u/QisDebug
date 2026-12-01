@@ -61,7 +61,9 @@ qisdebug show RUN_ID --at script.py:16 --json
 ```
 
 `--at` takes `file:line`, `file:line#k` (the k-th time that line added
-gates, for loops) or `circuit:op`. Then write `expectations.json`:
+gates, for loops), `file:function` (after that function's last gate; it
+survives edits that move lines, so prefer it in expectations), or
+`circuit:op`. A run id may be `latest`. Then write `expectations.json`:
 
 ```json
 {

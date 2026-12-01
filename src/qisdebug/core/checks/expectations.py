@@ -6,8 +6,9 @@ Two inputs, one evaluator:
   ``assert_equivalent``) are evaluated on the circuit snapshot each one took.
   A failed assertion is an **E1** finding at the assertion's line.
 * **Supplied expectations** (``qisdebug check RUN --expect FILE``, the MCP
-  ``check_expectation`` tool) name points as ``file:line`` and are evaluated
-  on the recorded circuit after that line. They produce a report, not
+  ``check_expectation`` tool) name points as ``file:line`` or
+  ``file:function`` and are evaluated on the recorded circuit after that
+  line, or after the function's last gate. They produce a report, not
   findings: the first failing point, in circuit order, is where the
   circuit departs from the intended algorithm.
 

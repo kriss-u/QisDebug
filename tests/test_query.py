@@ -64,6 +64,55 @@ def test_each_loop_turn_is_one_hit_and_one_call_is_one_hit() -> None:
     assert locate.resolve(index, f"test_query.py:{h_line}").upto == 3
 
 
+def _entangle(qc: QuantumCircuit) -> None:
+    qc.cx(0, 1)
+
+
+def _prepare(qc: QuantumCircuit) -> None:
+    qc.h(0)
+    _entangle(qc)
+
+
+def _flip(qc: QuantumCircuit) -> None:
+    qc.x(1)
+
+
+def _function_run() -> Run:
+    def body() -> None:
+        qc = QuantumCircuit(2)
+        _prepare(qc)
+        _flip(qc)
+        _prepare(qc)
+
+    return record(body)
+
+
+def test_a_function_anchors_each_call_of_it() -> None:
+    """``file:function`` is the state after a call's last gate; ``#k`` picks the k-th call."""
+    index = RunIndex(_function_run())
+    calls = locate.function_hits(index, "test_query.py", "_prepare")
+    assert [(h.iteration, h.op_start, h.op_end) for h in calls] == [(1, 0, 1), (2, 3, 4)]
+    last = locate.resolve(index, "test_query.py:_prepare")
+    assert (last.upto, last.iteration, last.hits) == (5, 2, 2)
+    assert locate.resolve(index, "test_query.py:_prepare#1").upto == 2
+    assert last.at is not None and last.at.function.endswith("_prepare")
+
+
+def test_a_function_called_from_a_helper_counts_each_call() -> None:
+    """A helper's helper is anchored too, once per call even from the same line."""
+    index = RunIndex(_function_run())
+    inner = locate.function_hits(index, "test_query.py", "_entangle")
+    assert [(h.op_start, h.op_end) for h in inner] == [(1, 1), (4, 4)]
+    with pytest.raises(locate.PointError, match="no recorded instructions came from"):
+        locate.resolve(index, "test_query.py:_missing")
+
+
+def test_inspect_lists_every_call_of_a_function() -> None:
+    """``ops_at`` with a function shows each call as a hit and chooses the last."""
+    view = query.ops_at(_function_run(), "test_query.py:_prepare")
+    assert len(view.hits) == 2 and view.chosen is not None and view.chosen.iteration == 2
+
+
 def test_points_by_circuit_and_errors() -> None:
     """circuit:op names an op directly; bad points raise PointError with a reason."""
     run = _loop_run()

@@ -6,6 +6,14 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.4.0 (2026-12-01)
+
+### Features
+
+- Anchor expectations to functions, and give the MCP server the CLI's run options
+  ([`d6e8aaa`](https://github.com/kriss-u/QisDebug/commit/d6e8aaab923f9294451ce9dd3ccb46d3432f20ab))
+
+
 ## v1.3.1 (2026-12-01)
 
 ### Bug Fixes

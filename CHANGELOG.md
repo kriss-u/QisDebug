@@ -6,6 +6,14 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.3.1 (2026-12-01)
+
+### Bug Fixes
+
+- Cap qiskit below 3, as the Qiskit Ecosystem recommends
+  ([`85ce5c5`](https://github.com/kriss-u/QisDebug/commit/85ce5c57eecc86ce6ee86b1fe1fca7765e5c5743))
+
+
 ## v1.3.0 (2026-12-01)
 
 ### Features

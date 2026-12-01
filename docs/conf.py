@@ -26,6 +26,7 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx_autodoc_typehints",
     "myst_parser",
+    "qiskit_sphinx_theme",
 ]
 
 myst_enable_extensions = ["colon_fence", "deflist"]
@@ -66,8 +67,11 @@ intersphinx_mapping = {
     "qiskit_aer": ("https://qiskit.github.io/qiskit-aer", None),
 }
 
-html_theme = "furo"
+html_theme = "qiskit-ecosystem"
 html_title = f"QisDebug {version}"
+html_theme_options = {
+    "sidebar_qiskit_ecosystem_member": True,
+}
 # Read the Docs sets this to the project's canonical domain, so every version
 # points search engines at one URL; empty for local builds.
 html_baseurl = os.environ.get("READTHEDOCS_CANONICAL_URL", "")

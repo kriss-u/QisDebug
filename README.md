@@ -1,5 +1,6 @@
 # QisDebug
 
+[![Qiskit Ecosystem](https://qisk.it/e-27d6b3ce)](https://qisk.it/e)
 [![PyPI](https://img.shields.io/pypi/v/qisdebug)](https://pypi.org/project/qisdebug/)
 [![Python versions](https://img.shields.io/pypi/pyversions/qisdebug)](https://pypi.org/project/qisdebug/)
 [![Release](https://github.com/kriss-u/QisDebug/actions/workflows/release.yml/badge.svg)](https://github.com/kriss-u/QisDebug/actions/workflows/release.yml)

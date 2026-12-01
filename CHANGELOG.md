@@ -6,6 +6,14 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.3.0 (2026-12-01)
+
+### Features
+
+- Record runs on the IBM Runtime primitives and check the Sampler workflow end to end
+  ([`3b9cc6d`](https://github.com/kriss-u/QisDebug/commit/3b9cc6d709b07e6676d54cb7107f89cc1800e0d5))
+
+
 ## v1.2.2 (2026-12-01)
 
 ### Bug Fixes

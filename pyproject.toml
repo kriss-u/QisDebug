@@ -14,7 +14,7 @@ authors = [{ name = "Krishna Upadhyay", email = "krishnaupadhyay1997@gmail.com" 
 maintainers = [{ name = "Krishna Upadhyay", email = "krishnaupadhyay1997@gmail.com" }]
 keywords = ["qiskit", "quantum", "quantum-computing", "debugging", "instrumentation"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",

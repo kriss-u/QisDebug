@@ -6,6 +6,20 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.2.2 (2026-12-01)
+
+### Bug Fixes
+
+- Mark the package Production/Stable on PyPI, as 1.x keeps its API stable
+  ([#6](https://github.com/kriss-u/QisDebug/pull/6),
+  [`c21ec36`](https://github.com/kriss-u/QisDebug/commit/c21ec36fb43a543ab9adb7d7ffd5e7e6bc0e3ed0))
+
+### Documentation
+
+- Point to QisPlay for trying QisDebug in the browser [skip ci]
+  ([`cd4fc78`](https://github.com/kriss-u/QisDebug/commit/cd4fc7851483a562819d1ef67317abc4628738f7))
+
+
 ## v1.2.1 (2026-11-30)
 
 ### Bug Fixes

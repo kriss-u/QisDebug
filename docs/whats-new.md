@@ -1,5 +1,12 @@
 # What's new
 
+## 1.3.1
+
+- **Qiskit is capped below 3** (`qiskit>=2.0,<3`). qisdebug patches Qiskit
+  internals that a major release may move, so a Qiskit 3 install now keeps
+  the last qisdebug that supports it instead of breaking at run time. The
+  Qiskit Ecosystem recommends this cap.
+
 ## 1.3
 
 - **IBM Runtime primitives are recorded.** `SamplerV2` and `EstimatorV2`

@@ -164,7 +164,7 @@ DAP/SARIF, child-process recording, and a Bugs4Q evaluation for the thesis.
 
 ## Engineering Conventions
 
-- Python >= 3.10, `qiskit>=2.0`
+- Python >= 3.10, `qiskit>=2.0,<3`
 - Keep the public API to as few functions as possible
 - Never require the user to change their existing circuit building or
   execution code

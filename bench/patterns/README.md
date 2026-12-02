@@ -33,7 +33,7 @@ Each pattern's `group` is the group of checks meant to catch it (see
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
 | `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, n01 |
-| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, n02, s01 |
+| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, n02, s01 |
 | `results` (C) | The user's own result lookups | p04 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
 
@@ -117,6 +117,7 @@ pass.
 | p14 | A custom transpiler pass removes two CX gates with a rotation between them | P5 (and P3) | problem |
 | p20 | The same pass, on a circuit whose counts it leaves unchanged (only a phase differs) | P5 | problem |
 | p15 | A helper edited between two runs swaps a CX's control and target (`baseline.py` is the known-good run) | E2 | problem |
+| p21 | A Grover oracle computes an AND into an `AncillaRegister` qubit and never uncomputes it before the diffuser | S10 | problem |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
 | s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | S1 | problem |

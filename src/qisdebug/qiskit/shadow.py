@@ -14,6 +14,8 @@ A recorded circuit is rebuilt from its QPY bytes and simulated with
 * :func:`rebuild` turns recorded ops back into a circuit when no bytes of
   that program were stored.
 * :func:`draw` renders a prefix with Qiskit's matplotlib drawer, for the GUI.
+* :func:`ancilla_leak` finds an ``AncillaRegister`` qubit still entangled
+  with a qubit that a gate then makes interfere.
 
 Circuits this cannot treat exactly are skipped with the reason: mid-circuit
 measurement, reset or control flow (``dynamic``), unbound parameters, and
@@ -38,9 +40,10 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, ParamSpec, TypeVar
+from typing import Any, NamedTuple, ParamSpec, TypeVar
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ..core.adapter import Amplitudes, Evolved, Instruction, Skip
 from ..core.budget import Budget
@@ -409,6 +412,132 @@ def _walk_with_aer(circuit: Any, start: tuple[int, Amplitudes], upto: int) -> Ev
     ]
     width = max(circuit.num_qubits, 1)
     return Evolved(upto, statevector.run(state, gates, width, use_aer=True))
+
+
+class AncillaLeak(NamedTuple):
+    """An ancilla still entangled with a qubit when a gate that mixes amplitudes acts on it.
+
+    ``position`` is that gate, ``entangled_by`` the last gate on the
+    ancilla before it, and ``label`` the ancilla as its register names it.
+    """
+
+    ancilla: int
+    label: str
+    partner: int
+    position: int
+    entangled_by: int
+
+
+ENTANGLED = 1e-6
+NONZERO = 1e-9
+
+
+def _reduced(state: Amplitudes, keep: list[int], width: int) -> NDArray[np.complex128]:
+    """Return the density matrix of the qubits in ``keep`` (qubit 0 is the last axis)."""
+    tensor = state.reshape([2] * width)
+    axes = [width - 1 - qubit for qubit in keep]
+    moved = np.moveaxis(tensor, axes, list(range(len(keep)))).reshape(2 ** len(keep), -1)
+    return moved @ moved.conj().T
+
+
+def _entropy(rho: NDArray[np.complex128]) -> float:
+    """Return the von Neumann entropy of a density matrix, in bits."""
+    values = np.linalg.eigvalsh(rho)
+    values = values[values > NONZERO]
+    return float(-(values * np.log2(values)).sum())
+
+
+def _shared(state: Amplitudes, ancilla: int, qubits: list[int], width: int) -> int | None:
+    """Return the first of ``qubits`` the ancilla is entangled with, if any."""
+    alone = _entropy(_reduced(state, [ancilla], width))
+    if alone < ENTANGLED:
+        return None
+    for qubit in qubits:
+        mutual = (
+            alone
+            + _entropy(_reduced(state, [qubit], width))
+            - _entropy(_reduced(state, [ancilla, qubit], width))
+        )
+        if mutual > ENTANGLED:
+            return qubit
+    return None
+
+
+def _mixes(matrix: NDArray[np.complex128]) -> bool:
+    """Return whether a gate can make amplitudes interfere: it is not a permutation with phases."""
+    return bool((np.count_nonzero(np.abs(matrix) > NONZERO, axis=0) > 1).any())
+
+
+def _ancilla_labels(circuit: Any) -> dict[int, str]:
+    """Return the circuit's unmeasured ancilla qubits, each with its register name (``anc[0]``)."""
+    measured = {
+        circuit.find_bit(q).index
+        for instruction in circuit.data
+        if instruction.operation.name == "measure"
+        for q in instruction.qubits
+    }
+    labels = {}
+    for qubit in circuit.ancillas:
+        location = circuit.find_bit(qubit)
+        if location.index in measured:
+            continue
+        named = [f"{register.name}[{index}]" for register, index in location.registers]
+        labels[location.index] = named[0] if named else f"qubit {location.index}"
+    return labels
+
+
+@_serialised
+def ancilla_leak(circuit_b64: str, budget: Budget) -> list[AncillaLeak] | None | Skip:
+    """Return the first ancilla still entangled with a qubit when a mixing gate acts on that qubit.
+
+    Only ancillas the circuit never measures count (a measured one is read
+    on purpose), and only gates before the first measurement or reset are
+    walked. A gate that also acts on an ancilla is part of computing or
+    uncomputing it and is not a mixing step. The list is empty when nothing
+    leaks, and None stands for a circuit with no ancilla to examine.
+    """
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    ancillas = _ancilla_labels(circuit)
+    if not ancillas:
+        return None
+    reason = (
+        "unbound parameters"
+        if circuit.num_parameters
+        else budget.too_large(budget.statevector_bytes(circuit.num_qubits))
+    )
+    if reason is not None:
+        return Skip(reason=reason)
+    try:
+        return _first_leak(circuit, ancillas)
+    except Exception as error:  # a non-unitary or unsupported instruction
+        return Skip(reason=f"cannot simulate exactly ({type(error).__name__})")
+
+
+def _first_leak(circuit: Any, ancillas: dict[int, str]) -> list[AncillaLeak]:
+    """Walk ``circuit`` to its first measurement and return its first ancilla leak, if any."""
+    width = circuit.num_qubits
+    state = statevector.zero_state(width)
+    touched: set[int] = set()
+    last: dict[int, int] = {}
+    for position, instruction in enumerate(circuit.data):
+        name = instruction.operation.name
+        qubits = [circuit.find_bit(q).index for q in instruction.qubits]
+        if name in IGNORED or equivalence.fresh_reset(name, qubits, touched):
+            continue
+        if name == "measure" or name in DYNAMIC:
+            break
+        touched.update(qubits)
+        matrix = statevector.matrix_of(instruction.operation)
+        if _mixes(matrix) and not set(qubits) & ancillas.keys():
+            for ancilla, at in last.items():
+                partner = _shared(state, ancilla, qubits, width)
+                if partner is not None:
+                    return [AncillaLeak(ancilla, ancillas[ancilla], partner, position, at)]
+        state = statevector.apply(state, matrix, qubits, width)
+        last.update({q: position for q in qubits if q in ancillas})
+    return []
 
 
 @_serialised

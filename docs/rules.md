@@ -48,6 +48,7 @@ Every view lists findings and coverage under these group names:
 | S7 Observable not mapped to the layout | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
 | S8 Reset of an entangled qubit | warning | A `reset` on a qubit that is entangled with others (its reduced state is mixed) before the circuit's first measurement; the reset acts like measuring it, so their superposition is lost. Resetting a qubit nothing has touched, or one returned to a product state, is not reported | Exact state just before the reset | p17 |
 | S9 Circuit that does nothing | warning | No gate before the circuit's first measurement changes its state, so every shot reads all zeros; usually controlled gates whose controls are still in \|0⟩. A circuit followed by its inverse changes the state on the way and is not reported. Neither is a circuit of single-qubit gates only (a `z` on \|0⟩ shown on purpose), or one input of several: when the program also ran the same gates after `x` gates that prepare another input (a truth table, an oracle tried on each input), the all-zeros row is meant. A run on a unitary simulator, which returns the circuit's matrix, is not reported either | Exact state after each gate, until one changes it | p18 |
+| S10 Ancilla not uncomputed | problem | A qubit of an `AncillaRegister` is still entangled with another qubit when a gate that mixes amplitudes (one that is not a permutation with phases: `h`, a rotation, a QFT) acts on that other qubit. The branches the gate should make interfere differ in the ancilla, so they cannot; the ancilla had to be returned to \|0⟩ first. The finding is placed on the ancilla's last gate, where the uncompute belongs, with the gate that needed it as the related place. Only declared ancillas count: Shor's work register or Simon's second register stays entangled on purpose, and only the register type tells them apart from a forgotten uncompute. An ancilla the circuit measures (a syndrome bit) is not examined, gates that also act on an ancilla are part of computing it, and nothing after the first measurement or reset is walked. A leftover ancilla followed only by measurements or by permutation gates changes no counts and is not reported | Exact state before each mixing gate, and the register type of every qubit | p21 |
 
 ## P: What ran
 
@@ -168,6 +169,11 @@ was meant) and p13 (an inverse QFT without its final swaps) are valid
 circuits that do exactly what the code says. qisdebug reports nothing for
 them until it is told the intended state, by an assertion or by
 expectations; then it names the first line that departs from it.
+
+A helper qubit left entangled is in the same position unless it is
+declared: S10 reports it only for qubits in an `AncillaRegister`. Put
+scratch qubits in one (`AncillaRegister(1, "anc")` instead of
+`QuantumRegister`) and a forgotten uncompute becomes a finding.
 
 ## False positives
 

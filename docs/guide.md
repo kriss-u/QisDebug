@@ -299,6 +299,12 @@ FAIL     phase_estimation_bug.py:32#3 (phase kicked back onto eval[2])  fidelity
 between the last passing point and that one; add points in between until it
 is one line. Changing `crz` to `cp` makes all four pass.
 
+One kind of wrong-but-valid circuit needs no expectations: a helper qubit
+left entangled before an `h` or a QFT. Declare scratch qubits as an
+`AncillaRegister` instead of a `QuantumRegister`, and S10 reports an
+ancilla that was not returned to |0⟩ before a later gate needed the
+interference.
+
 ## A regression after an edit
 
 Save a run you trust as the script's baseline, then compare later runs

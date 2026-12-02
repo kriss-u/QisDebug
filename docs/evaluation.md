@@ -250,6 +250,21 @@ duplicated line are the same code, and only the author's intent tells
 them apart. That is what expectations are for, so the rule was not
 shipped.
 
+### A helper qubit left entangled
+
+The same question decided S10's scope. A probe looked for any unmeasured
+qubit still entangled with another when a gate that mixes amplitudes acts
+on that other qubit. On these programs it hit 21: two real bugs (a Grover
+oracle that never uncomputes its comparator, a Deutsch–Jozsa ancilla left
+in \|1⟩ instead of \|−⟩), one likely bug, and 18 circuits where the
+entanglement is the algorithm (Shor and order finding, quantum counting,
+amplitude estimation, Hadamard tests, Simon). The circuits of both kinds
+have the same structure, so S10 examines only qubits declared in an
+`AncillaRegister`, where a forgotten uncompute is certain. Of the
+programs that ran a check, one declares one (a Grover sudoku solver, which
+uncomputes correctly), so S10 reports nothing here; it fires on p21 and
+on code that declares its helpers.
+
 ### Limits
 
 - The labels are one person's reading of each program; each comes with its

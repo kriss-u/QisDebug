@@ -9,6 +9,14 @@
   check's coverage status (`(1 ignored)`) and every view still count it,
   and `show --finding` still opens it. Run files are schema 5 (`ignores`,
   `ignored`); schema 4 files read unchanged.
+- **S10 finds an ancilla that was not uncomputed.** A qubit of an
+  `AncillaRegister` still entangled with another qubit when an `h`, a
+  rotation or a QFT acts on that qubit is a problem: the interference the
+  gate is for cannot happen (a Grover oracle that computes into an ancilla
+  and never undoes it, pattern p21). The finding sits on the ancilla's
+  last gate, where the uncompute belongs, and names the gate that needed
+  it. Only declared ancillas are examined,
+  since Shor's and Simon's registers stay entangled on purpose.
 
 ## 1.4
 

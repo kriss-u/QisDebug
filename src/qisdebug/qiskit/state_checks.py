@@ -34,7 +34,9 @@ NOT_GATES = frozenset({"barrier", "delay"})
 Body = tuple[tuple[str, tuple[int, ...]], ...]
 
 
-def _ran(context: CheckContext) -> Iterator[tuple[Execution, ExecItem, str, list[Instruction]]]:
+def circuits_ran(
+    context: CheckContext,
+) -> Iterator[tuple[Execution, ExecItem, str, list[Instruction]]]:
     """Yield each circuit that ran, as built, once: its run, bytes and instructions."""
     seen: set[str] = set()
     for execution, _, item in context.index.submitted_items():
@@ -47,7 +49,7 @@ def _ran(context: CheckContext) -> Iterator[tuple[Execution, ExecItem, str, list
             yield execution, item, data, instructions
 
 
-def _op_at(context: CheckContext, item: ExecItem, position: int) -> tuple[str, Op | None]:
+def op_at(context: CheckContext, item: ExecItem, position: int) -> tuple[str, Op | None]:
     """Return the built program behind ``item`` and the recorded op at ``position`` in it."""
     logical = context.index.logical_ops(item)
     if logical is None:
@@ -90,12 +92,12 @@ def _first_resets(instructions: list[Instruction]) -> tuple[int, list[int]] | No
 def entangled_reset(context: CheckContext) -> CheckResult:
     """S8: a reset on a qubit entangled with others, which destroys their superposition."""
     result = CheckResult()
-    for execution, item, data, instructions in _ran(context):
+    for execution, item, data, instructions in circuits_ran(context):
         found = _first_resets(instructions)
         if found is None:
             continue
         position, qubits = found
-        program, op = _op_at(context, item, position)
+        program, op = op_at(context, item, position)
         result.saw(op.at if op else execution.at)
         state = context.adapter.prefix_state(data, position, context.budget)
         if isinstance(state, Skip):
@@ -228,13 +230,13 @@ def _idle_finding(
 def idle_circuit(context: CheckContext) -> CheckResult:
     """S9: no gate before the first measurement changes the state, so every shot is all zeros."""
     result = CheckResult()
-    ran = list(_ran(context))
+    ran = list(circuits_ran(context))
     prepared = _other_inputs(ran)
     for execution, item, data, instructions in ran:
         gates = _idle_candidate(instructions, prepared)
         if gates is None or _reads_unitary(execution):
             continue
-        program, first = _op_at(context, item, gates[0])
+        program, first = op_at(context, item, gates[0])
         at: SourceLoc | None = first.at if first else execution.at
         result.saw(at)
         changed, skipped = _changes(context, data, gates)

@@ -84,6 +84,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "circuit with a multi-qubit gate that ran",
         "circuits with a multi-qubit gate that ran",
     ),
+    "S10": CheckInfo(
+        "Ancilla not uncomputed",
+        "An AncillaRegister qubit is still entangled with qubits a later gate makes interfere, "
+        "so it had to be returned to |0⟩ first.",
+        "circuit with an unmeasured ancilla that ran",
+        "circuits with an unmeasured ancilla that ran",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",

@@ -188,6 +188,13 @@ expectations; then it names the first line that departs from it.
 - **P4**: with very many executions, a few low p-values are expected; the
   Holm correction keeps the false alarm rate near alpha across the run.
 
+## Silencing a finding
+
+A `# qisdebug: ignore[S3]` comment on the line a finding names silences that
+check there; see {doc}`guide`. The check's coverage status counts what was
+silenced, `ok: 1 measured circuit checked (1 ignored)` or `warning (1
+ignored)`, so a quiet check never reads as a plain pass.
+
 ## Ids before 1.0.0b1
 
 Development builds named these checks R1–R7 (now S1–S7), R8 and R9 (P1,

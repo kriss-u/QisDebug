@@ -106,6 +106,8 @@ in between and check again until the failing point is a single line.
   absence of findings.
 - **Warnings are leads, not conclusions.** Check a warning against the
   code before calling it a bug.
+- **Never silence a finding yourself.** Add a `# qisdebug: ignore[RULE]`
+  comment only when the user asks for it; fix the code otherwise.
 - **Never paste full statevectors** into the conversation. Use the top-k
   amplitudes and per-qubit marginals the commands return.
 - **qisdebug never decides what the program should do.** Findings without

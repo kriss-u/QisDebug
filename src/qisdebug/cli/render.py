@@ -105,9 +105,10 @@ def verdict(run: Run, path: Path, *, top: int = TOP) -> str:
 def _headline(run: Run, ran: int) -> list[str]:
     problems = sum(1 for f in run.findings if f.severity == "problem")
     warnings = len(run.findings) - problems
+    ignored = f", {len(run.ignored)} ignored by a comment" if run.ignored else ""
     lines = [
         f"qisdebug: {len(run.programs)} circuits recorded, {ran} checks run, "
-        f"{problems} problem(s), {warnings} warning(s)"
+        f"{problems} problem(s), {warnings} warning(s){ignored}"
     ]
     raised = run.manifest.raised
     if raised is not None:
@@ -308,6 +309,7 @@ def run_list(summaries: list[RunSummary]) -> str:
         when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(summary.started))
         verdict_text = (
             f"{summary.problems} problem(s), {summary.warnings} warning(s)"
+            + (f", {summary.ignored} ignored" if summary.ignored else "")
             if summary.analysis == "done"
             else summary.analysis
         )

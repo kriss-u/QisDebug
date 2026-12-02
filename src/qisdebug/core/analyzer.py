@@ -111,10 +111,14 @@ def analyze(path: Path, *, force: bool = False, config: Config | None = None) ->
             run=run, index=RunIndex(run), adapter=adapter, budget=Budget(resolved)
         )
         _attach_baseline(context, resolved.baseline)
-        findings, checks, places = run_checks(context)
-        coverage = run.coverage.model_copy(update={"checks": checks, "examined": places})
+        checked = run_checks(context)
+        coverage = run.coverage.model_copy(
+            update={"checks": checked.coverage, "examined": checked.places}
+        )
         state = AnalysisState(state="done", pid=os.getpid(), started=started, version=_version())
-        run = run.model_copy(update={"findings": findings, "coverage": coverage})
+        run = run.model_copy(
+            update={"findings": checked.findings, "ignored": checked.ignored, "coverage": coverage}
+        )
     except Exception as error:  # a failed analysis is recorded, so readers can say why
         state = AnalysisState(
             state="failed",

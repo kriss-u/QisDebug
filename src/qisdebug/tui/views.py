@@ -75,6 +75,8 @@ def header(overview: Overview) -> Text:
         problems = f"{overview.problems} problem{'' if overview.problems == 1 else 's'}"
         warnings = f"{overview.warnings} warning{'' if overview.warnings == 1 else 's'}"
         text.append(f"{problems}, {warnings}", style="bold red" if overview.problems else "green")
+        if overview.ignored:
+            text.append(f", {overview.ignored} ignored", style="dim")
     return text
 
 
@@ -247,6 +249,8 @@ def run_label(summary: RunSummary, current: bool, baseline: bool = False) -> Tex
             text.append(f"{_plural(summary.problems, 'problem')} ", style="red")
         if summary.warnings:
             text.append(_plural(summary.warnings, "warning"), style="yellow")
+    if summary.analysis == "done" and summary.ignored:
+        text.append(f"  {summary.ignored} ignored", style="dim")
     return text
 
 

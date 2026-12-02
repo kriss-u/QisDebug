@@ -124,6 +124,7 @@ class Overview(BaseModel):
     analysis: AnalysisState
     problems: int = 0
     warnings: int = 0
+    ignored: int = 0
     findings: list[Finding] = Field(default_factory=list)
     coverage: Coverage
     checks_by_group: list[CheckGroup] = Field(default_factory=list)
@@ -272,6 +273,7 @@ def summarize(path: Path, run: Run) -> Overview:
         analysis=run.manifest.analysis,
         problems=problems,
         warnings=len(run.findings) - problems,
+        ignored=len(run.ignored),
         findings=query.findings(run),
         coverage=query.coverage(run),
         checks_by_group=grouped_checks(query.coverage(run)),

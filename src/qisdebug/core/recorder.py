@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 import weakref
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
@@ -23,6 +23,7 @@ from .model import (
     Coverage,
     Execution,
     HookError,
+    IgnoreComment,
     Lineage,
     Manifest,
     Op,
@@ -272,8 +273,8 @@ class Recorder:
             self._coverage.hooks.update(hooks)
             self._coverage.missing_targets.extend(missing)
 
-    def build_run(self, manifest: Manifest) -> Run:
-        """Convert everything recorded into a validated :class:`~.model.Run`."""
+    def build_run(self, manifest: Manifest, ignores: Sequence[IgnoreComment] = ()) -> Run:
+        """Convert everything recorded, and the files' ignore comments, into a validated run."""
         with self._lock:
             state = self._state
             coverage = self._coverage.model_copy(deep=True)
@@ -312,5 +313,6 @@ class Recorder:
                 reads=list(state.observed.reads),
                 uses=list(state.observed.uses),
                 assertions=list(state.observed.assertions),
+                ignores=list(ignores),
                 coverage=coverage,
             )

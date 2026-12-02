@@ -105,7 +105,7 @@ function Header({ ov, busy, onRerun }) {
       <span class="spacer" />
       ${analysing
         ? html`<span class="pill">Analysing…</span>`
-        : html`<span class="run-verdict"><${Verdict} analysis=${ov.analysis.state} problems=${ov.problems} warnings=${ov.warnings} /></span>`}
+        : html`<span class="run-verdict"><${Verdict} analysis=${ov.analysis.state} problems=${ov.problems} warnings=${ov.warnings} ignored=${ov.ignored} /></span>`}
       <button disabled=${busy || !ov.can_rerun} title=${ov.rerun_refused || "run the script again with qisdebug run"}
               onClick=${onRerun}>${busy ? "Running…" : "Rerun"}</button>
     </header>`;
@@ -223,12 +223,15 @@ function agoText(seconds) {
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function Verdict({ analysis, problems, warnings }) {
+function Verdict({ analysis, problems, warnings, ignored = 0 }) {
   if (analysis !== "done") return html`<span class="pill">${analysis}</span>`;
-  if (!problems && !warnings) return html`<span class="pill good">No findings</span>`;
+  const quiet = ignored > 0 &&
+    html`<span class="pill" title="silenced by # qisdebug: ignore comments; listed under Coverage">${ignored} ignored</span>`;
+  if (!problems && !warnings) return html`<span class="pill good">No findings</span>${quiet}`;
   return html`
     ${problems > 0 && html`<span class="pill problem">${plural(problems, "problem")}</span>`}
-    ${warnings > 0 && html`<span class="pill warning">${plural(warnings, "warning")}</span>`}`;
+    ${warnings > 0 && html`<span class="pill warning">${plural(warnings, "warning")}</span>`}
+    ${quiet}`;
 }
 
 function Runs({ api, ov, onOpen, onCompared, onBaseline }) {

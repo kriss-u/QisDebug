@@ -39,7 +39,7 @@ def test_run_returns_ranked_findings_and_output(workspace: tools.Workspace) -> N
     """run gives the run id, verdict counts, findings with file:line and the output tail."""
     reply = tools.run(workspace, "p01.py")
     assert reply["timed_out"] is False and reply["exit_code"] == 0
-    assert reply["verdict"] == {"problems": 1, "warnings": 0}
+    assert reply["verdict"] == {"problems": 1, "warnings": 0, "ignored": 0}
     (finding,) = reply["findings"]
     assert finding["rule"] == "S1" and finding["at"] == "p01.py:16"
     assert any("'00'" in line for line in reply["stdout_tail"])

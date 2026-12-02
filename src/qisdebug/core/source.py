@@ -22,7 +22,8 @@ from pathlib import Path
 from types import CodeType, FrameType
 
 from .config import Config
-from .model import SourceLoc
+from .ignores import scan
+from .model import IgnoreComment, SourceLoc
 
 MAX_CALLERS = 4
 
@@ -43,7 +44,11 @@ def _library_roots() -> tuple[str, ...]:
 
 
 class SourceLocator:
-    """Classifies frames as user or library code and turns them into :class:`SourceLoc`."""
+    """Classifies frames as user or library code and turns them into :class:`SourceLoc`.
+
+    The first location in a file reads it once, for its hash and its
+    ``# qisdebug: ignore`` comments, which collect in :attr:`ignores`.
+    """
 
     def __init__(self, config: Config, cwd: Path) -> None:
         self._include = config.include
@@ -52,6 +57,7 @@ class SourceLocator:
         self._roots = _library_roots()
         self._user: dict[str, bool] = {}
         self._hashes: dict[str, str | None] = {}
+        self.ignores: list[IgnoreComment] = []
 
     @property
     def cwd(self) -> str:
@@ -82,11 +88,12 @@ class SourceLocator:
     def location(self, frame: FrameType) -> SourceLoc:
         """Return the source location of ``frame``."""
         code = frame.f_code
+        file = self.display_path(code.co_filename)
         return SourceLoc(
-            file=self.display_path(code.co_filename),
+            file=file,
             line=frame.f_lineno or 0,
             function=getattr(code, "co_qualname", code.co_name),
-            sha256=self._hash(code.co_filename),
+            sha256=self._read(code.co_filename, file),
         )
 
     def display_path(self, filename: str) -> str:
@@ -118,15 +125,19 @@ class SourceLocator:
                 break
         return self.location(first), callers
 
-    def _hash(self, filename: str) -> str | None:
+    def _read(self, filename: str, file: str) -> str | None:
+        """Return the file's sha256, reading its ignore comments the first time it is seen."""
         if filename in self._hashes:
             return self._hashes[filename]
         digest: str | None = None
         if not filename.startswith("<"):
             try:
-                digest = hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+                content = Path(filename).read_bytes()
             except OSError:
-                digest = None
+                content = None
+            if content is not None:
+                digest = hashlib.sha256(content).hexdigest()
+                self.ignores.extend(scan(content, file))
         self._hashes[filename] = digest
         return digest
 

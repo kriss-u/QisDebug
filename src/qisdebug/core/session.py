@@ -100,7 +100,7 @@ class Session:
             for name in patches.restore_all():
                 self.recorder.hook_error("restore", RuntimeError(f"could not restore {name}"))
         redactor = Redactor(self.config.redact_patterns)
-        run = self.recorder.build_run(self._manifest(redactor))
+        run = self.recorder.build_run(self._manifest(redactor), self.locator.ignores)
         return runfile.write(run, self._run_path(), redactor)
 
     def _manifest(self, redactor: Redactor) -> Manifest:

@@ -488,6 +488,7 @@ def _summary(run: Run, path: Path, exit_code: int | None) -> dict[str, object]:
         "executions": len(run.executions),
         "analysis": run.manifest.analysis.state,
         "findings": [finding.model_dump(mode="json") for finding in run.findings],
+        "ignored": [finding.model_dump(mode="json") for finding in run.ignored],
         "coverage": run.coverage.model_dump(mode="json"),
     }
 

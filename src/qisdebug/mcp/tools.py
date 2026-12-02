@@ -93,7 +93,11 @@ def _compact(run_path: Path, summary: dict[str, Any]) -> dict[str, Any]:
         "exit_code": exit_code,
         "script_failed": exit_code not in (0, None) or raised is not None,
         "script_raised": raised,
-        "verdict": {"problems": problems, "warnings": len(findings) - problems},
+        "verdict": {
+            "problems": problems,
+            "warnings": len(findings) - problems,
+            "ignored": len(summary.get("ignored", [])),
+        },
         "findings": [
             {
                 "id": f.get("id"),

@@ -58,6 +58,7 @@ class RunSummary(BaseModel):
     analysis: str
     problems: int = 0
     warnings: int = 0
+    ignored: int = 0
     skipped_checks: int = 0
 
 
@@ -273,6 +274,7 @@ def runs(directory: Path | None = None, limit: int | None = None) -> list[RunSum
                 analysis=run.manifest.analysis.state,
                 problems=problems,
                 warnings=len(run.findings) - problems,
+                ignored=len(run.ignored),
                 skipped_checks=sum(s.startswith("skipped") for s in run.coverage.checks.values()),
             )
         )
@@ -300,10 +302,11 @@ def finding_by_id(run: Run, finding_id: str | int) -> Finding:
 
     The findings table prints the rule (``S1``), so that works as a name
     while it is unambiguous; with several findings of one rule the error
-    lists their ids.
+    lists their ids. A finding an ignore comment silenced is found by its
+    id only.
     """
     text = str(finding_id)
-    for finding in run.findings:
+    for finding in [*run.findings, *run.ignored]:
         if finding.id == text:
             return finding
     if text.isdigit() and 1 <= int(text) <= len(run.findings):

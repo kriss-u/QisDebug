@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -373,6 +373,18 @@ class Finding(_Model):
     next_step: str = ""
 
 
+class IgnoreComment(_Model):
+    """A ``# qisdebug: ignore`` comment: the statement's lines it covers and the checks it silences.
+
+    An empty ``rules`` silences every check on those lines.
+    """
+
+    file: str
+    first: int
+    last: int
+    rules: list[str] = Field(default_factory=list)
+
+
 class HookError(_Model):
     """An exception a hook caught instead of letting it reach user code."""
 
@@ -392,7 +404,12 @@ class Coverage(_Model):
 
 
 class Run(_Model):
-    """Everything one session recorded, plus its analysis once done."""
+    """Everything one session recorded, plus its analysis once done.
+
+    ``ignores`` are the ``# qisdebug: ignore`` comments in the recorded
+    files; ``ignored`` holds the findings they silenced, apart from
+    ``findings`` so no count or exit code includes them.
+    """
 
     schema_version: int = Field(default=SCHEMA_VERSION, alias="schema")
     manifest: Manifest
@@ -404,7 +421,9 @@ class Run(_Model):
     reads: list[Read] = Field(default_factory=list)
     uses: list[Use] = Field(default_factory=list)
     assertions: list[Assertion] = Field(default_factory=list)
+    ignores: list[IgnoreComment] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
+    ignored: list[Finding] = Field(default_factory=list)
     coverage: Coverage = Field(default_factory=Coverage)
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)

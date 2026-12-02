@@ -72,4 +72,7 @@ together with any processes it started.
 - A skipped check is not a pass. Never report code as correct while a check
   the question depends on was skipped; say which and why.
 - Warnings are leads, not conclusions: check them against the code.
+- Never add a `# qisdebug: ignore` comment to make a finding go away unless
+  the user asks for it. A finding silenced that way is still counted under
+  `ignored` (`verdict.ignored` in MCP replies).
 - Ask for top-k amplitudes and marginals, never full statevectors.

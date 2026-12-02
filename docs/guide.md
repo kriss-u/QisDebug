@@ -382,6 +382,30 @@ pytest --qisdebug --qisdebug-dir runs/
 A failing test's report gets a `qisdebug` section listing its problem
 findings, and the terminal summary lists every test that had any.
 
+## Silencing a finding
+
+A warning can be right about the code and still not be a bug: a gate you
+keep on purpose, a key you read in both orders. Put a comment on the line
+the finding names:
+
+```python
+qc.x(0)  # qisdebug: ignore[S3]
+qc.cx(0, 1)  # qisdebug: ignore[S3, S4]
+qc.h(0)  # qisdebug: ignore
+```
+
+`ignore[S3]` silences S3 on that statement; a list silences each check it
+names, and a bare `ignore` every check. For a call split over several
+lines, the comment can go on any of them. A bracket that names no check
+(`ignore[typo]`) silences nothing.
+
+A silenced finding is not dropped. It leaves the findings list, the counts
+and the exit code, but the verdict says how many were ignored (`0
+problem(s), 0 warning(s), 1 ignored by a comment`), the check's coverage reads `ok: 1
+measured circuit checked (1 ignored)`, and `qisdebug show --finding ID`
+still opens it. The comments are read when the run is recorded, so an edit
+after the run changes nothing until you run it again.
+
 ## Sharing a run
 
 Run files never hold credentials. The writer records no environment

@@ -1,5 +1,15 @@
 # What's new
 
+## 1.5
+
+- **Silence a finding with a comment.** `# qisdebug: ignore[S3]` on the
+  line a finding names silences that check there, `ignore[S3, C1]` each
+  check it lists, and a bare `# qisdebug: ignore` every check. A silenced
+  finding leaves the counts and the exit code, but the verdict, the
+  check's coverage status (`(1 ignored)`) and every view still count it,
+  and `show --finding` still opens it. Run files are schema 5 (`ignores`,
+  `ignored`); schema 4 files read unchanged.
+
 ## 1.4
 
 From an agent's report after checking the whole playground over MCP:

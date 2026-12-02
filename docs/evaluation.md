@@ -226,6 +226,30 @@ were wrong; 31 were S9. Later runs check more programs (653) because the
 compatibility layer moved from Qiskit's `BasicSimulator` to Qiskit Aer,
 which still has the old simulator names.
 
+### A rule that was dropped
+
+A candidate rule, gates that cancel, reported adjacent gates on the same
+qubits whose product is the identity up to a global phase (`h` twice, `s`
+then `sdg`, `cx` twice) on circuits run on an ideal simulator. Its
+statement is exact, so it looked safe. On these programs it gave 100
+findings in 63 programs, about two of them real bugs (an oracle that
+applies its controlled gate twice, an input set with `x(0)` twice). The
+rest were:
+
+| Why the gates cancelled | Programs |
+| --- | --- |
+| A lesson about the cancelling itself (double Hadamard, `s` then `sdg`, a rotation that comes full circle) | ~18 |
+| The gate between them sits under an `if` that this input skipped (superdense coding with `00`, BB84 bases) | ~16 |
+| A layer applied to every qubit, only some used in between (Bernstein–Vazirani, phase kickback) | ~10 |
+| Two blocks meeting (one helper ends with `h`, the next starts with it; compute and uncompute written out) | ~10 |
+| Random test circuits, and QPE powers that are the identity | 6 |
+
+It also reported the fixed script of Bugs4Q b30. Run-time facts could
+remove three of those rows, but not the first: a demo of `HH = I` and a
+duplicated line are the same code, and only the author's intent tells
+them apart. That is what expectations are for, so the rule was not
+shipped.
+
 ### Limits
 
 - The labels are one person's reading of each program; each comes with its

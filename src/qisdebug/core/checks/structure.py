@@ -41,6 +41,10 @@ DERIVING = {
     "assign_parameters": "`assign_parameters()` returned a bound circuit that is never used",
     "inverse": "`inverse()` returned a circuit that is never used",
     "power": "`power()` returned a circuit that is never used",
+    "remove_final_measurements": (
+        "`remove_final_measurements(inplace=False)` returned a circuit that is never used; "
+        "the circuit it was called on still measures"
+    ),
 }
 STATIC = ("from_qasm_str", "from_qasm_file", "from_instructions")
 DERIVING |= {

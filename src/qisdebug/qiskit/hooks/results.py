@@ -6,6 +6,10 @@ are wrapped to record a lookup when the direct caller is user code, so a
 lookup inside Qiskit (``most_frequent``, plotting) is not mistaken for the
 user's. Check C1 uses these reads to spot bit-order mistakes.
 
+``Result.get_statevector`` is wrapped to record each statevector the
+user's code reads, with its line, so check C2 can tell when the circuit
+measured first and the state read is one random collapse.
+
 On the Sampler path, ``BitArray.get_counts`` returns a plain dict, whose
 lookups cannot be watched. For the bits of a recorded run, called from the
 user's code with no ``loc``, it returns a :class:`RecordedCounts` instead:
@@ -24,7 +28,7 @@ from typing import Any
 from types import FrameType
 
 from ...core import patches
-from ...core.model import Read
+from ...core.model import Read, StateRead
 from .. import convert
 from . import active
 from .execution import BITS_TAG, PUB_TAG, RESULT_TAG
@@ -42,6 +46,8 @@ def install(
     missing = []
     if not patches.patch(result_cls, "get_counts", _get_counts_wrapper):
         missing.append("Result.get_counts")
+    if not patches.patch(result_cls, "get_statevector", _get_statevector_wrapper):
+        missing.append("Result.get_statevector")
     for attribute in ("__getitem__", "get"):
         if not patches.patch(counts_cls, attribute, _lookup_wrapper):
             missing.append(f"Counts.{attribute}")
@@ -72,6 +78,28 @@ def _get_counts_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
     return get_counts
 
 
+def _get_statevector_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(original)
+    def get_statevector(self: Any, *args: Any, **kwargs: Any) -> Any:
+        experiment = args[0] if args else kwargs.get("experiment")
+        tag = getattr(self, RESULT_TAG, None)
+        context = active()
+        if tag is not None and context is not None:
+            # Fast frame access; inspect.stack() reads every frame's source.
+            frame = sys._getframe(1)  # pylint: disable=protected-access
+            index = _item_index(experiment, tag[1], self)
+            if index is not None and context.locator.is_user_code(frame.f_code):
+                try:
+                    context.recorder.add_read(
+                        StateRead(execution=tag[0], item=index, at=context.locator.location(frame))
+                    )
+                except Exception as error:  # never let recording break reading a result
+                    context.recorder.hook_error("results", error)
+        return original(self, *args, **kwargs)
+
+    return get_statevector
+
+
 def _item_index(experiment: Any, program_ids: list[str | None], result: Any) -> int | None:
     if experiment is None:
         return 0 if len(program_ids) == 1 else None
@@ -80,13 +108,21 @@ def _item_index(experiment: Any, program_ids: list[str | None], result: Any) -> 
     program_id = convert.program_id_of(experiment)
     if program_id is not None and program_id in program_ids:
         return program_ids.index(program_id)
-    if isinstance(experiment, str):
+    # Qiskit finds an experiment by name, so the circuit before transpile
+    # (whose copy ran, under the same name) finds it too.
+    name = experiment if isinstance(experiment, str) else getattr(experiment, "name", None)
+    if isinstance(name, str):
         try:
-            names = [getattr(r.header, "name", None) for r in result.results]
-            return names.index(experiment)
+            names = [_header_name(r.header) for r in result.results]
+            return names.index(name)
         except (AttributeError, ValueError):
             return None
     return None
+
+
+def _header_name(header: Any) -> Any:
+    """Return an experiment header's name, kept in a dict by Qiskit 2 and Aer."""
+    return header.get("name") if isinstance(header, dict) else getattr(header, "name", None)
 
 
 def _tag(counts: Any, execution_id: str, index: int) -> None:

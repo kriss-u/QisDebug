@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -42,6 +42,7 @@ LineageVia = Literal[
     "compose",
     "inverse",
     "power",
+    "remove_final_measurements",
     "transpile",
     "from_qasm_str",
     "from_qasm_file",
@@ -292,6 +293,14 @@ class Read(_Model):
     creg: str | None = None
 
 
+class StateRead(_Model):
+    """A statevector the user's code read from a run's result (``get_statevector()``)."""
+
+    execution: str
+    item: int
+    at: SourceLoc
+
+
 class Use(_Model):
     """A circuit the user's code handed on, other than to run or transpile it.
 
@@ -419,6 +428,7 @@ class Run(_Model):
     transpiles: list[Transpile] = Field(default_factory=list)
     executions: list[Execution] = Field(default_factory=list)
     reads: list[Read] = Field(default_factory=list)
+    state_reads: list[StateRead] = Field(default_factory=list)
     uses: list[Use] = Field(default_factory=list)
     assertions: list[Assertion] = Field(default_factory=list)
     ignores: list[IgnoreComment] = Field(default_factory=list)

@@ -34,6 +34,7 @@ from .model import (
     Read,
     Run,
     SourceLoc,
+    StateRead,
     Transpile,
     Use,
 )
@@ -81,6 +82,7 @@ class _Observed:
     """What the user's code did with circuits and results: lookups, uses and assertions."""
 
     reads: list[Read] = field(default_factory=list)
+    state_reads: list[StateRead] = field(default_factory=list)
     uses: list[Use] = field(default_factory=list)
     assertions: list[Assertion] = field(default_factory=list)
 
@@ -230,10 +232,13 @@ class Recorder:
         self._notify("execution", record)
         return record
 
-    def add_read(self, record: Read) -> None:
-        """Record a counts key the user's code looked up."""
+    def add_read(self, record: Read | StateRead) -> None:
+        """Record a counts key or a statevector the user's code read from a result."""
         with self._lock:
-            self._state.observed.reads.append(record)
+            if isinstance(record, StateRead):
+                self._state.observed.state_reads.append(record)
+            else:
+                self._state.observed.reads.append(record)
         self._notify("read", record)
 
     def add_use(self, record: Use) -> None:
@@ -311,6 +316,7 @@ class Recorder:
                 transpiles=list(state.transpiles),
                 executions=list(state.executions),
                 reads=list(state.observed.reads),
+                state_reads=list(state.observed.state_reads),
                 uses=list(state.observed.uses),
                 assertions=list(state.observed.assertions),
                 ignores=list(ignores),

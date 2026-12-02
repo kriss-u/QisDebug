@@ -17,6 +17,15 @@
   last gate, where the uncompute belongs, and names the gate that needed
   it. Only declared ancillas are examined,
   since Shor's and Simon's registers stay entangled on purpose.
+- **C2 finds a statevector read after a measurement.** Reading
+  `get_statevector()` from a circuit that measured qubits in superposition
+  first gives one random outcome's collapsed state, not the state that was
+  built: a Bell state measured and then plotted shows `|00⟩` or `|11⟩`.
+  It is a warning at the line that reads the state (pattern p22). Run files
+  are schema 6 (`state_reads`); older files read unchanged.
+- **`remove_final_measurements(inplace=False)` is recorded as a derived
+  circuit** holding the gates it kept. Before, its copy looked like the
+  gates, the measurements and the gates again, which could set off S3.
 
 ## 1.4
 

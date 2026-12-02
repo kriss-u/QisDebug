@@ -31,7 +31,7 @@ SUFFIX = ".qdrun"
 # schema 4 only the optional ``Read.creg`` and schema 5 only ``ignores`` and
 # ``ignored``, so schema 2 to 4 files read as they are; schema 1 is upgraded
 # by _upgrade_schema_1.
-READABLE_SCHEMAS = frozenset({1, 2, 3, 4, SCHEMA_VERSION})
+READABLE_SCHEMAS = frozenset({1, 2, 3, 4, 5, SCHEMA_VERSION})
 SCHEMA_1_RULES = {
     "R1": "S1", "R2": "S2", "R3": "S3", "R4": "S4", "R5": "S5", "R6": "S6", "R7": "S7",
     "R8": "P1", "R9": "P2", "A1": "P3", "A2": "P4", "C1": "C1", "D1": "E1",

@@ -166,6 +166,25 @@ def test_measure_all_not_inplace_records_the_measurements_on_the_copy() -> None:
     assert all(run.coverage.op_count_match.values())
 
 
+def test_remove_final_measurements_not_inplace_derives_the_gates_it_keeps() -> None:
+    """The copy it returns holds the gates only; in place, the leftover record is reported."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2, name="base")
+        qc.h(0)
+        qc.cx(0, 1)
+        qc.measure([0, 1], [0, 1])
+        qc.remove_final_measurements(inplace=False)
+        qc.remove_final_measurements()
+
+    run = record(body)
+    [edge] = [e for e in run.lineage if e.via == "remove_final_measurements"]
+    assert [o.name for o in run.ops if o.program == edge.child] == ["h", "cx"]
+    base = next(p for p in run.programs if p.id == edge.parent)
+    assert [o.name for o in ops_of(run, base)] == ["h", "cx", "measure", "measure"]
+    assert any("changed the circuit in place" in e.message for e in run.coverage.hook_errors)
+
+
 def test_circuit_built_before_start_counts_only_new_ops() -> None:
     """A circuit built before start() is tracked from its current length."""
     early = QuantumCircuit(1, name="early")

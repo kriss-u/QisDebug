@@ -1,4 +1,4 @@
-"""Reads check (group "Reading results", C1): a counts lookup that looks like a bit-order mistake.
+"""Reads checks (group "Reading results"): how the user's code reads a run's results.
 
 **C1** warns when the user's code reads a counts key whose exact probability
 is about zero while the same key with its bits reversed (within each
@@ -15,6 +15,16 @@ reading both, for example printing every outcome, and gets no warning.
 A Sampler read can name one classical register (``data.meas.get_counts()``),
 whose keys hold only that register, or join every register without spaces
 (``join_data()``); the exact distribution is put in the same form first.
+
+**C2** warns when the user's code reads ``get_statevector()`` from a run of
+a circuit that measures. The simulator collapses the state at each
+measurement, so the vector returned is one random outcome's state, not the
+superposition built before them: a Bell state measured and then plotted
+shows ``|00⟩`` or ``|11⟩``, a different one each run. When the measured
+outcome is certain (an ``x`` then a measurement) collapse changes nothing,
+and nothing is reported. Neither is a lesson about collapse: when the
+program also read the state of the same circuit without its measurements,
+the collapsed state is the point.
 """
 
 from __future__ import annotations
@@ -22,7 +32,10 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import NamedTuple
 
-from ..model import ExecItem, Execution, Finding, FindingTarget, Read, Register
+import numpy as np
+
+from ..adapter import Amplitudes, Instruction, Skip
+from ..model import ExecItem, Execution, Finding, FindingTarget, Read, Register, StateRead
 from .base import NOISY_REASON, CheckContext, CheckResult, Detail, make_finding
 
 ZERO = 1e-9
@@ -165,4 +178,135 @@ def bit_order_read(context: CheckContext) -> CheckResult:
     return result
 
 
-CHECKS = [("C1", bit_order_read)]
+NOT_STATE = frozenset({"measure", "barrier"})
+DYNAMIC_REASON = "dynamic circuit (a gate after a measurement, before the state is read)"
+
+Body = tuple[tuple[str, tuple[int, ...], tuple[float | str, ...]], ...]
+
+
+def _body(instructions: list[Instruction]) -> Body:
+    """Return a circuit's instructions other than measurements, barriers and saves."""
+    return tuple(
+        (i.name, tuple(i.qubits), tuple(i.params))
+        for i in instructions
+        if i.name not in NOT_STATE and not i.name.startswith("save_")
+    )
+
+
+def _read_circuits(
+    context: CheckContext,
+) -> list[tuple[StateRead, Execution, ExecItem, list[Instruction] | str]]:
+    """Return each distinct statevector read with its run, item and that item's instructions."""
+    executions = {e.id: e for e in context.run.executions}
+    found = []
+    seen: set[tuple[str, int, str, int]] = set()
+    for read in context.run.state_reads:
+        execution = executions.get(read.execution)
+        key = (read.execution, read.item, read.at.file, read.at.line)
+        if execution is None or read.item >= len(execution.items) or key in seen:
+            continue
+        seen.add(key)
+        item = execution.items[read.item]
+        instructions: list[Instruction] | Skip | str = (
+            context.adapter.instructions(item.circuit_b64)
+            if item.circuit_b64 is not None
+            else "circuit bytes were not recorded"
+        )
+        if isinstance(instructions, Skip):
+            instructions = instructions.reason
+        found.append((read, execution, item, instructions))
+    return found
+
+
+class _Collapse(NamedTuple):
+    """Where the measurements that collapse a read state are, and which qubits they measure."""
+
+    first: int
+    qubits: list[int]
+
+
+def _collapse(instructions: list[Instruction]) -> _Collapse | str | None:
+    """Return the measurements before the state is saved, a reason to skip, or None if none.
+
+    The state read is the one at the circuit's first ``save_*`` instruction,
+    or at its end without one (Aer's legacy statevector simulator).
+    """
+    saved = next(
+        (p for p, i in enumerate(instructions) if i.name.startswith("save_")), len(instructions)
+    )
+    measured = [p for p in range(saved) if instructions[p].name == "measure"]
+    if not measured:
+        return None
+    if any(instructions[p].name not in NOT_STATE for p in range(measured[0], saved)):
+        return DYNAMIC_REASON
+    qubits = sorted({q for p in measured for q in instructions[p].qubits})
+    return _Collapse(measured[0], qubits)
+
+
+def _ones(state: Amplitudes, qubits: list[int]) -> dict[int, float]:
+    """Return each qubit's probability of reading 1 in ``state`` (qubit 0 is the lowest bit)."""
+    probabilities = np.abs(state) ** 2
+    indices = np.arange(state.size)
+    return {q: float(probabilities[(indices >> q) & 1 == 1].sum()) for q in qubits}
+
+
+def _collapsed(
+    read: StateRead, execution: Execution, item: ExecItem, uncertain: dict[int, float]
+) -> Finding:
+    """Return C2 for a statevector read after measuring the ``uncertain`` qubits."""
+    qubit, chance = next(iter(uncertain.items()))
+    which = ", ".join(map(str, uncertain))
+    message = (
+        f"`get_statevector()` reads the state after the circuit measures qubit(s) {which}, "
+        f"which were in superposition (qubit {qubit} reads 1 with probability {chance:.2f}): "
+        "the measurements collapse the state, so the vector returned belongs to whichever "
+        "outcome came up, not to the superposition before them, and it can differ from run "
+        "to run"
+    )
+    detail = Detail(
+        related=[loc for loc in (execution.at,) if loc],
+        next_step="To read the state before the measurements, save it before them "
+        "(`qc.save_statevector()` ahead of `measure`), or run a copy without them "
+        "(`qc.remove_final_measurements(inplace=False)`); keep the measurements for counts.",
+        target=FindingTarget(program=item.program or "", stage="executed"),
+        evidence={"qubits": [str(q) for q in uncertain]},
+    )
+    return make_finding("C2", "warning", message, read.at, detail)
+
+
+def statevector_after_measure(context: CheckContext) -> CheckResult:
+    """C2: a statevector read from a circuit that measures, so it is one collapsed outcome."""
+    result = CheckResult()
+    reads = _read_circuits(context)
+    unmeasured = {
+        _body(instructions)
+        for _, _, _, instructions in reads
+        if not isinstance(instructions, str)
+        and not any(i.name == "measure" for i in instructions)
+    }
+    for read, execution, item, instructions in reads:
+        if isinstance(instructions, str):
+            result.skipped.append(instructions)
+            continue
+        if not execution.backend.ideal:
+            result.skipped.append(NOISY_REASON)
+            continue
+        result.saw(read.at)
+        collapse = _collapse(instructions)
+        if collapse is None or _body(instructions) in unmeasured:
+            continue
+        if isinstance(collapse, str):
+            result.skipped.append(collapse)
+            continue
+        state = context.adapter.prefix_state(item.circuit_b64 or "", collapse.first, context.budget)
+        if isinstance(state, Skip):
+            result.skipped.append(state.reason)
+            continue
+        ones = _ones(state, collapse.qubits)
+        uncertain = {q: p for q, p in ones.items() if ZERO < p < 1 - ZERO}
+        if uncertain:
+            result.findings.append(_collapsed(read, execution, item, uncertain))
+    return result
+
+
+CHECKS = [("C1", bit_order_read), ("C2", statevector_after_measure)]

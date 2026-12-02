@@ -82,17 +82,18 @@ def test_latest_breaks_a_time_tie_by_name(tmp_path: Path) -> None:
     assert runfile.latest(tmp_path) == later
 
 
-@pytest.mark.parametrize("schema", [3, 4])
-def test_schema_3_and_4_files_read_as_they_are(tmp_path: Path, schema: int) -> None:
-    """Schemas 4 and 5 only added optional fields, so older files read unchanged."""
+@pytest.mark.parametrize("schema", [3, 4, 5])
+def test_schema_3_to_5_files_read_as_they_are(tmp_path: Path, schema: int) -> None:
+    """Schemas 4 to 6 only added optional fields, so older files read unchanged."""
     document = _run().model_dump(mode="json", by_alias=True)
     document["schema"] = schema
-    for added in ("ignores", "ignored"):
+    for added in ("ignores", "ignored", "state_reads"):
         document.pop(added)
     path = tmp_path / "older.qdrun"
     path.write_bytes(gzip.compress(json.dumps(document).encode("utf-8")))
     read = runfile.read(path)
     assert read.manifest == _run().manifest and read.ignores == [] and read.ignored == []
+    assert read.state_reads == []
 
 
 def test_schema_1_files_are_upgraded_on_read(tmp_path: Path) -> None:

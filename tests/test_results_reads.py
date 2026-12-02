@@ -5,7 +5,9 @@ from __future__ import annotations
 import pickle
 from pathlib import Path
 
-from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
+import pytest
+
+from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister, transpile
 from qiskit.primitives import BitArray, StatevectorSampler
 from qiskit.providers.basic_provider import BasicSimulator
 
@@ -137,3 +139,41 @@ def test_joining_some_registers_records_nothing() -> None:
         assert joined.get_counts().get("00") == 5
 
     assert record(body).reads == []
+
+
+def test_statevector_reads_are_recorded_with_item_and_line() -> None:
+    """get_statevector() and get_statevector(i) record the item read and the user's line."""
+    aer = pytest.importorskip("qiskit_aer")
+
+    def body() -> None:
+        first = QuantumCircuit(1, name="sv_first")
+        first.h(0)
+        second = QuantumCircuit(1, name="sv_second")
+        second.x(0)
+        result = aer.Aer.get_backend("statevector_simulator").run([first, second]).result()
+        result.get_statevector(1)
+        single = aer.Aer.get_backend("statevector_simulator").run(first).result()
+        single.get_statevector()
+
+    run = record(body)
+    assert [(r.execution, r.item) for r in run.state_reads] == [
+        (run.executions[0].id, 1),
+        (run.executions[1].id, 0),
+    ]
+    assert run.state_reads[0].at.line == _line("result.get_statevector(1)")
+    assert run.state_reads[1].at.line == _line("single.get_statevector()")
+
+
+def test_a_read_by_the_circuit_before_transpile_finds_the_copy_that_ran() -> None:
+    """``get_statevector(qc)`` after running ``transpile(qc)`` maps to that run, as Qiskit does."""
+    aer = pytest.importorskip("qiskit_aer")
+
+    def body() -> None:
+        qc = QuantumCircuit(1, name="before_transpile")
+        qc.h(0)
+        backend = aer.Aer.get_backend("statevector_simulator")
+        result = backend.run(transpile(qc, backend)).result()
+        result.get_statevector(qc)
+
+    run = record(body)
+    assert [(r.execution, r.item) for r in run.state_reads] == [(run.executions[0].id, 0)]

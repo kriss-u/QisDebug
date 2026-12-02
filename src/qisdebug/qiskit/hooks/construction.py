@@ -9,8 +9,12 @@ broadcasting.
 
 Calls that build a *new* circuit from an existing one (``copy``,
 ``assign_parameters``, ``compose`` without ``inplace``, ``inverse``,
-``power``) produce a new program linked to its parent by a lineage edge, so
-copies never share an identity with their source.
+``power``, ``remove_final_measurements(inplace=False)``) produce a new
+program linked to its parent by a lineage edge, so copies never share an
+identity with their source. Their instructions are read from the circuit
+returned, since some rebuild it out of sight of the append hooks
+(``remove_final_measurements`` replaces the circuit's data, then appends
+the gates it keeps).
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ DERIVATIONS: tuple[tuple[str, LineageVia], ...] = (
     ("assign_parameters", "assign_parameters"),
     ("inverse", "inverse"),
     ("power", "power"),
+    ("remove_final_measurements", "remove_final_measurements"),
 )
 
 
@@ -198,6 +203,15 @@ def _derivation_factory(via: LineageVia) -> Callable[[Callable[..., Any]], Calla
                             context.derive(self, child, via, site, **details)
                         elif via == "assign_parameters":
                             context.derive(self, self, via, site, **details)
+                        elif via == "remove_final_measurements":
+                            context.recorder.hook_error(
+                                "construction",
+                                RuntimeError(
+                                    f"remove_final_measurements() at {site[0].file}:"
+                                    f"{site[0].line} changed the circuit in place; the "
+                                    "measurements it removed stay in the record"
+                                ),
+                            )
                 except Exception as error:  # never let recording break the user's circuit building
                     context.recorder.hook_error("construction", error)
             return result

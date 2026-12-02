@@ -1,0 +1,26 @@
+{
+  "id": "p22",
+  "title": "A statevector read from a circuit that measures shows one collapsed outcome",
+  "group": "results",
+  "symptom": "Buggy prints the state [0, 0, 0, 1]: |11⟩, one of the Bell state's two outcomes, picked by the measurement. Fixed prints the Bell state (|00⟩ + |11⟩)/√2.",
+  "requires": ["aer"],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "C2",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 12,
+        "line_contains": "result.get_statevector()"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

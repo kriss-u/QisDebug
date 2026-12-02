@@ -137,6 +137,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "counts lookup",
         "counts lookups",
     ),
+    "C2": CheckInfo(
+        "Statevector read after a measurement",
+        "Your code read get_statevector() from a circuit that measures, so the state is one "
+        "random outcome's collapse, not the superposition before the measurements.",
+        "statevector read",
+        "statevector reads",
+    ),
     "E1": CheckInfo(
         "Your assertions",
         "Each `assert_state`, `assert_distribution` or `assert_equivalent` call holds for the "

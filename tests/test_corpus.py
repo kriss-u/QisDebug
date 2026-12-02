@@ -42,6 +42,8 @@ def test_pattern_findings(directory: Path, role: str, tmp_path: Path) -> None:
         f for f in found if f not in wanted and f[0] not in spec["allow"] and f[1] == "problem"
     ]
     assert not unexpected, unexpected
+    forbidden = [f for f in found if f[0] in spec.get("forbid", [])]
+    assert not forbidden, forbidden
     _check_skips(summary, spec.get("require_skips", []))
     for token in expected.get("forbidden_strings", []):
         assert token not in result.stdout and token not in result.stderr

@@ -9,6 +9,13 @@
   check's coverage status (`(1 ignored)`) and every view still count it,
   and `show --finding` still opens it. Run files are schema 5 (`ignores`,
   `ignored`); schema 4 files read unchanged.
+- **S10 finds gates that cancel.** Adjacent gates on the same qubits whose
+  product is the identity up to a global phase (`h` twice, `s` four times,
+  `t` eight times, a gate and its inverse) are a warning, naming the line
+  of each gate. A helper that applies `h` and a caller that applies it
+  again is the usual cause. It looks at circuits that ran on an ideal
+  simulator, as built, and stays quiet at the seam of a block repeated by
+  a loop; `id` and zero-angle rotations are never reported.
 
 ## 1.4
 

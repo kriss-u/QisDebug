@@ -1,0 +1,14 @@
+{
+  "id": "n03",
+  "title": "A block repeated by a loop ends with the gate the next repeat starts with (false-positive guard)",
+  "group": "structure",
+  "symptom": "Each Trotter step ends with h on both qubits and the next starts with h; the pairs cancel at the seams, but each step is written as it should be.",
+  "symptom_kind": "none",
+  "requires": [],
+  "script": {
+    "script": "script.py",
+    "expect": [],
+    "allow": [],
+    "forbid": ["S10"]
+  }
+}

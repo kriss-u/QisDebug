@@ -48,6 +48,7 @@ Every view lists findings and coverage under these group names:
 | S7 Observable not mapped to the layout | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
 | S8 Reset of an entangled qubit | warning | A `reset` on a qubit that is entangled with others (its reduced state is mixed) before the circuit's first measurement; the reset acts like measuring it, so their superposition is lost. Resetting a qubit nothing has touched, or one returned to a product state, is not reported | Exact state just before the reset | p17 |
 | S9 Circuit that does nothing | warning | No gate before the circuit's first measurement changes its state, so every shot reads all zeros; usually controlled gates whose controls are still in \|0⟩. A circuit followed by its inverse changes the state on the way and is not reported. Neither is a circuit of single-qubit gates only (a `z` on \|0⟩ shown on purpose), or one input of several: when the program also ran the same gates after `x` gates that prepare another input (a truth table, an oracle tried on each input), the all-zeros row is meant. A run on a unitary simulator, which returns the circuit's matrix, is not reported either | Exact state after each gate, until one changes it | p18 |
+| S10 Gates that cancel | warning | Adjacent gates on exactly the same qubits multiply to the identity up to a global phase, so together they do nothing: `h` twice, `cx` twice, `s` four times, `t` eight times, `rz(a)` then `rz(-a)`, a gate then its inverse, `cz` or `swap` in either qubit order. Gates on other qubits in between don't matter; anything else on those qubits (a barrier, measurement, reset, `id`, an unbound parameter) ends the stretch. `id` and zero-angle rotations are never reported. Only circuits that ran on an ideal simulator are examined, as built: on a noisy backend the gates still add noise, which can be the point. A loop seam is not reported: a block repeated by a loop that ends with the gate the next repeat starts with (Trotter steps, an oracle between `x` gates). The same line repeated by a loop (`for _ in range(2): qc.h(0)`) is reported | Resolved qubits of every gate as built, its matrix, and the call stack that added it | p21, n03 |
 
 ## P: What ran
 
@@ -177,6 +178,10 @@ expectations; then it names the first line that departs from it.
   S4.
 - **S5**: a qubit measured on purpose to read 0 (an ancilla check, for
   example) fires when its neighbours were all set up by one line.
+- **S10**: gates that cancel on purpose on an ideal simulator (a mirror
+  circuit, a test of an inverse) fire; silence them with `# qisdebug:
+  ignore[S10]`. A cancelling pair split by code that loops back to an
+  earlier line is taken for a loop seam and not reported.
 - **S6**: binding by a dictionary (`assign_parameters({theta: 1.0})`) never
   fires; only positional sequences do.
 - **P2 warning**: two devices with different targets that both support

@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ..core.adapter import Amplitudes, Evolved, Instruction, Skip
 from ..core.budget import Budget
@@ -48,6 +49,9 @@ from ..core.model import Op
 from . import convert, equivalence, statevector
 
 MAX_BINDINGS = 16
+MAX_CANCEL_QUBITS = 5
+CANCEL_WINDOW = 64
+IDENTITY_TOLERANCE = 1e-8
 CACHED_CIRCUITS = 32
 NON_GATES = frozenset({"measure", "barrier", "delay"})
 IGNORED = frozenset({"barrier", "delay"})
@@ -139,6 +143,104 @@ def gate_usage(
         if len(instruction.qubits) == 2:
             pairs.add(frozenset(circuit.find_bit(q).index for q in instruction.qubits))
     return pairs, names
+
+
+@_serialised
+def cancelling_stretches(circuit_b64: str) -> list[list[int]] | Skip:
+    """Return the stretches of adjacent gates on one set of qubits that multiply to the identity.
+
+    Each stretch is the positions of its gates, in order. Gates are adjacent
+    when no other instruction touches their qubits in between; every gate of
+    a stretch acts on exactly the same qubits, in any order. Anything that
+    is not a bound unitary gate on at most ``MAX_CANCEL_QUBITS`` qubits
+    (a measurement, barrier, delay, reset, control flow, an unbound
+    parameter) ends the stretches on its qubits, and so does a gate that is
+    the identity by itself (``id``, ``rz(0)``): those are never reported.
+    """
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    found: list[list[int]] = []
+    stretches: dict[frozenset[int], list[tuple[int, NDArray[np.complex128]]]] = {}
+    owner: dict[int, frozenset[int]] = {}
+
+    def close(qubits: frozenset[int]) -> None:
+        for qubit_set in {owner[q] for q in qubits if q in owner}:
+            found.extend(_identities(stretches.pop(qubit_set)))
+            for qubit in qubit_set:
+                del owner[qubit]
+
+    for position, item in enumerate(circuit.data):
+        qubits = [circuit.find_bit(q).index for q in item.qubits]
+        span = frozenset(qubits)
+        if not span:
+            continue
+        matrix = _local_matrix(item, qubits, sorted(span))
+        if matrix is None or _is_identity(matrix):
+            close(span)
+        elif all(owner.get(q) == span for q in span):
+            stretches[span].append((position, matrix))
+        else:
+            close(span)
+            stretches[span] = [(position, matrix)]
+            owner.update(dict.fromkeys(span, span))
+    close(frozenset(owner))
+    return sorted(found)
+
+
+def _local_matrix(item: Any, qubits: list[int], order: list[int]) -> NDArray[np.complex128] | None:
+    """Return a gate's matrix over its qubits in ``order``, or None if it is not a bound gate."""
+    from qiskit.circuit import Gate
+
+    operation = item.operation
+    if (
+        not isinstance(operation, Gate)
+        or item.clbits
+        or len(order) > MAX_CANCEL_QUBITS
+        or operation.is_parameterized()
+    ):
+        return None
+    try:
+        matrix = statevector.matrix_of(operation)
+    except Exception:  # a gate with no matrix (an opaque gate) ends the stretch
+        return None
+    width = len(order)
+    local = [order.index(q) for q in qubits]
+    basis = np.eye(2**width, dtype=np.complex128)
+    columns = [statevector.apply(column, matrix, local, width) for column in basis]
+    return np.stack(columns, axis=1)
+
+
+def _is_identity(matrix: NDArray[np.complex128]) -> bool:
+    """Return whether ``matrix`` is the identity up to a global phase."""
+    phase = matrix[0, 0]
+    if abs(abs(phase) - 1) > IDENTITY_TOLERANCE:
+        return False
+    return bool(np.allclose(matrix, phase * np.eye(len(matrix)), atol=IDENTITY_TOLERANCE))
+
+
+def _identities(stretch: list[tuple[int, NDArray[np.complex128]]]) -> list[list[int]]:
+    """Return the shortest runs within ``stretch``, left to right, whose product is the identity.
+
+    A run is searched for up to ``CANCEL_WINDOW`` gates from its first, which
+    covers ``t`` eight times and keeps a long stretch linear in its length.
+    """
+    found: list[list[int]] = []
+    start = 0
+    while start < len(stretch):
+        product = stretch[start][1]
+        end = None
+        for later in range(start + 1, min(len(stretch), start + CANCEL_WINDOW)):
+            product = stretch[later][1] @ product
+            if _is_identity(product):
+                end = later
+                break
+        if end is None:
+            start += 1
+        else:
+            found.append([position for position, _ in stretch[start : end + 1]])
+            start = end + 1
+    return found
 
 
 @_serialised

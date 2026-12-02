@@ -1,0 +1,27 @@
+{
+  "id": "p21",
+  "title": "A helper already applies h, and the caller applies it again",
+  "group": "structure",
+  "symptom": "Buggy prints only 00 and 01: the two h gates on qubit 0 cancel, so the graph state is never made. Fixed prints all four outcomes.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S10",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 10,
+        "line_contains": "qc.h(qubit)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": [],
+    "forbid": ["S10"]
+  }
+}

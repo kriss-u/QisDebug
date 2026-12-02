@@ -66,6 +66,7 @@ class ScriptExpectation(BaseModel):
     script: str
     expect: list[ExpectedFinding]
     allow: list[str]
+    forbid: list[str] = Field(default_factory=list)
     require_skips: list[RequiredSkip] = Field(default_factory=list)
     with_expectations: WithExpectations | None = None
 

@@ -84,13 +84,6 @@ CATALOGUE: dict[str, CheckInfo] = {
         "circuit with a multi-qubit gate that ran",
         "circuits with a multi-qubit gate that ran",
     ),
-    "S10": CheckInfo(
-        "Gates that cancel",
-        "Adjacent gates on the same qubits multiply to the identity (up to a global phase), "
-        "so together they do nothing.",
-        "circuit run on an ideal simulator",
-        "circuits run on an ideal simulator",
-    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",

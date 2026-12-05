@@ -6,6 +6,8 @@ the file. The arrow keys and a click on an actionable line move the cursor.
 
 from __future__ import annotations
 
+from collections import Counter
+from pathlib import Path
 from typing import ClassVar
 
 from pydantic import BaseModel, Field
@@ -20,6 +22,7 @@ from textual.message import Message
 from textual.scroll_view import ScrollView
 from textual.selection import Selection
 from textual.strip import Strip
+from textual.widgets import Tab, Tabs
 
 from ..core.query import SourceExcerpt, SourceLine
 
@@ -37,6 +40,41 @@ LIGHT_LINES = {
 }
 SOURCE_MARKERS = {"instruction": ("⊡", "Gate", "cyan"), "measurement": ("◴", "Measurement", "")}
 GUTTER = 8
+
+
+class SourceTabs(Tabs):
+    """Scrollable file tabs for a run with more than one source file."""
+
+    def __init__(self) -> None:
+        super().__init__(id="source-files")
+        self.files: tuple[str, ...] = ()
+
+    async def show_files(self, files: list[str]) -> None:
+        """Rebuild the strip when the files in the open run change."""
+        entries = tuple(files)
+        if entries == self.files:
+            return
+        self.files = entries
+        self.display = len(files) > 1
+        with self.prevent(Tabs.TabActivated):
+            await self.clear()
+            if self.display:
+                names = Counter(Path(path).name for path in files)
+                for index, path in enumerate(files):
+                    name = Path(path).name
+                    label = Text(name if names[name] == 1 else path)
+                    await self.add_tab(Tab(label, id=f"source-file-{index}"))
+
+    def select_file(self, file: str) -> None:
+        """Follow a source jump and let Tabs bring the active file into view."""
+        if self.display and file in self.files:
+            with self.prevent(Tabs.TabActivated):
+                self.active = f"source-file-{self.files.index(file)}"
+
+    @property
+    def selected_file(self) -> str | None:
+        """The path represented by the active tab."""
+        return self.files[int(self.active.removeprefix("source-file-"))] if self.active else None
 
 
 class Marks(BaseModel):
@@ -106,6 +144,16 @@ class SourceView(ScrollView):
             lines = rendered.split("\n", allow_blank=True)
             self.highlighted = list(lines)[: len(excerpt.lines)]
         self.refresh()
+
+    def caption(self, show_title: bool) -> Text:
+        """Return the source header and any notice about the visible file."""
+        head = Text("Source", style="bold") if show_title else Text()
+        if self.excerpt is not None:
+            if self.excerpt.changed_since_run:
+                head.append(("  " if head else "") + "Changed since recording", style="yellow")
+            if self.excerpt.missing:
+                head.append(("  " if head else "") + "Source unavailable", style="yellow")
+        return head
 
     def mark(
         self,

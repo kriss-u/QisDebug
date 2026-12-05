@@ -112,7 +112,7 @@ def drive(window):
         !!document.querySelector('[data-line="10"] .number .source-marker.instruction'),
         !!document.querySelector('[data-line="17"] .number .source-marker.measurement'),
         !document.querySelector('.source .gate-preview'),
-        document.querySelector('.code + .source-key')?.textContent.includes('Measurement') === true
+        document.querySelector('.source-content + .source-key')?.textContent.includes('Measurement') === true
     ]''')
     out["gutter_aligned"] = window.evaluate_js('''(() => {
         const offsets = (number) => {
@@ -412,6 +412,61 @@ webview.start(drive, private_mode=True)
 """
 
 
+SOURCE_TABS_DRIVER = r"""
+import sys
+import time
+from pathlib import Path
+
+import webview
+from qisdebug.gui.bridge import Bridge
+from qisdebug.gui.window import ASSETS
+
+window = webview.create_window(
+    "QisDebug source files", str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])), width=1000,
+)
+
+def wait(js):
+    for _ in range(100):
+        if window.evaluate_js(js):
+            return
+        time.sleep(0.05)
+    raise RuntimeError(js)
+
+def drive():
+    try:
+        bar = "document.querySelector('.source-tabs')"
+        active = f"{bar}.querySelector('[aria-selected=true]')"
+        code = "document.querySelector('#source-content .code')?.innerText"
+        wait(f"{bar}?.children.length === 9 && !!({code})")
+        window.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Home'}))")
+        wait(f"{active}.textContent.trim() === 'main.py' && {code}?.includes('QuantumCircuit')")
+        for mode in ("light", "dark"):
+            window.evaluate_js(f"document.documentElement.dataset.color = '{mode}'")
+            wait(f'''(() => {{
+                const selected = getComputedStyle({active});
+                const inactive = getComputedStyle({bar}.children[1]);
+                const editor = getComputedStyle(document.querySelector('.source'));
+                return inactive.borderStyle === 'solid' && inactive.borderTopWidth === '1px'
+                    && selected.backgroundColor === editor.backgroundColor
+                    && selected.backgroundColor !== inactive.backgroundColor;
+            }})()''')
+        window.evaluate_js(f"{active}.focus()")
+        window.evaluate_js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'End', bubbles:true}))")
+        wait(f"{active}.textContent.trim() === 'operation_piece_7.py' && {code}?.includes('qc.x(0)')")
+        wait(f"{bar}.scrollLeft > 0 && {active}.getBoundingClientRect().right <= {bar}.getBoundingClientRect().right + 1")
+        wait("document.querySelector('.state-body > p').innerText.startsWith('After 0 instructions')")
+        window.evaluate_js(f"{bar}.children[7].click()")
+        wait(f"{active}.textContent.trim() === 'operation_piece_6.py'")
+        window.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Home'}))")
+        wait(f"{active}.textContent.trim() === 'main.py' && {bar}.scrollLeft === 0")
+        print("source tabs verified", flush=True)
+    finally:
+        window.destroy()
+
+webview.start(drive, private_mode=True)
+"""
+
+
 class Seen(BaseModel):
     """What the driver read off the page."""
 
@@ -551,6 +606,11 @@ def test_window_arrows_move_between_visible_circuit_items(tmp_path: Path) -> Non
     """The window cursor visits a folded group in one step and follows its visible box."""
     run = record_script("buggy.py", CORPUS / "p21_ancilla_not_uncomputed", tmp_path / "runs")
     assert json.loads(_window_result(run, FOLD_DRIVER)) == {"stepped": True}
+
+
+def test_window_file_tabs_scroll_and_follow_the_source(multi_file_run: Path) -> None:
+    """The source pane opens the selected file and brings its tab into view."""
+    assert _window_result(multi_file_run, SOURCE_TABS_DRIVER) == "source tabs verified"
 
 
 def test_window_uses_local_register_indices(tmp_path: Path) -> None:

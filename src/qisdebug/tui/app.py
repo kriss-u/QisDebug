@@ -44,7 +44,7 @@ from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
 from .help import QuickActions, ShortcutsScreen
 from .runs import RunsList
-from .source import SourceView
+from .source import SourceTabs, SourceView
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
@@ -187,6 +187,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                             yield Static(views.runs_hint(None), id="comparison")
             yield panes.Divider("left")
             with Vertical(id="middle"):
+                yield SourceTabs()
                 yield Static("", id="source-head")
                 yield SourceView(widget_id="source")
                 yield Static(views.legend(), id="source-key")
@@ -208,7 +209,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def on_mount(self) -> None:
         """Read the run, enable tab button focus, then watch for newer recordings."""
         restore_color_mode(self, self.path)
-        for tabs in self.query(Tabs):
+        for tabs in self.query("#tabs Tabs").results(Tabs):
             tabs.can_focus = False
         for tab in self.query("#tabs Tab"):
             tab.can_focus = True
@@ -245,12 +246,15 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         except QisDebugError as error:
             self.call_from_thread(self._say, str(error))
 
-    def _start(self, run: Run, overview: viewer.Overview) -> None:
+    async def _start(self, run: Run, overview: viewer.Overview) -> None:
         """Show ``overview`` and put the cursor on its first finding, or a circuit's end."""
         overview = overview.model_copy(update={"findings": views.order_findings(overview.findings)})
+        await self.query_one(SourceTabs).show_files(overview.files)
         self.shown = Shown(run=run, overview=overview)
         self.query_one("#source", SourceView).show(None, None)
-        self.query_one("#source-head", Static).update("Source")
+        header = self.query_one("#source-head", Static)
+        header.update("Source")
+        header.display = len(overview.files) <= 1
         self.query_one("#source-key", Static).display = False
         for action in self.query(panes.CopyAction):
             action.display = False
@@ -555,25 +559,28 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Show ``file`` in the source pane (reading it once) and mark the lines."""
         source = self.query_one("#source", SourceView)
         if source.file != file and self.shown.run is not None:
-            key = self.query_one("#source-key", Static)
-            key.display = False
-            files = self.shown.overview.files if self.shown.overview else []
-            head = Text(f"Source  {Path(file).name}" if len(files) > 1 else "Source", style="bold")
+            tabs = self.query_one(SourceTabs)
+            tabs.select_file(file)
             try:
                 excerpt = query.source_file(self.shown.run, file)
-                if excerpt.changed_since_run:
-                    head.append("  changed since the run was recorded", style="yellow")
-                if excerpt.missing:
-                    head.append("  not readable now", style="yellow")
                 kinds = viewer.source_instruction_kinds(
                     self.shown.run, file, {line.number for line in excerpt.lines if line.marked}
                 )
                 source.show(file, excerpt, instruction_kinds=kinds)
-                key.display = bool(kinds)
             except QisDebugError as error:
                 source.show(file, None, str(error))
-            self.query_one("#source-head", Static).update(head)
+            self.query_one("#source-key", Static).display = bool(source.instruction_kinds)
+            head = source.caption(not tabs.display)
+            header = self.query_one("#source-head", Static)
+            header.update(head)
+            header.display = bool(head)
         self._mark_source(focus)
+
+    @on(Tabs.TabActivated, "#source-files")
+    def _source_tab_selected(self, event: Tabs.TabActivated) -> None:
+        if isinstance(tabs := event.tabs, SourceTabs) and event.tab.id == tabs.active:
+            if file := tabs.selected_file:
+                self._show_source(file)
 
     def _mark_source(self, focus: int | None = None) -> None:
         """Mark the finding's line and the cursor's line in the source pane."""
@@ -796,6 +803,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         controls: list[Widget] = [tabs.get_tab(pane) for pane in TAB_LISTS]
         if tabs.active == "findings":
             controls.append(self.query_one("#copy-finding"))
+        controls.append(self.query_one(SourceTabs))
         source = self.query_one("#source", SourceView)
         if source.file:
             controls.append(source)

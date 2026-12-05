@@ -35,6 +35,13 @@ Screen.compact-panes #right { width: 40fr; }
 #source-head, #circuit-toolbar { height: 1; padding: 0 1; background: $panel; }
 #circuit-head { width: 1fr; height: 1; }
 #source-head { height: auto; min-height: 1; }
+#source-files { height: 2; background: $panel; display: none; }
+#source-files #tabs-scroll { overflow-x: auto; scrollbar-size-horizontal: 1; }
+#source-files Underline { display: none; }
+#source-files Tab { margin-right: 1; background: $foreground 12%; color: $foreground 85%; }
+#source-files Tab:hover { background: $foreground 20%; color: $foreground; }
+#source-files Tab.-active { background: $background; color: $foreground; text-style: bold; }
+#source-files:focus Tab.-active { text-style: bold underline; }
 #source { height: 1fr; pointer: text; }
 #source-key { height: auto; padding: 0 1; background: $panel; display: none; }
 #circuit { height: auto; max-height: 60%; padding: 0 1 1 1; }

@@ -388,6 +388,48 @@ function SourceMarker({ kind }) {
   </svg>`;
 }
 
+function SourceTabs({ files, active, onFile }) {
+  const strip = useRef(null);
+  useLayoutEffect(() => {
+    const row = strip.current;
+    const tab = row.children[active];
+    const visible = row.getBoundingClientRect();
+    const bounds = tab.getBoundingClientRect();
+    if (active === 0) {
+      row.scrollLeft = 0;
+    } else if (bounds.left < visible.left || bounds.width > row.clientWidth) {
+      row.scrollLeft += Math.floor(bounds.left - visible.left);
+    } else if (bounds.right > visible.right) {
+      row.scrollLeft += Math.ceil(bounds.right - visible.right);
+    }
+  }, [active, files]);
+
+  const navigate = (event) => {
+    const next = {
+      ArrowLeft: (active + files.length - 1) % files.length,
+      ArrowRight: (active + 1) % files.length,
+      Home: 0,
+      End: files.length - 1,
+    }[event.key];
+    if (next === undefined || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onFile(files[next]);
+    strip.current.children[next].focus({ preventScroll: true });
+  };
+  return html`<div class="tabs source-tabs" role="tablist" aria-label="Source files" ref=${strip} onKeyDown=${navigate}>
+    ${files.map((path, index) => {
+      const name = basename(path);
+      return html`<button type="button" role="tab" key=${path} id=${`source-tab-${index}`} title=${path}
+                          class=${index === active ? "active" : ""} aria-selected=${index === active}
+                          aria-controls="source-content" tabIndex=${index === active ? 0 : -1}
+                          onClick=${() => onFile(path)}>
+        ${files.some((other) => other !== path && basename(other) === name) ? path : name}
+      </button>`;
+    })}
+  </div>`;
+}
+
 function Source({ api, run, files, file, focus, findingLine, findingLines, cursorLine, shownLine, hoveredLine, onLine, onHover, onMarked, onFile }) {
   const [text, setText] = useState(null);
   const body = useRef(null);
@@ -412,18 +454,17 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
     if (body.current) return paintSourceSelection(body.current);
   }, [text]);
   const reading = file && text === null;
+  const multiple = files.length > 1;
+  const active = Math.max(files.indexOf(file), 0);
   return html`
     <section class="source" aria-label="Source">
-      <div class="source-head">
-        <strong>Source</strong>
-        ${files.length > 1 && html`
-          <select aria-label="Source file" value=${file || ""} title=${file} onChange=${(event) => onFile(event.currentTarget.value)}>
-            ${files.map((path) => html`
-              <option value=${path}>${files.some((other) => other !== path && basename(other) === basename(path)) ? path : basename(path)}</option>`)}
-          </select>`}
+      <div class=${multiple ? "source-head with-file-tabs" : "source-head"}>
+        ${multiple ? html`<${SourceTabs} files=${files} active=${active} onFile=${onFile} />` : html`<strong>Source</strong>`}
         ${text?.changed_since_run && html`<span class="warn">Changed since recording</span>`}
         ${text?.missing && html`<span class="warn">Source unavailable</span>`}
       </div>
+      <div class="source-content" id="source-content" role=${multiple ? "tabpanel" : undefined}
+           aria-labelledby=${multiple ? `source-tab-${active}` : undefined}>
       ${(!file || reading || text?.error) && html`<p class="source-status muted">${text?.error || (reading ? "Reading source…" : "No source recorded.")}</p>`}
       ${file && text && !text.error && html`
       <div class="code" ref=${body}><div class="source-lines">
@@ -452,6 +493,7 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
             </div>`;
         })}
       </div></div>`}
+      </div>
       ${text?.instruction_kinds && Object.keys(text.instruction_kinds).length > 0 && html`
         <div class="source-key" role="group" aria-label="Source markers">
           ${Object.entries(SOURCE_MARKERS).map(([kind, label]) => html`

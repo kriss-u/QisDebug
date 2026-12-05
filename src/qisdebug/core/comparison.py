@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 from pydantic import BaseModel, Field
 
-from . import query
+from . import compare, measurements, query
 from .adapter import Amplitudes, Skip
 from .errors import QisDebugError
 from .model import ComparedWith, Finding, Run
@@ -51,6 +51,9 @@ class Side(BaseModel):
     target: tuple[int, int] | None = None
     outcomes: list[tuple[str, float]] = Field(default_factory=list)
     outcomes_skipped: str | None = None
+    shots: int | None = None
+    backend: str | None = None
+    outcome_position: int | None = None
 
 
 class Comparison(BaseModel):
@@ -61,9 +64,9 @@ class Comparison(BaseModel):
     after the instruction the finding is about, or at the end.
     """
 
-    finding: str
-    rule: str
-    message: str
+    finding: str | None = None
+    rule: str | None = None
+    message: str = ""
     before: Side
     after: Side
     aligned: list[int] | None = None
@@ -95,8 +98,10 @@ def comparison(path: Path, run: Run, finding_id: str | int) -> Comparison:
     other_run = load(other_path) if other.run else run
     after_length = other.own_length or _length(run, target.program)
     own = (target.op_start, target.op_end if target.op_end is not None else target.op_start)
-    before = _side(_title(other, other_path), (other_path, other_run), other.program, other.length)
-    after = _side(
+    before, before_values = _side(
+        _title(other, other_path), (other_path, other_run), other.program, other.length
+    )
+    after, after_values = _side(
         "this run" if other.run else "transpiled", (path, run), target.program, after_length
     )
     if other.op is not None:
@@ -112,7 +117,25 @@ def comparison(path: Path, run: Run, finding_id: str | int) -> Comparison:
         after=after,
         aligned=aligned,
         start=_start(finding, other, (before.length, after.length)),
-        distance=_distance(before, after),
+        distance=_distance(before_values, after_values),
+    )
+
+
+def circuits(path: Path, run: Run, left: str, right: str) -> Comparison:
+    """Compare two recorded circuits, preferring sampled outcomes when available."""
+    if left == right:
+        raise QisDebugError("Choose two different circuits to compare")
+    before, before_values = _side(None, (path, run), left, recorded=True)
+    after, after_values = _side(None, (path, run), right, recorded=True)
+    if before.program.program.id == after.program.program.id:
+        raise QisDebugError("Choose two different circuits to compare")
+    if before.title == after.title:
+        before.title = f"{before.title} ({before.program.program.id})"
+        after.title = f"{after.title} ({after.program.program.id})"
+    return Comparison(
+        before=before, after=after,
+        start=(before.outcome_position or before.length, after.outcome_position or after.length),
+        distance=_distance(before_values, after_values),
     )
 
 
@@ -127,7 +150,11 @@ def pair_state(
     after, second = _state(compared.after, uptos[1], top_k, still_wanted)
     pair = PairState(before=before, after=after)
     if first is None or second is None:
-        pair.note = "the states cannot both be computed here"
+        pair.note = (
+            "At a measurement, compare the outcomes and the ideal states of any remaining qubits"
+            if before.measurements or after.measurements
+            else "the states cannot both be computed here"
+        )
     elif len(first) != len(second):
         pair.note = (
             "the two circuits are on different numbers of qubits (the transpiled one on the "
@@ -145,9 +172,10 @@ def _state(
     upto = max(0, min(upto, side.length))
     program_id = side.program.program.id
     view = query.StateView(program=program_id, upto_op=upto)
-    found = query.amplitudes(load(Path(side.run)), program_id, upto, still_wanted)
+    run = load(Path(side.run))
+    found = query.amplitudes(run, program_id, upto, still_wanted)
     if isinstance(found, Skip):
-        return view.model_copy(update={"skipped": found.reason}), None
+        return query.state(run, program_id, upto, top_k, still_wanted), None
     return query.summarize_state(view, found, top_k), found
 
 
@@ -183,11 +211,14 @@ def _length(run: Run, program_id: str) -> int:
     return len(query.program(run, program_id).ops)
 
 
-def _side(title: str, where: tuple[Path, Run], program_id: str, length: int) -> Side:
+def _side(
+    title: str | None, where: tuple[Path, Run], program_id: str, length: int | None = None,
+    *, recorded: bool = False,
+) -> tuple[Side, dict[str, float] | None]:
     """Return one side: the program cut to its first ``length`` instructions, and its outcomes."""
     path, run = where
     view = query.program(run, program_id)
-    length = min(length, len(view.ops))
+    length = len(view.ops) if length is None else min(length, len(view.ops))
     cut = view.model_copy(
         update={
             "ops": view.ops[:length],
@@ -200,14 +231,31 @@ def _side(title: str, where: tuple[Path, Run], program_id: str, length: int) -> 
             "stops": [s for s in view.stops if s.upto <= length],
         }
     )
-    side = Side(title=title, run=str(path), program=cut, length=length)
-    found = query.outcomes(run, program_id, length)
+    side = Side(
+        title=title or view.program.name or program_id, run=str(path), program=cut, length=length
+    )
+    found = _side_outcomes(side, run, recorded)
     if isinstance(found, Skip):
         side.outcomes_skipped = found.reason
-    else:
-        ranked = sorted(found.items(), key=lambda item: (-item[1], item[0]))
-        side.outcomes = [(k, float(v)) for k, v in ranked[:TOP_OUTCOMES] if v > 1e-12]
-    return side
+        return side, None
+    ranked = sorted(found.items(), key=lambda item: (-item[1], item[0]))
+    side.outcomes = [(key, float(value)) for key, value in ranked[:TOP_OUTCOMES] if value > 1e-12]
+    return side, found
+
+
+def _side_outcomes(side: Side, run: Run, recorded: bool) -> dict[str, float] | Skip:
+    program = side.program.program.id
+    if recorded:
+        available = measurements.recorded_at(
+            query.analysis_of(run), program, 0, side.length, TOP_OUTCOMES
+        )
+        joint = [sample for sample in available if sample.register_name is None]
+        if joint:
+            sample = joint[-1]
+            side.shots, side.backend = sample.shots, sample.backend
+            side.outcome_position = sample.upto_op
+            return {row.bits: row.probability for row in sample.all_outcomes()}
+    return query.outcomes(run, program, side.length)
 
 
 def _aligned(before: query.ProgramView, after: query.ProgramView) -> list[int]:
@@ -237,13 +285,11 @@ def _start(finding: Finding, other: ComparedWith, lengths: tuple[int, int]) -> t
     return min(other.op + 1, lengths[0]), min(target.op_end + 1, lengths[1])
 
 
-def _distance(before: Side, after: Side) -> float | None:
+def _distance(before: dict[str, float] | None, after: dict[str, float] | None) -> float | None:
     """Return the total variation distance between the two sides' outcomes, if both are known."""
-    if before.outcomes_skipped or after.outcomes_skipped:
+    if before is None or after is None:
         return None
-    first, second = dict(before.outcomes), dict(after.outcomes)
-    keys = set(first) | set(second)
-    return 0.5 * sum(abs(first.get(k, 0.0) - second.get(k, 0.0)) for k in keys)
+    return compare.compare_distributions(before, after, top=0).total_variation
 
 
 SUMMARY_OUTCOMES = 8
@@ -260,6 +306,9 @@ class SideSummary(BaseModel):
     op: query.OpView | None = None
     outcomes: list[tuple[str, float]] = Field(default_factory=list)
     outcomes_skipped: str | None = None
+    shots: int | None = None
+    backend: str | None = None
+    outcome_position: int | None = None
     state: query.StateView
 
 
@@ -270,7 +319,7 @@ class ComparisonSummary(BaseModel):
     gate on each side, or at the ends), the point where the circuits part.
     """
 
-    rule: str
+    rule: str | None
     before: SideSummary
     after: SideSummary
     distance: float | None = None
@@ -283,7 +332,11 @@ def summary(path: Path, run: Run, finding_id: str | int) -> ComparisonSummary | 
     finding = query.finding_by_id(run, finding_id)
     if finding.target is None or finding.target.compared_with is None:
         return None
-    compared = comparison(path, run, finding.id)
+    return summarize(comparison(path, run, finding.id))
+
+
+def summarize(compared: Comparison) -> ComparisonSummary:
+    """Report the outcomes and cursor states in a form suitable for text or JSON."""
     pair = pair_state(compared, compared.start, SUMMARY_TOP_K)
     return ComparisonSummary(
         rule=compared.rule,
@@ -307,5 +360,8 @@ def _brief(side: Side, state: query.StateView) -> SideSummary:
         op=op,
         outcomes=side.outcomes[:SUMMARY_OUTCOMES],
         outcomes_skipped=side.outcomes_skipped,
+        shots=side.shots,
+        backend=side.backend,
+        outcome_position=side.outcome_position,
         state=state,
     )

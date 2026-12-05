@@ -499,3 +499,13 @@ def diff_runs(workspace: Workspace, run_a: str, run_b: str) -> dict[str, Any]:
         return _reply(_diff(workspace, run_a, run_b))
     except QisDebugError as error:
         return _error(error)
+
+
+def compare_circuits(workspace: Workspace, run_id: str, left: str, right: str) -> dict[str, Any]:
+    """Compare two circuits in one run by name or recorded ID."""
+    try:
+        path, loaded = query.load(run_id, workspace.run_dir)
+        result = comparison.summarize(comparison.circuits(path, loaded, left, right))
+        return _reply(result.model_dump(mode="json"))
+    except QisDebugError as error:
+        return _error(error)

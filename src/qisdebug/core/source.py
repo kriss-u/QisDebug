@@ -19,13 +19,27 @@ import sys
 import sysconfig
 from collections.abc import Iterator
 from pathlib import Path
-from types import CodeType, FrameType
+from types import CodeType, FrameType, ModuleType
 
 from .config import Config
 from .ignores import scan
 from .model import IgnoreComment, SourceLoc
 
 MAX_CALLERS = 4
+
+
+def file_digest(path: Path) -> str | None:
+    """Hash a regular file without holding all its bytes in memory."""
+    digest = hashlib.sha256()
+    try:
+        if not path.is_file():
+            return None
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(64 * 1024), b""):
+                digest.update(block)
+    except OSError:
+        return None
+    return digest.hexdigest()
 
 
 def _library_roots() -> tuple[str, ...]:
@@ -104,6 +118,33 @@ class SourceLocator:
         if path.startswith(self._cwd + os.sep):
             return os.path.relpath(path, self._cwd)
         return path
+
+    def fingerprints(self, script: str | None) -> dict[str, str]:
+        """Return hashes of the script and imported or observed project files."""
+        filenames = set(self._hashes)
+        for module in tuple(sys.modules.values()):
+            filename = vars(module).get("__file__") if isinstance(module, ModuleType) else None
+            if isinstance(filename, str) and filename.endswith(".py"):
+                path = os.path.realpath(filename)
+                if path.startswith(self._cwd + os.sep) and self._classify(path):
+                    filenames.add(path)
+        if script:
+            filenames.add(str(Path(self._cwd) / script))
+        found = {}
+        for filename in sorted(filenames):
+            file = self.display_path(filename)
+            digest = self._fingerprint(filename)
+            if digest:
+                found[file] = digest
+        return found
+
+    def _fingerprint(self, filename: str) -> str | None:
+        """Read a digest without adding ignore directives from unobserved files."""
+        if filename in self._hashes:
+            return self._hashes[filename]
+        if filename.startswith("<"):
+            return None
+        return file_digest(Path(filename))
 
     def user_frames(self, frame: FrameType | None) -> Iterator[FrameType]:
         """Yield the user frames from ``frame`` outward."""

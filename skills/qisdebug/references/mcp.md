@@ -106,10 +106,18 @@ workspace path to `{"expectations": [...]}`). For the format, see
 
 ## diff_runs(run_a, run_b)
 
-Compares two runs. `programs` has one entry per matched circuit, with
+Compares two runs. `programs` has one entry per changed circuit pair, with
 `first_divergent_op`, `at_a`/`at_b` (the line on each side), `op_a`/`op_b`,
-`size_delta`, `depth_delta` and `counts_total_variation`. `only_in_a` and
+`size_delta`, `depth_delta`, `shots`, `counts_total_variation`, and the
+largest `outcome_deltas` as `[bitstring, probability_a, probability_b]`. `only_in_a` and
 `only_in_b` list circuits found in only one run. `findings_only_in_a` and
 `findings_only_in_b` list findings as `RULE file:line`: with the old run as
 `a`, a fixed finding is in `findings_only_in_a`, and a new one is in
 `findings_only_in_b`.
+
+## compare_circuits(run_id, left, right)
+
+Compares two circuits in one run, selected by recorded ID or unique name.
+The `before` and `after` entries include outcomes, shot totals when available,
+and the states at the starting cursors. `distance` is the total variation
+distance between the outcome distributions.

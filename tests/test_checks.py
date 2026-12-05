@@ -646,22 +646,25 @@ def test_a_gate_shown_on_a_unitary_simulator_is_not_s9() -> None:
     def body() -> None:
         qc = QuantumCircuit(2)
         qc.cx(0, 1)
-        backend = aer.Aer.get_backend("unitary_simulator")
+        qc.append(aer.library.SaveUnitary(qc.num_qubits), qc.qubits)
+        backend = aer.AerSimulator(method="unitary", shots=1)
         backend.run(transpile(qc, backend)).result().get_unitary()
 
     assert "S9" not in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
 def test_statevector_probabilities_reported_as_counts_are_not_p3() -> None:
-    """Aer's statevector backend returns counts for a circuit with no classical bits."""
+    """get_counts returns the saved state's probabilities for an unmeasured circuit."""
     aer = pytest.importorskip("qiskit_aer")
 
     def body() -> None:
         qc = QuantumCircuit(2)
         qc.x(0)
         qc.x(1)
-        backend = aer.Aer.get_backend("statevector_simulator")
-        backend.run(transpile(qc, backend)).result().get_counts()
+        qc.append(aer.library.SaveStatevector(qc.num_qubits), qc.qubits)
+        backend = aer.AerSimulator(method="statevector", shots=1)
+        counts = backend.run(transpile(qc, backend)).result().get_counts()
+        assert counts == {"11": 1.0}
 
     assert "P3" not in [rule for rule, _ in rules(record_and_analyze(body))]
 

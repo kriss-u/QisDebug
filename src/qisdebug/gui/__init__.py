@@ -9,6 +9,7 @@ nothing is written as an HTML file.
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 from ..core.errors import ExtraMissingError
@@ -18,7 +19,7 @@ FEATURE = "the qisdebug window"
 
 def available() -> bool:
     """Return whether pywebview, which the window needs, is installed."""
-    return importlib.util.find_spec("webview") is not None
+    return "webview" in sys.modules or importlib.util.find_spec("webview") is not None
 
 
 def open_window(run_path: str | Path) -> None:

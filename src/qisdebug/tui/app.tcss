@@ -1,34 +1,92 @@
-/* The terminal view's layout: a top bar, an optional banner, three panes, a status line. */
-#top { height: 1; padding: 0 1; background: $panel; }
+/* The terminal view's toolbar, optional banner and three panes. */
+#toolbar { height: 1; background: $panel; }
+#app-title { height: 1; width: auto; padding: 0 2 0 1; text-style: bold; }
+#top { width: 1fr; height: 1; }
+Button.toolbar-action { min-width: 0; height: 3; padding: 0 1; margin-right: 1; border: solid $primary; color: $foreground; background: $primary 14%; }
+Button.toolbar-action:hover { border: solid $primary; background: $primary 30%; }
 #banner { height: auto; padding: 0 1; background: $warning 20%; display: none; }
 #main { height: 1fr; }
-#left { width: 34%; min-width: 24; }
+/* Keep the three padded tabs and the spaces between them visible. */
+#left { width: 34%; min-width: 28; }
 #middle { width: 1fr; min-width: 24; }
 #right { width: 40%; min-width: 24; }
+Screen.compact-panes #left { width: 34fr; }
+Screen.compact-panes #middle { width: 26fr; min-width: 20; }
+Screen.compact-panes #right { width: 40fr; }
 .divider { width: 1; height: 1fr; background: $panel-lighten-2; pointer: ew-resize; }
 .divider.horizontal { width: 1fr; height: 1; pointer: ns-resize; }
+.divider:light { background: $panel-darken-2; }
 .divider:hover { background: $panel-lighten-3; }
+.divider:light:hover { background: $panel-darken-3; }
+.divider.dragging, .divider:light.dragging { background: $accent; }
 #tabs { height: 1fr; }
+#tabs Tabs { height: 1; background: $panel; }
+#tabs ContentTab { padding: 0 1; margin-right: 1; background: $panel; color: $foreground 75%; }
+#tabs ContentTab:last-of-type { margin-right: 0; }
+#tabs ContentTab:hover { color: $foreground; }
+#tabs ContentTab:focus { background: $foreground 18%; color: $foreground; text-style: bold reverse; }
+#tabs ContentTab:focus:ansi { background: ansi_bright_black; color: ansi_bright_white; }
+#tabs Underline { display: none; }
 #finding-list { height: 1fr; min-height: 4; }
-#detail-box { height: 1fr; padding: 0 1; }
+#detail-box { height: 1fr; margin-top: 1; padding: 0 1; }
 #run-list { height: 1fr; min-height: 4; }
-#comparison-box { height: 1fr; padding: 0 1; }
+#select-all-runs { min-width: 0; height: 1; padding: 0 1; border: none; background: $panel; }
+#comparison-box { height: auto; max-height: 40%; padding: 0 1; }
 #coverage-pane { height: 1fr; }
-#coverage-list { height: 2fr; min-height: 6; }
-#coverage-detail-box { height: 1fr; padding: 0 1; }
-#source-head, #circuit-head { height: 1; padding: 0 1; background: $panel; }
-#source { height: 1fr; }
+#coverage-list { height: 1fr; min-height: 6; }
+#coverage-detail-box { height: auto; max-height: 34%; padding: 0 1; }
+#source-head, #circuit-toolbar { height: 1; padding: 0 1; background: $panel; }
+#circuit-head { width: 1fr; height: 1; }
+#source-head { height: auto; min-height: 1; }
+#source-files { height: 2; background: $panel; display: none; }
+#source-files #tabs-scroll { overflow-x: auto; scrollbar-size-horizontal: 1; }
+#source-files Underline { display: none; }
+#source-files Tab { margin-right: 1; background: $foreground 12%; color: $foreground 85%; }
+#source-files Tab:hover { background: $foreground 20%; color: $foreground; }
+#tabs ContentTab.-active, #source-files Tab.-active {
+    background: $primary 40%; color: $foreground; text-style: bold;
+}
+#tabs ContentTab.-active:ansi, #source-files Tab.-active:ansi {
+    background: ansi_blue; color: ansi_bright_white;
+}
+#tabs ContentTab.-active:focus, #source-files:focus Tab.-active { text-style: bold reverse; }
+#source { height: 1fr; pointer: text; }
+#source-key { height: auto; padding: 0 1; background: $panel; display: none; }
 #circuit { height: auto; max-height: 60%; padding: 0 1 1 1; }
 /* z: the circuit over the whole terminal, the other panes hidden. */
-Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider, Screen.zoomed #state-box { display: none; }
+Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider,
+Screen.zoomed #state-toolbar, Screen.zoomed #state-box { display: none; }
 Screen.zoomed #right { width: 1fr; }
 Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #state-box { height: 1fr; padding: 0 1; }
-#statusbar { height: 1; background: $panel; }
+#state-toolbar { height: 1; padding: 0 1; background: $panel; }
+#state-title { width: 1fr; height: 1; }
+#middle:focus-within #source-head, #state-toolbar:focus-within { background: $primary 24%; }
+#circuit:focus, #state-box:focus { background: $primary 16%; }
 #status { width: 1fr; height: 1; padding: 0 1; }
-#keys { width: auto; height: 1; padding: 0 1; }
 OptionList { border: none; }
-OptionList:focus { border: none; background-tint: $warning 12%; }
-OptionList:focus > .option-list--option-highlighted { background: $warning 45%; text-style: bold; }
+#tabs OptionList:focus { border: none; background-tint: $foreground 0%; }
+#finding-list > .option-list--option-disabled,
+#coverage-list > .option-list--option-disabled { color: $foreground; }
+#tabs OptionList > .option-list--option-hover { background: $surface-lighten-1 65%; }
+#tabs OptionList > .option-list--option-highlighted { background: $surface-lighten-2; color: $foreground; }
+#tabs OptionList:focus > .option-list--option-highlighted { background: $surface-lighten-3; color: $foreground; text-style: bold; }
+#tabs OptionList:light > .option-list--option-hover { background: $surface-lighten-1 35%; }
+#tabs OptionList:light > .option-list--option-highlighted { background: $surface-lighten-1 60%; }
+#tabs OptionList:focus:light > .option-list--option-highlighted { background: $surface-lighten-2; }
+#tabs OptionList:ansi > .option-list--option-hover { background: #2e2e2e; color: ansi_bright_white; }
+#tabs OptionList:ansi > .option-list--option-highlighted { background: #3a3a3a; color: ansi_bright_white; }
+#tabs OptionList:focus:ansi > .option-list--option-highlighted { background: #4b4b4b; color: ansi_bright_white; }
 /* Selected text keeps its colour, on a shade that leaves it readable. */
 Screen > .screen--selection { background: $primary 35%; color: $foreground; }
+
+Toast {
+    width: auto;
+    min-width: 24;
+    padding: 0 1;
+    background: $panel;
+    color: $foreground;
+}
+Toast.-information { border: solid $primary; }
+Toast.-warning { border: solid $warning; }
+Toast.-error { border: solid $error; }

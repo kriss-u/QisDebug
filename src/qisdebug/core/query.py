@@ -15,22 +15,21 @@ the file may have changed (and gained a secret) after the run was recorded.
 
 from __future__ import annotations
 
-import math
-
-import cmath
 import hashlib
 import json
+import math
+import re
 import threading
+from collections import defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from numpy.typing import NDArray
 from pydantic import BaseModel, Field
 
-from . import analyzer, compare as comparing, locate, runfile
+from . import analyzer, compare as comparing, locate, measurements, runfile
+from . import states as state_views
 from .adapter import Adapter, Amplitudes, Skip, load_adapter
 from .budget import Budget
 from .checks.base import RunIndex
@@ -39,6 +38,9 @@ from .config import Config
 from .errors import QisDebugError, RunNotFoundError
 from .model import Coverage, Finding, Op, Program, Run, Severity, SourceLoc, Transpile
 from .redact import Redactor
+from .states import StateView, conditional_view, remaining_text, summarize_state
+
+Amplitude = state_views.Amplitude
 
 DEFAULT_TOP_K = 8
 MAX_TOP_K = 64
@@ -127,31 +129,6 @@ class ProgramView(BaseModel):
     bindings: dict[str, list[float]] = Field(default_factory=dict)
 
 
-class Amplitude(BaseModel):
-    """One basis state's amplitude, as magnitude and phase (radians)."""
-
-    basis: str
-    magnitude: float
-    phase: float
-    probability: float
-
-
-class StateView(BaseModel):
-    """The top amplitudes after a program prefix, with each qubit's chance of reading 1.
-
-    Basis labels put qubit 0 on the right, as Qiskit does.
-    """
-
-    program: str
-    upto_op: int
-    num_qubits: int | None = None
-    top: list[Amplitude] = Field(default_factory=list)
-    p1: list[float] = Field(default_factory=list)
-    bloch: list[tuple[float, float, float]] = Field(default_factory=list)
-    skipped: str | None = None
-    bit_order: str = "qubit 0 is the rightmost character of each basis label"
-
-
 class HitView(BaseModel):
     """One stretch of ops a source line added, with the ops."""
 
@@ -183,7 +160,7 @@ class FindingDetail(BaseModel):
     state: StateView | None = None
 
 
-class ProgramDiff(BaseModel):
+class ProgramDiff(BaseModel):  # pylint: disable=too-many-instance-attributes
     """How one circuit differs between two runs."""
 
     name: str | None
@@ -191,13 +168,16 @@ class ProgramDiff(BaseModel):
     program_b: str
     matched_by: str
     first_divergent_op: int | None = None
+    change: comparing.GateChange | None = None
     at_a: str | None = None
     at_b: str | None = None
     op_a: OpView | None = None
     op_b: OpView | None = None
     size_delta: int = 0
     depth_delta: int = 0
+    shots: tuple[int | None, int | None] = (None, None)
     counts_total_variation: float | None = None
+    outcome_deltas: list[tuple[str, float, float]] = Field(default_factory=list)
 
 
 class RunDiff(BaseModel):
@@ -205,6 +185,7 @@ class RunDiff(BaseModel):
 
     run_a: str
     run_b: str
+    compared_circuits: int = 0
     programs: list[ProgramDiff] = Field(default_factory=list)
     only_in_a: list[str] = Field(default_factory=list)
     only_in_b: list[str] = Field(default_factory=list)
@@ -252,11 +233,7 @@ def run_id(path: Path) -> str:
 def runs(directory: Path | None = None, limit: int | None = None) -> list[RunSummary]:
     """List the runs in ``directory``, newest first, without analysing any of them."""
     base = directory if directory is not None else run_dir()
-    paths = sorted(
-        base.glob(f"*{runfile.SUFFIX}"),
-        key=lambda p: (p.stat().st_mtime_ns, p.name),
-        reverse=True,
-    )
+    paths = runfile.recent_paths(base)
     summaries = []
     for path in paths[:limit] if limit else paths:
         try:
@@ -612,28 +589,14 @@ def state(
     view = StateView(program=program_id, upto_op=upto)
     found = amplitudes(run, program_id, upto, still_wanted)
     if isinstance(found, Skip):
-        return view.model_copy(update={"skipped": found.reason})
+        view.skipped = found.reason
+        if still_wanted():
+            view.measurements, conditional = measurements.at_cursor(
+                analysis_of(run), program_id, upto, top_k
+            )
+            view.remaining = conditional_view(conditional, top_k)
+        return view
     return summarize_state(view, found, top_k)
-
-
-def summarize_state(view: StateView, vector: Amplitudes, top_k: int) -> StateView:
-    """Return ``view`` filled from a full state: its top amplitudes, P(1) and Bloch vectors."""
-    width = int(round(np.log2(len(vector))))
-    probabilities = vector.real**2 + vector.imag**2
-    order = _largest(probabilities, top_k)
-    top = [
-        Amplitude(
-            basis=format(int(i), f"0{max(width, 1)}b"),
-            magnitude=float(abs(vector[i])),
-            phase=float(cmath.phase(complex(vector[i]))),
-            probability=float(probabilities[i]),
-        )
-        for i in order
-        if probabilities[i] > 1e-12
-    ]
-    p1 = _ones(probabilities, width)
-    bloch = _bloch(vector, p1, float(probabilities.sum()))
-    return view.model_copy(update={"num_qubits": width, "top": top, "p1": p1, "bloch": bloch})
 
 
 def amplitudes(
@@ -658,58 +621,6 @@ def outcomes(run: Run, program_id: str, upto: int) -> dict[str, float] | Skip:
     if circuit_b64 is None:
         return Skip(reason="no recorded circuit bytes hold this point")
     return analysis.adapter.prefix_distribution(circuit_b64, upto, analysis.budget)
-
-
-def _largest(probabilities: NDArray[np.float64], count: int) -> NDArray[np.intp]:
-    """Return the indices of the ``count`` largest probabilities, largest first, ties by index.
-
-    Probabilities equal to 12 places count as tied (a uniform state's differ
-    only by rounding), so the lowest basis states win ties. A partial sort:
-    a full one of a 24-qubit state takes seconds.
-    """
-    rounded = np.round(probabilities, 12)
-    if count >= len(rounded):
-        return np.argsort(-rounded, kind="stable")
-    cut = rounded[np.argpartition(-rounded, count - 1)[count - 1]]
-    above = np.flatnonzero(rounded > cut)
-    tied = np.flatnonzero(rounded == cut)[: count - len(above)]
-    chosen = np.concatenate([above, tied])
-    return chosen[np.lexsort((chosen, -rounded[chosen]))]
-
-
-def _ones(probabilities: NDArray[np.float64], width: int) -> list[float]:
-    """Return each qubit's probability of reading 1.
-
-    The probabilities are viewed as a matrix (high qubits by low qubits);
-    its column sums hold the low qubits' marginals and its row sums the
-    high ones', so two passes over the state cover every qubit.
-    """
-    half = width // 2
-    grid = probabilities.reshape(2 ** (width - half), 2**half)
-    low, high = grid.sum(axis=0), grid.sum(axis=1)
-    ones = []
-    for qubit in range(width):
-        part, shift = (low, qubit) if qubit < half else (high, qubit - half)
-        ones.append(float(part.reshape(-1, 2, 2**shift)[:, 1, :].sum()))
-    return ones
-
-
-def _bloch(
-    vector: Amplitudes, ones: list[float], total: float
-) -> list[tuple[float, float, float]]:
-    """Return each qubit's Bloch vector, from its reduced density matrix.
-
-    ``z`` is P(0) - P(1), which is ``total - 2 * P(1)`` with ``total`` the
-    state's squared norm; the coherence takes one pass per qubit.
-    """
-    conjugate = vector.conj()
-    vectors = []
-    for qubit, one in enumerate(ones):
-        left = conjugate.reshape(-1, 2, 2**qubit)[:, 0, :]
-        right = vector.reshape(-1, 2, 2**qubit)[:, 1, :]
-        coherence = complex(np.einsum("ij,ij->", left, right))
-        vectors.append((2 * coherence.real, 2 * coherence.imag, total - 2 * one))
-    return vectors
 
 
 # States computed so far: per circuit (its bytes), after how many instructions.
@@ -845,7 +756,10 @@ def finding_text(finding: Finding) -> str:
 
 
 def state_text(view: StateView) -> str:
-    """Return a state as plain text to copy: the top amplitudes, then each qubit's P(1)."""
+    """Return the measurements or state as plain text for copying."""
+    if view.measurements:
+        recorded = measurements.as_text(view.measurements, view.upto_op)
+        return recorded + remaining_text(view.remaining)
     head = f"State after {view.upto_op} instruction{'' if view.upto_op == 1 else 's'}"
     if view.skipped:
         return f"{head}: not computed: {view.skipped}"
@@ -883,75 +797,117 @@ def check_expectations(
     return evaluate(analysis.index, analysis.adapter, expectations, analysis.budget, base_dir)
 
 
-Executed = tuple[str, list[Op], dict[str, float] | None, str | None]
+@dataclass(frozen=True)
+class _RunCircuit:
+    program: Program
+    ops: list[Op]
+    counts: dict[str, int] | None = None
 
 
-def _executed(run: Run) -> list[Executed]:
+def _executed(run: Run) -> list[_RunCircuit]:
     """Return, per executed item in order, the built program, its ops then, and the counts."""
     index = RunIndex(run)
-    names = {p.id: p.name for p in run.programs}
     result = []
     for execution in run.executions:
         for item in execution.items:
             logical = index.logical_ops(item)
             if logical is None:
                 continue
-            counts = comparing.normalize_counts(item.counts) if item.counts else None
-            result.append((logical[0], logical[1], counts, names.get(logical[0])))
+            program_id, ops = logical
+            circuit = index.programs.get(program_id)
+            if circuit is not None:
+                result.append(_RunCircuit(circuit, ops, item.counts or None))
     return result
 
 
-def _program_diff(
-    left: Executed, right: Executed
-) -> ProgramDiff:
-    id_a, ops_a, counts_a, label = left
-    id_b, ops_b, counts_b, _ = right
+def _recorded(run: Run) -> list[_RunCircuit]:
+    """Compare the built circuits when a run stopped before executing any."""
+    index = RunIndex(run)
+    return [
+        _RunCircuit(circuit, ops)
+        for circuit in run.programs
+        if (ops := index.resolved_ops(circuit.id))
+    ]
+
+
+def _program_diff(left: _RunCircuit, right: _RunCircuit, matched_by: str) -> ProgramDiff:
+    ops_a, ops_b = left.ops, right.ops
+    counts_a, counts_b = left.counts, right.counts
     entry = ProgramDiff(
-        name=label,
-        program_a=id_a,
-        program_b=id_b,
-        matched_by="execution order",
+        name=left.program.name,
+        program_a=left.program.id,
+        program_b=right.program.id,
+        matched_by=matched_by,
         size_delta=len(ops_b) - len(ops_a),
         depth_delta=len(_layers(ops_b)) - len(_layers(ops_a)),
     )
-    changes = comparing.align_ops(ops_a, ops_b)
+    changes = comparing.align_ops(ops_a, ops_b, include_parameters=True)
     if changes:
         first = changes[0]
         op_a = ops_a[first.a_start] if first.a_start < len(ops_a) else None
         op_b = ops_b[first.b_start] if first.b_start < len(ops_b) else None
         entry.first_divergent_op = min(first.a_start, first.b_start)
+        entry.change = first
         entry.op_a = op_view(op_a) if op_a else None
         entry.op_b = op_view(op_b) if op_b else None
         entry.at_a = _location(op_a.at) if op_a else None
         entry.at_b = _location(op_b.at) if op_b else None
-    if counts_a is not None and counts_b is not None:
-        entry.counts_total_variation = comparing.compare_distributions(
-            counts_a, counts_b
-        ).total_variation
+    entry.shots = (
+        sum(counts_a.values()) if counts_a is not None else None,
+        sum(counts_b.values()) if counts_b is not None else None,
+    )
+    if counts_a is not None and counts_b is not None and all(entry.shots):
+        distribution = comparing.compare_distributions(
+            comparing.normalize_counts(counts_a), comparing.normalize_counts(counts_b)
+        )
+        entry.counts_total_variation = distribution.total_variation
+        entry.outcome_deltas = distribution.largest_differences
     return entry
 
 
-def compare(run_a: Run, run_b: Run, name_a: str = "a", name_b: str = "b") -> RunDiff:
-    """Compare two runs execution by execution.
+def _explicit_name(entry: _RunCircuit) -> str | None:
+    name = entry.program.name
+    return name if name and not re.fullmatch(r"circuit-\d+", name) else None
 
-    The n-th circuit run in one is paired with the n-th in the other, and
-    each is compared as it was built when it ran: the first op that
-    differs (with the line on each side), size and depth, and the total
-    variation distance between the counts.
-    """
+
+def _circuit_label(entry: _RunCircuit) -> str:
+    return entry.program.name or entry.program.id
+
+
+def compare(run_a: Run, run_b: Run, name_a: str = "a", name_b: str = "b") -> RunDiff:
+    """Compare circuits by name, or in order when unnamed, at their recorded versions."""
     left, right = _executed(run_a), _executed(run_b)
+    ordered_by = "execution order" if left and right else "recording order"
     diff = RunDiff(run_a=name_a, run_b=name_b)
-    for pair in zip(left, right):
-        entry = _program_diff(*pair)
-        if entry.first_divergent_op is not None or entry.counts_total_variation:
-            diff.programs.append(entry)
-    diff.only_in_a = [label or pid for pid, _, _, label in left[len(right) :]]
-    diff.only_in_b = [label or pid for pid, _, _, label in right[len(left) :]]
+    _compare_circuits(left or _recorded(run_a), right or _recorded(run_b), ordered_by, diff)
     keys_a = {_finding_key(f) for f in run_a.findings}
     keys_b = {_finding_key(f) for f in run_b.findings}
     diff.findings_only_in_a = sorted(keys_a - keys_b)
     diff.findings_only_in_b = sorted(keys_b - keys_a)
     return diff
+
+
+def _compare_circuits(
+    left: list[_RunCircuit], right: list[_RunCircuit], ordered_by: str, diff: RunDiff,
+) -> None:
+    available: dict[str | None, deque[int]] = defaultdict(deque)
+    for index, item in enumerate(right):
+        available[_explicit_name(item)].append(index)
+    matched: set[int] = set()
+    for item in left:
+        name = _explicit_name(item)
+        if not available[name]:
+            diff.only_in_a.append(_circuit_label(item))
+            continue
+        index = available[name].popleft()
+        matched.add(index)
+        entry = _program_diff(item, right[index], "circuit name" if name else ordered_by)
+        if entry.first_divergent_op is not None or entry.counts_total_variation:
+            diff.programs.append(entry)
+    diff.only_in_b = [
+        _circuit_label(item) for index, item in enumerate(right) if index not in matched
+    ]
+    diff.compared_circuits = len(matched)
 
 
 def _finding_key(finding: Finding) -> str:

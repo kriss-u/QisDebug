@@ -75,8 +75,8 @@ def test_source_is_scrubbed_escaped_and_limited_to_recorded_files(tmp_path: Path
     script = tmp_path / "leaky.py"
     script.write_text(
         "from qiskit import QuantumCircuit\n"
-        "qc = QuantumCircuit(1)\n"
-        f"qc.x(0)  # <b>{FAKE_TOKEN}</b>\n",
+        "qc = QuantumCircuit(1, 1)\n"
+        f"(qc.x(0), qc.measure(0, 0))  # <b>{FAKE_TOKEN}</b>\n",
         encoding="utf-8",
     )
     api = Bridge(record_script("leaky.py", tmp_path, tmp_path / "runs"))
@@ -84,6 +84,7 @@ def test_source_is_scrubbed_escaped_and_limited_to_recorded_files(tmp_path: Path
     assert FAKE_TOKEN not in str(source)
     assert [line["marked"] for line in source["lines"]] == [False, False, True]
     assert "&lt;b&gt;" in source["html"][2] and "<b>" not in source["html"][2]
+    assert source["instruction_kinds"] == {3: ["instruction", "measurement"]}
     assert "nothing recorded" in api.source("/etc/hosts")["error"]
 
 
@@ -95,16 +96,21 @@ def test_errors_come_back_as_payloads(runs: dict[str, Path]) -> None:
     assert api.finding("S1-1")["source"]["line"] == 16
 
 
-def test_runs_watch_open_and_compare(runs: dict[str, Path]) -> None:
+def test_runs_watch_open_and_compare(
+    runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Runs in the same directory: the newer run of the same script, opening and comparing."""
-    api = Bridge(runs["p01"])
+    monkeypatch.chdir(runs["p01"].parent)
+    api = Bridge(Path(runs["p01"].name))
     listed = api.runs()
     assert {r["id"] for r in listed["runs"]} == {query.run_id(p) for p in runs.values()}
-    assert api.watch_runs() == {"newer": []}
+    assert listed["current"] == str(runs["p01"].resolve())
+    assert api.watch_runs() == {"newer": [], "source_changed": False}
     diff = api.compare(query.run_id(runs["p01_fixed"]))
     assert diff["findings_only_in_a"] == ["S1 buggy.py:16"]
     opened = api.open_run(query.run_id(runs["p13"]))
     assert opened["run_id"] == query.run_id(runs["p13"])
+    assert api.runs()["current"] == str(runs["p13"].resolve())
     assert "no run" in api.open_run("missing")["error"]
 
 
@@ -157,7 +163,8 @@ def test_bridge_reads_runs_only_through_core_query() -> None:
     imported = {
         node.module
         for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module and node.level == 2
+        if isinstance(node, ast.ImportFrom) and node.level == 2
+        and node.module and node.module.startswith("core")
     }
     assert imported == {"core", "core.errors", "core.model"}
 

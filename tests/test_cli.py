@@ -52,6 +52,50 @@ def test_run_exit_codes(tmp_path: Path) -> None:
     assert run_cli(["run"], cwd=tmp_path).returncode == 2
 
 
+def test_interrupted_run_reports_once_and_keeps_the_recording(tmp_path: Path) -> None:
+    """An interrupted child returns 130 with its JSON summary and no traceback or viewer."""
+    script = tmp_path / "interrupted.py"
+    script.write_text(
+        "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\n"
+        "raise KeyboardInterrupt\n", encoding="utf-8",
+    )
+    result = run_cli(["run", "--json", "--gui", script.name], cwd=tmp_path)
+    assert result.returncode == cli.EXIT_INTERRUPTED
+    assert result.stderr.count("qisdebug: Interrupted") == 1
+    assert "Traceback" not in result.stderr
+    summary = json.loads(result.stdout)
+    assert summary["exit_code"] == cli.EXIT_INTERRUPTED and summary["ops"] == 1
+    assert Path(summary["run"]).is_file()
+
+
+def test_recording_reuses_only_unchanged_runs(tmp_path: Path) -> None:
+    """The script still runs, and changes to code, arguments, or the trace keep a new file."""
+    script = tmp_path / "experiment.py"
+    script.write_text(
+        "import sys\nfrom pathlib import Path\nfrom qiskit import QuantumCircuit\n"
+        "import helper\n"
+        "with Path('executions.txt').open('a') as handle:\n    handle.write('run\\n')\n"
+        "qc = QuantumCircuit(1)\n"
+        "qc.rx(float(Path('angle.txt').read_text()), 0)\n",
+        encoding="utf-8",
+    )
+    helper = tmp_path / "helper.py"
+    helper.write_text("NAME = 'first'\n", encoding="utf-8")
+    angle = tmp_path / "angle.txt"
+    angle.write_text("0.5", encoding="utf-8")
+    directory = tmp_path / "runs"
+    first = record_script(script.name, tmp_path, directory)
+    assert record_script(script.name, tmp_path, directory) == first
+    helper.write_text("NAME = 'second'\n", encoding="utf-8")
+    edited = record_script(script.name, tmp_path, directory)
+    assert edited != first
+    assert record_script(script.name, tmp_path, directory, "other") != edited
+    angle.write_text("0.75", encoding="utf-8")
+    assert record_script(script.name, tmp_path, directory) != edited
+    assert len(list(directory.glob("*.qdrun"))) == 4
+    assert (tmp_path / "executions.txt").read_text(encoding="utf-8").count("run") == 5
+
+
 def test_show_text_and_json(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """show prints the verdict; --json the summary with findings and coverage."""
     code, out, _ = _main(capsys, "show", str(p01_run))

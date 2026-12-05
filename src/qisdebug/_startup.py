@@ -14,8 +14,10 @@ target, for interpreters where the ``.pth`` hook does not fire.
 from __future__ import annotations
 
 import os
-import runpy
 import sys
+from types import TracebackType
+
+from ._runtime import run_target
 
 PID_VARIABLE = "QISDEBUG_PID"
 PROBE_MARKER = "qisdebug-startup-hook-ok"
@@ -35,6 +37,8 @@ def _start_from_environment() -> None:
     from .core import session
 
     started_by = "run" if os.environ.get("QISDEBUG_ANALYZE") == "parent" else "env"
+    if started_by == "run":
+        _quiet_interrupt()
     session.start(origin=session.Origin(started_by=started_by))
     current = session.active()
     if current is not None:
@@ -43,21 +47,26 @@ def _start_from_environment() -> None:
         )
 
 
+def _quiet_interrupt() -> None:
+    # The parent CLI reports interruptions. Keep the user's other tracebacks as usual.
+    previous = sys.excepthook
+
+    def report(
+        kind: type[BaseException], error: BaseException, trace: TracebackType | None
+    ) -> None:
+        if not isinstance(error, KeyboardInterrupt):
+            previous(kind, error, trace)
+
+    sys.excepthook = report
+
+
 def _main(argv: list[str]) -> None:
     """Start a session, then run ``script.py [args]`` or ``-m module [args]`` as ``__main__``."""
     if not argv:
         raise SystemExit("usage: python -m qisdebug._startup (script.py | -m module) [args]")
     os.environ.setdefault("QISDEBUG", "1")
     _start_from_environment()
-    if argv[0] == "-m":
-        if len(argv) < 2:
-            raise SystemExit("usage: python -m qisdebug._startup -m module [args]")
-        sys.argv = argv[1:]
-        runpy.run_module(argv[1], run_name="__main__", alter_sys=True)
-    else:
-        sys.argv = list(argv)
-        sys.path.insert(0, os.path.dirname(os.path.abspath(argv[0])))
-        runpy.run_path(argv[0], run_name="__main__")
+    run_target(argv)
 
 
 if __name__ == "__main__":

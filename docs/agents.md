@@ -17,6 +17,9 @@ algorithm comes from expectations the agent writes.
 
 ## The MCP server
 
+Appearance is controlled by the MCP client. Use the client's theme settings
+to choose Light, Dark, or System where available.
+
 ```bash
 pip install "qisdebug[mcp]"
 qisdebug-mcp --root /path/to/project
@@ -25,7 +28,7 @@ qisdebug-mcp --root /path/to/project
 `--root` defaults to the directory the server starts in. Scripts outside
 it are refused, and runs are kept in `.qisdebug/runs/` under it.
 
-### The six tools
+### Available tools
 
 | Tool | Does | CLI equivalent |
 | --- | --- | --- |
@@ -35,6 +38,7 @@ it are refused, and runs are kept in `.qisdebug/runs/` under it.
 | `inspect(run_id, at, stage="built", top_k=8)` | What a point (`file:line`, `file:function`, either with `#k`, or `circuit:op`) added, and the top amplitudes after it; `built` is the only stage this release accepts | `qisdebug show RUN --at POINT --json [--program ID]` |
 | `check_expectation(run_id, expectations=None, expect_file=None)` | Evaluates expected states, distributions, marginals or equivalence at points, given inline or as an expectations file; returns each result and `first_failing` | `qisdebug check RUN --expect FILE --json` |
 | `diff_runs(run_a, run_b)` | The first instruction that differs, with the line on each side, and the findings that appeared or went away (`findings_only_in_a` / `_b`, as `RULE file:line`) | `qisdebug diff A B --json` |
+| `compare_circuits(run_id, left, right)` | Two circuits in the same run, selected by name or ID, with recorded shot totals, outcome distributions, and states at the starting cursors | `qisdebug compare RUN LEFT RIGHT --json` |
 
 Any `run_id` may be `latest`, the newest run. Every reply is cut to about 8 KB (the longest list loses its tail first,
 and the reply names what was cut), never contains a full statevector, and

@@ -140,14 +140,14 @@ your code. `#1` names the first turn of the loop on that line.
 
 ## Reading a run
 
-![The qisdebug window on examples/bug_1.py: the failed assertion, the source with the cursor's line highlighted, the circuit up to the cursor and the state after it](https://raw.githubusercontent.com/kriss-u/QisDebug/main/docs/images/qisdebug-window.png)
+![QisDebug showing a failed assertion, its source line, the circuit at that point, and the state probabilities](https://raw.githubusercontent.com/kriss-u/QisDebug/main/docs/images/qisdebug-window.png)
 
 - **The window**, `qisdebug run --gui script.py` (or `qisdebug show --gui`
   for an earlier run), has three panes that follow one cursor: the
   findings, your source, and the circuit with the state after the cursor.
   Click a finding, a source line or a gate to move the cursor; the arrow
   keys step by instruction (left, right), up and down go to the previous or
-  next clickable source line (one with a dot or a finding), and `[` `]` skip
+  next source line with an instruction marker or a finding, and `[` `]` skip
   a whole function's gates at once. The state pane shows probabilities with the bit order
   labelled, the amplitudes, Bloch spheres and Qiskit's own drawing.
   **Rerun** runs the script again and switches to the new run. The window
@@ -155,28 +155,33 @@ your code. `#1` names the first turn of the loop on that line.
   system's own web view (pywebview); no HTML file or browser tab is
   involved. Selecting text copies it, and the copy icon in each pane's corner
   copies a finding or the state as text, or the circuit as a picture.
+  **Compare** beside the circuit picker opens two circuits from the same run.
+  Each side shows its recorded outcomes when available and the state at its cursor.
 - **The terminal view**, `qisdebug run --tui script.py` (or `qisdebug show
   --tui`), is the same three panes and keys for machines without a display,
   such as an SSH session or a container. The circuit is drawn in text and
   the state as bars and a table; `n` jumps to the next finding, `p` to the
   next circuit, `r` reruns, and Tab moves into the findings or runs list.
   Selecting text with the mouse copies it; the **⧉ copy** links copy the
-  circuit (as a picture), the finding and the state.
+  circuit (as a picture), the finding and the state. Press `C` to choose
+  another circuit to compare with the current one.
 - **Text reports**: `qisdebug show` prints the verdict; `--finding S1-1` one
   finding with its evidence, source, circuit and state; `--at file.py:16` the
   same for any line. Every command takes `--json`. These are for scripts,
   CI and agents; the two views above need none of them.
-- `qisdebug runs` lists recorded runs, and `qisdebug diff RUN_A RUN_B` names
-  the first instruction that differs between two runs, with the line on each
-  side.
+- `qisdebug runs` lists recorded runs. `qisdebug diff RUN_A RUN_B` reports
+  changed instructions and sampled outcomes across runs. Use
+  `qisdebug compare RUN LEFT RIGHT` to compare two circuits by name or ID
+  within one run.
 - `pytest --qisdebug` records each test into its own run file; a failing
   test's report lists its problem findings.
 
 ## Coding agents
 
-`qisdebug-mcp --root PROJECT` (the `mcp` extra) serves six findings-first
-tools: `run`, `list_runs`, `get_finding`, `inspect`, `check_expectation` and
-`diff_runs`. Replies stay under about 8 KB, never include full statevectors,
+`qisdebug-mcp --root PROJECT` (the `mcp` extra) serves
+tools for recording, inspection, and comparison. Use `diff_runs` for two
+runs and `compare_circuits` for two circuits in one run. Replies stay under
+about 8 KB, never include full statevectors,
 and scripts outside the root are refused. The skill that ships with the package teaches an agent the workflow: it
 uses these tools when they are connected, and `qisdebug ... --json` from a
 shell otherwise. `qisdebug skill install --agent claude` (or `codex`,

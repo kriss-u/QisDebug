@@ -14,19 +14,23 @@ does) the analysis first.
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from collections.abc import Callable
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import analyzer, query, runfile
+from .._runtime import interpreter_state, is_wasm
+from . import analyzer, query, recordings, runfile
 from .catalogue import info
 from .errors import ExtraMissingError, QisDebugError
 from .model import (
@@ -38,8 +42,100 @@ from .model import (
     Run,
     group_of,
 )
+from .source import file_digest
 
-Runner = Callable[[list[str], Path], int]
+@dataclass(frozen=True)
+class ChildRun:
+    """The CLI's exit code and the file it selected for this invocation."""
+
+    exit_code: int
+    path: Path | None
+
+
+@dataclass(frozen=True)
+class TrashedRuns:
+    """Which selected recordings moved, and which could not be moved."""
+
+    moved: list[str]
+    errors: list[str]
+    baseline: str | None
+    recovery: str
+
+
+_SYSTEM_RECOVERY = "the system trash"
+_LOCAL_RECOVERY = "the .trash folder in the runs directory"
+
+
+def _system_trash() -> Callable[[str], None] | None:
+    if is_wasm():
+        return None
+    try:
+        from send2trash import send2trash
+    except ImportError:
+        return None
+    return send2trash
+
+
+def trash_recovery() -> str:
+    """Describe the recovery location before the user confirms a batch."""
+    return _SYSTEM_RECOVERY if _system_trash() is not None else _LOCAL_RECOVERY
+
+
+def _local_trash(directory: Path) -> Callable[[str], None]:
+    trash = directory / ".trash"
+    try:
+        trash.mkdir(exist_ok=True)
+        if trash.is_symlink():
+            raise OSError("the run trash is a symbolic link")
+        batch = Path(tempfile.mkdtemp(prefix="runs-", dir=trash))
+    except OSError as error:
+        raise QisDebugError(f"Could not open the run trash: {error}") from error
+
+    def move(filename: str) -> None:
+        path = Path(filename)
+        path.replace(batch / path.name)
+
+    return move
+
+
+def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
+    """Move selected runs other than the open one to a recoverable trash location."""
+    directory = current.parent.resolve()
+    candidates = {
+        query.run_id(path): path for path in runfile.recent_paths(directory)
+        if path.is_file() and not path.is_symlink()
+    }
+    selected = list(dict.fromkeys(ids))
+    if not selected or any(ref not in candidates for ref in selected):
+        raise QisDebugError("Select recordings that are still in this runs directory.")
+    if query.run_id(current) in selected:
+        raise QisDebugError("Open a different run before moving the current run to trash.")
+    send_to_trash = _system_trash()
+    recovery = _SYSTEM_RECOVERY
+    if send_to_trash is None:
+        send_to_trash = _local_trash(directory)
+        recovery = _LOCAL_RECOVERY
+
+    moved, errors = [], []
+    for ref in selected:
+        path = candidates[ref]
+        try:
+            with analyzer.claim_if_idle(path) as claimed:
+                if not claimed:
+                    errors.append(f"{ref} is being analysed")
+                    continue
+                send_to_trash(str(path))
+                moved.append(ref)
+        except OSError as error:
+            errors.append(f"{ref}: {error.strerror or str(error)}")
+    baseline = os.environ.get("QISDEBUG_BASELINE")
+    if baseline is not None and Path(baseline).resolve() in {candidates[ref] for ref in moved}:
+        os.environ.pop("QISDEBUG_BASELINE", None)
+        baseline = None
+    return TrashedRuns(moved, errors, baseline, recovery)
+
+
+Runner = Callable[[list[str], Path], int | ChildRun]
 View = Literal["gui", "tui"]
 
 
@@ -155,11 +251,21 @@ def has_display() -> bool:
 def open_view(path: Path, kind: View) -> int:
     """Show the run at ``path`` in the window or the terminal view; return when it is closed.
 
-    The view runs as ``python -m qisdebug.gui`` (or ``.tui``) in a child
-    process, so neither the CLI nor a recording script imports it, and the
-    child does not record. Raises when the extra it needs is missing, or,
-    for the window, when there is no display to open it on.
+    Native views run in child processes. On WebAssembly the browser host's
+    window provider displays the GUI in the current interpreter.
     """
+    if is_wasm():
+        if kind != "gui":
+            raise QisDebugError("Use --gui to open an interactive view in this Python environment.")
+        gui = importlib.import_module("qisdebug.gui")
+        if not gui.available():
+            raise QisDebugError(
+                "The graphical view needs a window provider in this Python environment."
+            )
+        with interpreter_state(view_environment()):
+            analyzer.ensure_analyzed(path)
+            gui.open_window(path)
+        return 0
     if kind == "gui":
         if importlib.util.find_spec("webview") is None:
             raise ExtraMissingError("gui", "the qisdebug window")
@@ -243,10 +349,24 @@ def open_from_arguments(opener: Callable[[Path], None], argv: list[str]) -> int:
     return 0
 
 
-def run_child(command: list[str], cwd: Path) -> int:
-    """Run ``command`` in ``cwd`` with its output discarded and return its exit code."""
-    completed = subprocess.run(command, cwd=cwd, capture_output=True, check=False)
-    return completed.returncode
+def run_child(command: list[str], cwd: Path) -> ChildRun:
+    """Run the CLI in ``cwd`` and get the file it saved or reused."""
+    with tempfile.TemporaryDirectory(prefix="qisdebug-rerun-") as scratch:
+        report = Path(scratch) / "recording-path"
+        environment = {**os.environ, recordings.RESULT_VARIABLE: str(report)}
+        if is_wasm():
+            cli = importlib.import_module("qisdebug.cli.main")
+            with (
+                interpreter_state(environment, cwd), redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+            ):
+                code = cli.main(command[3:])
+        else:
+            code = subprocess.run(
+                command, cwd=cwd, env=environment, capture_output=True, check=False
+            ).returncode
+        path = Path(report.read_text(encoding="utf-8")) if report.is_file() else None
+        return ChildRun(code, path)
 
 
 def summarize(path: Path, run: Run) -> Overview:
@@ -302,6 +422,16 @@ def overview(path: Path) -> Overview:
     return summarize(path, runfile.read(path))
 
 
+def source_instruction_kinds(run: Run, file: str, lines: set[int]) -> dict[int, list[str]]:
+    """Return which source lines recorded measurements or other instructions."""
+    found: dict[int, set[str]] = {}
+    for op in run.ops:
+        if op.at is not None and op.at.file == file and op.at.line in lines:
+            kind = "measurement" if op.name == "measure" else "instruction"
+            found.setdefault(op.at.line, set()).add(kind)
+    return {line: sorted(kinds) for line, kinds in found.items()}
+
+
 def use_baseline(path: Path, baseline: Path) -> Overview:
     """Analyse the run at ``path`` again, compared with ``baseline`` (E2); return its overview.
 
@@ -325,6 +455,22 @@ def newer_runs(path: Path, run: Run) -> list[query.RunSummary]:
         if r.started > run.manifest.started
         and (r.script, r.cwd) == (run.manifest.script, run.manifest.cwd)
     ]
+
+
+def source_changed(run: Run) -> bool:
+    """Check whether a file in this recording changed on disk."""
+    hashes = dict(run.manifest.source_hashes)
+    if not hashes:
+        for op in run.ops:
+            for location in (op.at, *op.callers):
+                if location is not None and location.sha256:
+                    hashes.setdefault(location.file, location.sha256)
+    cwd = Path(run.manifest.cwd)
+    for name, recorded in hashes.items():
+        current = file_digest(cwd / name)
+        if current is not None and current != recorded:
+            return True
+    return False
 
 
 def rerun_refusal(run: Run) -> str | None:
@@ -362,7 +508,10 @@ def rerun(path: Path, run: Run, runner: Runner = run_child) -> tuple[Path, int]:
         run.manifest.script,
         *run.manifest.argv,
     ]
-    code = runner(command, Path(run.manifest.cwd))
+    result = runner(command, Path(run.manifest.cwd))
+    if isinstance(result, ChildRun) and result.path is not None and result.path.is_file():
+        return result.path, result.exit_code
+    code = result.exit_code if isinstance(result, ChildRun) else result
     new = [p for p in directory.glob(f"*{runfile.SUFFIX}") if p.name not in before]
     if not new:
         raise QisDebugError(f"the rerun exited {code} without writing a run file")

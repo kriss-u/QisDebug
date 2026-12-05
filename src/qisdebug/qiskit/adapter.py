@@ -13,7 +13,9 @@ from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
-from ..core.adapter import Amplitudes, Evolved, InstallReport, Instruction, Skip, Tracked
+from ..core.adapter import (
+    Amplitudes, Evolved, InstallReport, Instruction, PartialMeasurement, Skip, Tracked,
+)
 from ..core.budget import Budget
 from ..core.checks import CheckContext, CheckResult
 from ..core.config import Config
@@ -166,6 +168,12 @@ class QiskitAdapter:
     ) -> dict[str, float] | Skip:
         """Return the outcome distribution after ``upto`` instructions."""
         return shadow.prefix_distribution(circuit_b64, upto, budget)
+
+    def partial_measurement(
+        self, circuit_b64: str, upto: int, budget: Budget, top_k: int
+    ) -> PartialMeasurement | Skip | None:
+        """Return ideal conditional states of the unmeasured wires."""
+        return shadow.partial_measurement(circuit_b64, upto, budget, top_k)
 
     def equivalent(
         self, a_b64: str, b_b64: str, budget: Budget, upto: int | None = None

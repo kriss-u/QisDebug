@@ -1,9 +1,8 @@
-"""The window's ``js_api``: one method per ``core.query`` call, returning JSON-ready dicts.
+"""The window's ``js_api``: run queries and viewer preferences as JSON-ready dicts.
 
 The page holds every piece of view state (the cursor, the selected finding,
-collapsed groups). The bridge only remembers which run file the window is
-showing, so a reload or a second window reads the same thing. Errors a
-reader can cause (an unknown finding, a point that does not resolve) come
+collapsed groups). The bridge reads the current run and the project's color
+preference. Errors such as an unknown finding or an unresolved point come
 back as ``{"error": message}`` instead of a rejected promise.
 
 ``overview`` returns at once, even while the run is still being analysed,
@@ -16,10 +15,15 @@ from __future__ import annotations
 
 import base64
 import functools
+import os
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
+from .._appearance import ColorMode, color_mode_path, load_color_mode, save_color_mode
+from .._runtime import interpreter_state, is_wasm
 from ..core import clipboard, comparison, drawings, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Run
@@ -28,6 +32,17 @@ from . import highlight, images
 Payload = dict[str, Any]
 # Wide enough that a copied drawing is never cut to its right end.
 COPY_WIDTH = 100_000
+
+
+def _overview_payload(overview: viewer.Overview, run: Run) -> Payload:
+    """Include recorded quantum registers for labeling findings and state."""
+    payload = overview.model_dump(mode="json")
+    payload["qubit_registers"] = {
+        program.id: [register.model_dump(mode="json") for register in program.qregs]
+        for program in run.programs
+        if program.qregs
+    }
+    return payload
 
 
 def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
@@ -43,27 +58,73 @@ def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
     return wrapper
 
 
-class Bridge:
+class Bridge:  # pylint: disable=too-many-public-methods,too-many-instance-attributes
     """The object pywebview exposes to the page as ``window.pywebview.api``."""
 
     def __init__(self, run_path: Path, runner: viewer.Runner = viewer.run_child) -> None:
         self._path = run_path
+        self._color_mode_path = color_mode_path(run_path)
+        self._color_mode_lock = Lock()
+        self._color_mode_revision = 0
+        self._baseline = os.environ.get("QISDEBUG_BASELINE") or None
         self._runner = runner
         self._latest = viewer.Latest()
         self._compared: comparison.Comparison | None = None
+        self._comparison_revision = 0
+        self._comparison_lock = Lock()
 
     def _run(self) -> Run:
-        return query.load(self._path)[1]
+        with self._baseline_scope():
+            return query.load(self._path)[1]
+
+    def _baseline_scope(self) -> AbstractContextManager[None]:
+        """Remember the baseline after the browser host restores its environment."""
+        if not is_wasm():
+            return nullcontext()
+        environment = dict(os.environ)
+        if self._baseline is None:
+            environment.pop("QISDEBUG_BASELINE", None)
+        else:
+            environment["QISDEBUG_BASELINE"] = self._baseline
+        return interpreter_state(environment)
+
+    def color_mode(self, mode: str | None = None, revision: int = 0) -> Payload:
+        """Read or save the viewer color preference."""
+        if mode is None:
+            with self._color_mode_lock:
+                return {
+                    "mode": load_color_mode(self._color_mode_path).value,
+                    "revision": self._color_mode_revision,
+                }
+        try:
+            selected = ColorMode(mode)
+        except ValueError:
+            return {"error": "Choose System, Light, or Dark."}
+        # pywebview dispatches calls on worker threads. Honor the latest selection
+        # even if two calls reach Python out of order.
+        with self._color_mode_lock:
+            if revision >= self._color_mode_revision:
+                self._color_mode_revision = revision
+                try:
+                    save_color_mode(self._color_mode_path, selected)
+                except OSError:
+                    return {"error": "Could not save the color mode."}
+        return {"mode": mode}
 
     @_reported
     def overview(self) -> Payload:
         """Return the run's manifest, verdict, findings, coverage, circuits and source files."""
-        return viewer.overview(self._path).model_dump(mode="json")
+        with self._baseline_scope():
+            path = self._path
+            run = runfile.read(path)
+            return _overview_payload(viewer.summarize(path, run), run)
 
     @_reported
     def analyse(self) -> Payload:
         """Wait for the run's analysis (doing it here if no one else is); return the overview."""
-        return viewer.analysed_overview(self._path).model_dump(mode="json")
+        with self._baseline_scope():
+            path, run = query.load(self._path)
+            return _overview_payload(viewer.summarize(path, run), run)
 
     @_reported
     def finding(self, finding_id: str) -> Payload:
@@ -120,26 +181,44 @@ class Bridge:
         return view.model_dump(mode="json")
 
     @_reported
-    def comparison(self, finding_id: str) -> Payload:
+    def comparison(self, finding_id: str, revision: int = 0) -> Payload:
         """Return the two circuits an E2 or P5 finding compares, side by side."""
-        self._compared = comparison.comparison(self._path, self._run(), finding_id)
-        return self._compared.model_dump(mode="json")
+        found = comparison.comparison(self._path, self._run(), finding_id)
+        return self._set_comparison(found, revision)
 
     @_reported
-    def compared_state(self, before: int, after: int) -> Payload:
+    def compare_circuits(self, left: str, right: str, revision: int = 0) -> Payload:
+        """Open the comparison of two circuits in the current run."""
+        found = comparison.circuits(self._path, self._run(), left, right)
+        return self._set_comparison(found, revision)
+
+    def _set_comparison(self, found: comparison.Comparison, revision: int) -> Payload:
+        with self._comparison_lock:
+            if revision >= self._comparison_revision:
+                self._comparison_revision = revision
+                self._compared = found
+        return found.model_dump(mode="json")
+
+    @_reported
+    def compared_state(self, before: int, after: int, revision: int = 0) -> Payload:
         """Return the states at the cursors of the open comparison, and their fidelity."""
-        if self._compared is None:
-            raise QisDebugError("no comparison is open")
-        wanted = self._latest.want(f"compare:{int(before)}", int(after))
-        pair = comparison.pair_state(self._compared, (int(before), int(after)), still_wanted=wanted)
+        with self._comparison_lock:
+            compared = self._compared
+            if compared is None or self._comparison_revision != revision:
+                raise QisDebugError("no comparison is open at this revision")
+        wanted = self._latest.want(f"compare:{revision}:{int(before)}", int(after))
+        pair = comparison.pair_state(compared, (int(before), int(after)), still_wanted=wanted)
         return pair.model_dump(mode="json")
 
     @_reported
     def source(self, file: str) -> Payload:
-        """Return a recorded source file, scrubbed, with highlighted HTML for each line."""
-        excerpt = query.source_file(self._run(), file)
+        """Return highlighted source and the kinds of instructions recorded at each line."""
+        run = self._run()
+        excerpt = query.source_file(run, file)
+        lines = {line.number for line in excerpt.lines if line.marked}
         payload = excerpt.model_dump(mode="json")
         payload["html"] = highlight.highlight([line.text for line in excerpt.lines])
+        payload["instruction_kinds"] = viewer.source_instruction_kinds(run, file, lines)
         return payload
 
     @_reported
@@ -160,27 +239,62 @@ class Bridge:
         return drawn.model_dump(mode="json")
 
     @_reported
-    def bloch(self, program_id: str, upto: int, dark: bool = False) -> Payload:
-        """Return one Bloch sphere per qubit after a circuit prefix, as base64 PNG."""
+    def bloch(
+        self, program_id: str, upto: int, dark: bool = False, outcome: str | None = None
+    ) -> Payload:
+        """Return Bloch spheres for the prefix or an ideal conditional state, as base64 PNG."""
         wanted = self._latest.want(program_id, int(upto))
-        view = query.state(self._run(), program_id, int(upto), still_wanted=wanted)
+        run = self._run()
+        view = query.state(run, program_id, int(upto), still_wanted=wanted)
         missing = images.matplotlib_missing()
-        if view.skipped or missing:
-            return {"skipped": view.skipped or missing}
-        png = images.bloch(view.bloch, bool(dark))
+        if missing:
+            return {"skipped": missing}
+        vectors = view.bloch
+        qubits = None
+        if outcome is not None:
+            remaining = view.remaining
+            if remaining is None:
+                return {"skipped": "no conditional state at this position"}
+            branch = next((branch for branch in remaining.branches if branch.bits == outcome), None)
+            if branch is None:
+                return {"skipped": remaining.skipped or "this outcome has no conditional state"}
+            vectors, qubits = branch.bloch, remaining.qubits
+        elif view.skipped:
+            return {"skipped": view.skipped}
+        registers = next((p.qregs for p in run.programs if p.id == view.program), [])
+        png = images.bloch(vectors, bool(dark), registers, qubits)
         return {"png_b64": base64.b64encode(png).decode("ascii")}
 
     @_reported
     def runs(self) -> Payload:
         """Return the runs in this run's directory, newest first."""
-        found = query.runs(self._path.parent)
-        return {"runs": [r.model_dump(mode="json") for r in found], "current": str(self._path)}
+        path = self._path
+        found = query.runs(path.parent)
+        return {
+            "runs": [r.model_dump(mode="json") for r in found], "current": str(path.resolve()),
+            "trash_recovery": viewer.trash_recovery(),
+        }
+
+    @_reported
+    def trash_runs(self, ids: list[str]) -> Payload:
+        """Move selected recordings other than the one currently open to trash."""
+        with self._baseline_scope():
+            result = viewer.trash_runs(self._path, ids)
+        self._baseline = result.baseline
+        updated = self.runs()
+        updated.update(moved=result.moved, errors=result.errors, baseline=result.baseline)
+        return updated
 
     @_reported
     def watch_runs(self) -> Payload:
-        """Return runs of the same script recorded after the one the window shows."""
-        newer = viewer.newer_runs(self._path, runfile.read(self._path))
-        return {"newer": [r.model_dump(mode="json") for r in newer]}
+        """Return newer runs of the script and whether this recording's code changed."""
+        path = self._path
+        run = runfile.read(path)
+        newer = viewer.newer_runs(path, run)
+        return {
+            "newer": [r.model_dump(mode="json") for r in newer],
+            "source_changed": viewer.source_changed(run),
+        }
 
     @_reported
     def open_run(self, ref: str) -> Payload:
@@ -191,8 +305,12 @@ class Bridge:
     @_reported
     def use_baseline(self, other: str) -> Payload:
         """Analyse this run again, compared with ``other`` as its baseline; return the overview."""
-        other_path = query.resolve_run(other, self._path.parent)
-        return viewer.use_baseline(self._path, other_path).model_dump(mode="json")
+        path = self._path
+        other_path = query.resolve_run(other, path.parent)
+        with self._baseline_scope():
+            overview = viewer.use_baseline(path, other_path)
+        self._baseline = overview.baseline
+        return _overview_payload(overview, runfile.read(path))
 
     @_reported
     def compare(self, other: str) -> Payload:
@@ -206,5 +324,6 @@ class Bridge:
     @_reported
     def rerun(self) -> Payload:
         """Run the recorded script again and switch the window to the new run."""
-        self._path, code = viewer.rerun(self._path, self._run(), self._runner)
+        with self._baseline_scope():
+            self._path, code = viewer.rerun(self._path, self._run(), self._runner)
         return self.overview() | {"exit_code": code}

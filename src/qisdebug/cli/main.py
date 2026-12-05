@@ -59,17 +59,19 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..core import analyzer, comparison, query, runfile, session, viewer
+from .._runtime import interpreter_state, is_wasm
+from ..core import analyzer, comparison, query, recordings, runfile, session, viewer
 from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
 from ..core.redact import Redactor
 from ..core.errors import QisDebugError
 from ..core.model import Run
-from . import render, skill
+from . import _embedded, render, skill
 from .render import verdict
 
 EXIT_FINDINGS = 3
 EXIT_INTERRUPTED = 130
+_WINDOWS_CONTROL_C_EXIT = 0xC000013A
 TAIL_LINES = 40
 
 
@@ -162,6 +164,8 @@ def _parser() -> argparse.ArgumentParser:
     diff.add_argument("run_b")
     diff.add_argument("--json", action="store_true")
 
+    _compare_arguments(commands.add_parser("compare", help="compare two circuits in one run"))
+
     analyze = commands.add_parser("analyze", help="run the checks on a run file")
     analyze.add_argument("run")
     analyze.add_argument(
@@ -212,8 +216,22 @@ def _tolerant_output() -> None:
             stream.reconfigure(errors="replace")
 
 
+def _compare_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("run")
+    parser.add_argument("left")
+    parser.add_argument("right")
+    parser.add_argument("--json", action="store_true")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``qisdebug`` command line and return its exit code."""
+    if is_wasm():
+        with interpreter_state():
+            return _main(argv)
+    return _main(argv)
+
+
+def _main(argv: Sequence[str] | None) -> int:
     session.discard()
     _tolerant_output()
     parser = _parser()
@@ -226,10 +244,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     try:
-        return handler(args)
+        code = handler(args)
+    except KeyboardInterrupt:
+        code = EXIT_INTERRUPTED
     except QisDebugError as error:
         print(f"qisdebug: {error}", file=sys.stderr)
         return 2
+    if code == EXIT_INTERRUPTED:
+        print("qisdebug: Interrupted", file=sys.stderr)
+    return code
 
 
 def _analyze(args: argparse.Namespace) -> int:
@@ -259,6 +282,8 @@ def _version() -> str:
 
 def startup_hook_fires() -> bool:
     """Return whether ``QISDEBUG`` starts a session in this interpreter (the ``.pth`` hook)."""
+    if is_wasm():
+        return False
     environment = {**os.environ, "QISDEBUG": "probe"}
     environment.pop("QISDEBUG_PID", None)
     probe = subprocess.run(
@@ -354,6 +379,8 @@ def _run_script(command: list[str], environment: dict[str, str], tail: deque[str
     script's own output is passed on to stderr as it comes, and its last
     lines are kept in ``tail`` for the summary's ``stdout_tail``.
     """
+    if is_wasm():
+        return _embedded.run_script(command[3:], environment, tail)
     if tail is None:
         return subprocess.run(command, env=environment, check=False).returncode
     with subprocess.Popen(
@@ -366,12 +393,47 @@ def _run_script(command: list[str], environment: dict[str, str], tail: deque[str
         return process.wait()
 
 
-def _record_exit_code(run_path: Path, code: int) -> None:
-    """Write the script's exit code into its run file, before anything else reads it."""
-    run = runfile.read(run_path)
-    if run.manifest.exit_code != code:
-        run.manifest.exit_code = code
-        runfile.replace(run, run_path, Redactor(Config.from_env().redact_patterns))
+def _finalize_recording(stage: Path, target: Path, code: int) -> Path:
+    """Save the recording after the script's actual exit code is known."""
+    run = runfile.read(stage)
+    run.manifest.exit_code = code
+    saved = recordings.save(run, target, Redactor(Config.from_env().redact_patterns))
+    status = "unchanged; reusing" if saved.reused else "recorded"
+    print(f"qisdebug: {status} -> {saved.path}", file=sys.stderr)
+    return saved.path
+
+
+def _record_script(
+    command: list[str], directory: Path | None, tail: deque[str] | None
+) -> tuple[Path | None, int]:
+    """Run the child and save or reuse its recording once it exits."""
+    with tempfile.TemporaryDirectory(prefix="qisdebug-run-") as scratch:
+        report = Path(scratch) / "run-path"
+        stage = Path(scratch) / "recording.qdrun"
+        environment = {
+            **os.environ,
+            "QISDEBUG": "1",
+            "QISDEBUG_ANALYZE": "parent",
+            "QISDEBUG_RUN_REPORT": str(report),
+            recordings.STAGE_VARIABLE: str(stage),
+        }
+        environment.pop("QISDEBUG_PID", None)
+        if directory is not None:
+            environment["QISDEBUG_DIR"] = str(directory.resolve())
+        try:
+            returncode = _run_script(command, environment, tail)
+            code = returncode if returncode >= 0 else 128 - returncode
+            if sys.platform == "win32" and returncode == _WINDOWS_CONTROL_C_EXIT:
+                code = EXIT_INTERRUPTED
+        except KeyboardInterrupt:
+            code = EXIT_INTERRUPTED
+        if report.is_file():
+            target = Path(report.read_text(encoding="utf-8"))
+            if stage.is_file():
+                return _finalize_recording(stage, target, code), code
+            if target.is_file():
+                return target, code
+        return None, code
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -380,32 +442,16 @@ def _run(args: argparse.Namespace) -> int:
     command = [sys.executable, *script]
     if not startup_hook_fires():
         command = [sys.executable, "-m", "qisdebug._startup", *script]
-
-    with tempfile.TemporaryDirectory(prefix="qisdebug-run-") as scratch:
-        report = Path(scratch) / "run-path"
-        environment = {
-            **os.environ,
-            "QISDEBUG": "1",
-            "QISDEBUG_ANALYZE": "parent",
-            "QISDEBUG_RUN_REPORT": str(report),
-        }
-        environment.pop("QISDEBUG_PID", None)
-        if args.dir is not None:
-            environment["QISDEBUG_DIR"] = str(args.dir.resolve())
-        tail: deque[str] = deque(maxlen=TAIL_LINES)
-        try:
-            returncode = _run_script(command, environment, tail if args.json else None)
-            code = returncode if returncode >= 0 else 128 - returncode
-        except KeyboardInterrupt:
-            code = EXIT_INTERRUPTED
-        run_path = Path(report.read_text(encoding="utf-8")) if report.exists() else None
-
+    tail: deque[str] = deque(maxlen=TAIL_LINES)
+    run_path, code = _record_script(command, args.dir, tail if args.json else None)
     if run_path is None:
-        print("qisdebug: the script ended without writing a run file", file=sys.stderr)
+        if code != EXIT_INTERRUPTED:
+            print("qisdebug: the script ended without writing a run file", file=sys.stderr)
         return code
-    _record_exit_code(run_path, code)
+    if result := os.environ.get(recordings.RESULT_VARIABLE):
+        Path(result).write_text(str(run_path), encoding="utf-8")
     expectations = _expectations(args.expect) if args.expect is not None else None
-    if args.gui or args.tui:
+    if code != EXIT_INTERRUPTED and (args.gui or args.tui):
         viewer.open_view(run_path, "gui" if args.gui else "tui")
     run = analyzer.ensure_analyzed(run_path)
     report = (
@@ -499,6 +545,16 @@ def _diff(args: argparse.Namespace) -> int:
         _print_json(result.model_dump(mode="json"))
     else:
         render.emit(render.run_diff(result))
+    return 0
+
+
+def _compare(args: argparse.Namespace) -> int:
+    path, run = query.load(args.run)
+    result = comparison.summarize(comparison.circuits(path, run, args.left, args.right))
+    if args.json:
+        _print_json(result.model_dump(mode="json"))
+    else:
+        render.emit(render.comparison_summary(result))
     return 0
 
 
@@ -603,6 +659,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "check": _check,
     "runs": _runs,
     "diff": _diff,
+    "compare": _compare,
     "analyze": _analyze,
     "dump": _dump,
     "doctor": _doctor,

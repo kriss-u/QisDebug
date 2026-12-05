@@ -91,22 +91,24 @@ instruction and the state there.
 The window has three panes that follow one **cursor**: a circuit and how
 many of its instructions have been applied.
 
-- **Findings** (left): click a finding to move the cursor to it. The
+- **Findings** (left): open a finding to see its evidence and move to its line. The
   Coverage tab lists every check by name and group with its status (`ok: N
   checked`, `problem`, `n/a` when there was nothing to check, or `skipped:
   reason`); open one to see what it looks for and click the lines it examined.
-  The Runs tab opens or compares other runs in the same directory.
-- **Source** (middle): your file. A dot beside a line means the line added
-  instructions (gates or measurements) to a circuit while the script ran;
-  it is recorded, not guessed, so a line inside a loop has one and a line
-  that only creates a circuit does not. Click such a line to move the cursor
-  to it; hover over it to highlight its gates. Lines with a finding are
-  shaded red (problem) or amber (warning), the selected one more strongly;
-  a legend in the pane's header says so.
+  The Runs tab lets you open or compare other runs in the same directory
+  and choose one as a baseline.
+- **Source** (middle): labels beside the code preview the gates and
+  measurements recorded at each line and identify their qubits. Hover over a
+  line to highlight its gates in the circuit, or click a gate label to jump
+  to the corresponding instructions. The source uses the same red and amber
+  as the findings and circuit.
 - **Circuit and state** (right): the circuit as recorded, drawn from the
   run, with gates after the cursor faded and the finding's gates shaded. A
   named parameter shows the value the run bound it to (`zeta=π/2`).
-  Click a gate to move the cursor after it. When a circuit was built by
+  Hover over a gate to highlight its visible source line, or click it to move
+  the cursor after it. Wires use the register name and local bit index when
+  recorded. Each classical register uses a double wire, with each measurement
+  showing the destination bit index. When a circuit was built by
   several functions, the bar above it names them; click a name to collapse
   that function's gates into one box. The qubit names stay on the left while
   the circuit scrolls sideways or down. **Enlarge** shows the circuit over
@@ -116,17 +118,20 @@ many of its instructions have been applied.
   Qiskit's drawing shows the 40 instructions before the cursor and says
   which.
 
-Keys (wherever you last clicked): left and right step one instruction; up
-and down go to the previous or next clickable line in the file (one with a
-dot, or a finding's line), just as clicking it would, switching to the
-circuit that line built, and scroll the file past the first or last one; `[`
-and `]` skip a whole function's gates at once (the function names are on
-the bar above the circuit), Home and End go to either end. **Rerun** runs the script
+Open **?** in the header for the keyboard shortcuts. Left and right step one
+instruction. Up and down jump between lines with recorded instructions or
+findings, switching circuits when needed. **Rerun** runs the script
 again with `qisdebug run` and switches to the new run; when a newer run of
 the same script appears in the directory, a banner offers to open it. The
 window opens before the checks finish ("Analysing the run…") and fills in
 when they do. Drag the bars between the panes (and the one between the
 circuit and the state) to resize them; double-click a bar to reset it.
+
+In the window header, **Color mode** offers **System**, **Light**, and
+**Dark**. System follows the desktop appearance. The window and terminal
+viewer share the preference in `.qisdebug/color-mode` alongside the run
+directory. For a run outside a `.qisdebug` directory, the viewers use
+`.qisdebug` in the current directory.
 
 Selecting text copies it, as in a terminal: drag over a finding, the source
 (the line numbers stay out) or the state, and a note says what was copied.
@@ -147,6 +152,10 @@ gate the finding points at. For E2 the gates are aligned, so left and right
 step both sides together (inside an edit the baseline side waits); for P5
 they step the transpiled side, and a click on a gate moves that side. Esc
 closes it.
+To compare circuits in the same run, click **Compare** beside the circuit
+selector and choose the two circuits. The comparison shows recorded shot
+counts when available and labels ideal distributions. Each side has its own
+instruction controls.
 `qisdebug show RUN --finding ID` prints the same comparison in brief: each
 side's circuit, the gate the finding points at there, its outcomes and the
 state just after it, and the two states' fidelity (`--json` has it as
@@ -156,7 +165,10 @@ state just after it, and the two states' fidelity (`--json` has it as
 
 Without a display (an SSH session, a container, a remote cluster), use
 `--tui` instead of `--gui`. It has the same three panes, cursor and keys,
-drawn in the terminal (the `tui` extra, which needs Textual):
+drawn in the terminal (the `tui` extra, which needs Textual).
+
+Press `t` to open **Color mode**. Use the arrow keys and Enter to choose
+**System**, **Light**, or **Dark**. System uses the terminal's colors.
 
 ![The terminal view on examples/bug_1.py: the failed assertion, the source with the cursor's line highlighted, the circuit drawn in text and the state as bars](images/qisdebug-terminal.png)
 
@@ -164,7 +176,7 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   problem, amber for a warning), the selected finding's line brighter. The
   cursor's line has `▶` in the gutter.
 - The circuit is drawn in text, each gate a box around its label with
-  three rows per qubit: `■` for a control, `⊕` for an X target,
+  three rows per qubit: `●` for a control or CZ target, a boxed `X` for a controlled X target,
   `M0` for a measurement into classical bit 0, angles as multiples of π. A
   named parameter shows the value the run bound it to, `rz(zeta=π/2)` (or
   `zeta=0|π/2` for a few values, `zeta (8 values)` for a sweep).
@@ -183,6 +195,8 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   states agree. Left and right step this run's side (for E2 the baseline
   follows); for P5, Shift+left and right step the circuit as built. Esc
   goes back.
+- `C` chooses a circuit to compare with the current one. In the comparison,
+  ← → step the right side and Shift+← → step the left side.
 - The state shows the largest amplitudes as bars with the qubit order
   labelled, then each qubit's probability of reading 1. There are no Bloch
   spheres or Qiskit drawing.
@@ -195,7 +209,7 @@ drawn in the terminal (the `tui` extra, which needs Textual):
   (the left pane) and `-` `+` (the right pane); `0` resets them.
 - Selecting text with the mouse copies it, as in Claude Code or Codex: a
   finding's detail, the source (without line numbers) or the state. The
-  circuit is not selectable; a **⧉ copy** link copies a whole pane: in the
+  circuit accepts gate clicks. A **⧉ copy** link copies a whole pane: in the
   circuit's header, the same picture the window copies (or, over SSH or
   without matplotlib, the text drawing); above the finding's detail and
   above the state, their text. A local session uses the system clipboard
@@ -355,8 +369,16 @@ A run is named by its path, its id (the file name without `.qdrun`) or a
 unique prefix of the id. In the window, the Runs tab's **Compare** shows the
 same comparison; click the first different instruction to move the cursor
 there. In the terminal view, Tab into the runs list, highlight the other run
-and press `c`, then `j`. `qisdebug diff` pairs executions in the order
-they ran; E2 matches circuits by name or creation line.
+and press `c`, then `j`. The run diff pairs named circuits by name and
+unnamed circuits by execution order. It includes changes to gate parameters
+and the largest changes in sampled outcome probabilities.
+
+```sh
+qisdebug compare RUN LEFT_CIRCUIT RIGHT_CIRCUIT --json
+```
+
+Use circuit IDs for duplicate SDK names. Both `diff` and `compare` also run
+inside a Pyodide host using the `wasm` extra.
 
 ## Assertions left in shipped code
 

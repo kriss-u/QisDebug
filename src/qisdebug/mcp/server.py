@@ -142,7 +142,13 @@ def build(root: Path) -> MCPServer:
         """Compare two runs: the first op that differs, with its line on each side, and counts."""
         return tools.diff_runs(workspace, run_a, run_b)
 
-    for function in (run, list_runs, get_finding, inspect, check_expectation, diff_runs):
+    def compare_circuits(run_id: str, left: str, right: str) -> dict[str, Any]:
+        """Compare two circuits in one run by name or ID, with recorded outcomes and shot totals."""
+        return tools.compare_circuits(workspace, run_id, left, right)
+
+    for function in (
+        run, list_runs, get_finding, inspect, check_expectation, diff_runs, compare_circuits,
+    ):
         server.add_tool(failing_on_error(function))
     return server
 

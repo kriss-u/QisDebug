@@ -5,15 +5,10 @@ finding's line and the cursor's line marked; right, the circuit around the
 cursor and the state after it. The same keys as the window move the cursor,
 and every piece of data comes from ``core.query`` and ``core.viewer``.
 
-Nothing has focus at start, so the arrow keys move the cursor. Tab moves
-into the findings or runs list, where the arrows pick an entry and Enter
-opens it; Escape gives the keys back to the cursor.
-
-Selecting text with the mouse copies it, as in Claude Code and Codex: the
-finding's detail, the source (without line numbers), the state.
-
-Reading a run, analysing it and computing states happen on worker threads,
-so the screen opens at once and keeps answering keys.
+Nothing has focus at start, so the arrow keys move the cursor. Tab cycles
+through tab buttons, panes and copy controls. Escape restores cursor keys.
+Selecting text with the mouse copies it. Workers read and analyse the run
+and compute states while the screen keeps answering keys.
 """
 
 from __future__ import annotations
@@ -29,12 +24,11 @@ from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.events import Resize, TextSelected
+from textual.containers import Horizontal, Vertical
+from textual.events import Click, Resize, TextSelected
 from textual.css.scalar import Scalar
-from textual.message import Message
 from textual.widget import Widget
-from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane, Tabs
+from textual.widgets import Button, OptionList, Static, Tab, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
 from ..core import clipboard, drawings, query, runfile, viewer
@@ -43,73 +37,18 @@ from ..core.model import Finding, Run
 from ..core.query import ProgramView, RunDiff, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
-from .circuit import CircuitView
-from .compare import ComparisonScreen
+from .appearance import ColorModeScreen, restore_color_mode
+from .circuit import CircuitView, SteppingCircuitView
+from .compare import CircuitComparePicker, ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
-from .source import SourceView
+from .help import QuickActions, ShortcutsScreen
+from .runs import RunsList, TrashRunsPrompt
+from .source import SourceTabs, SourceView
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
-
-
-def tab_title(key: str, name: str) -> str:
-    """Return a tab's title with its key drawn the way the footer draws keys."""
-    return f"[bold $footer-key-foreground]{key}[/] {name}"
-
-
-KEY_OWNERS = {"finding-list": "Findings", "coverage-list": "Coverage", "run-list": "Runs"}
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
-
-
-class Pane(VerticalScroll):
-    """A scrolling pane that never takes the keyboard, so the arrow keys keep moving the cursor.
-
-    The mouse wheel still scrolls it.
-    """
-
-    can_focus = False
-
-
-class RunsList(OptionList):
-    """The runs in the run's directory; Enter opens one, ``c`` compares it with the open run."""
-
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("c", "compare", "Compare"),
-        Binding("b", "baseline", "Use as baseline"),
-    ]
-
-    class Compare(Message):
-        """Compare the open run with the highlighted one."""
-
-        def __init__(self, run_id: str) -> None:
-            super().__init__()
-            self.run_id = run_id
-
-    class Baseline(Message):
-        """Analyse the open run again with the highlighted one as its baseline."""
-
-        def __init__(self, run_id: str) -> None:
-            super().__init__()
-            self.run_id = run_id
-
-    def _highlighted_id(self) -> str | None:
-        """Return the id of the highlighted run, if any."""
-        if self.highlighted is None:
-            return None
-        return self.get_option_at_index(self.highlighted).id
-
-    def action_compare(self) -> None:
-        """Post a request to compare the highlighted run with the open one."""
-        run_id = self._highlighted_id()
-        if run_id is not None:
-            self.post_message(self.Compare(run_id))
-
-    def action_baseline(self) -> None:
-        """Post a request to use the highlighted run as the open run's baseline."""
-        run_id = self._highlighted_id()
-        if run_id is not None:
-            self.post_message(self.Baseline(run_id))
 
 
 class Shown(BaseModel):
@@ -123,6 +62,7 @@ class Shown(BaseModel):
     folded: dict[str, set[int]] = Field(default_factory=dict)
     diff: RunDiff | None = None
     newer: list[query.RunSummary] = Field(default_factory=list)
+    source_changed: bool = False
     state: StateView | None = None
 
     def finding_index(self, finding_id: str | None) -> int:
@@ -130,14 +70,17 @@ class Shown(BaseModel):
         findings = self.overview.findings if self.overview else []
         return next((i for i, f in enumerate(findings) if f.id == finding_id), -1)
 
-    def target(self) -> tuple[int, int] | None:
-        """Return the selected finding's instruction range in the cursor's circuit, if any."""
-        found = self.selected.target if self.selected else None
-        if found is None or self.cursor is None or found.program != self.cursor.program:
-            return None
-        if found.op_start is None:
-            return None
-        return found.op_start, found.op_end if found.op_end is not None else found.op_start
+    def gate_findings(self) -> tuple[diagram.GateFinding, ...]:
+        """Return the findings that identify gates in the active circuit."""
+        if self.overview is None or self.cursor is None:
+            return ()
+        targets = []
+        for finding in self.overview.findings:
+            at = finding.target
+            if at is not None and at.program == self.cursor.program and at.op_start is not None:
+                end = at.op_end if at.op_end is not None else at.op_start
+                targets.append(diagram.GateFinding(at.op_start, end, finding.severity))
+        return tuple(targets)
 
 
 @dataclass(slots=True)
@@ -183,6 +126,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         Binding("p", "program(1)", "circuit", key_display="p P"),
         Binding("P", "program(-1)", "previous circuit", show=False),
         Binding("f", "fold", "fold"),
+        Binding("F,shift+f", "fold(True)", "fold all"),
         Binding("z", "zoom", "full screen"),
         Binding("shift+left", "scroll_circuit(-4, 0)", "scroll circuit", show=False),
         Binding("shift+right", "scroll_circuit(4, 0)", "scroll circuit right", show=False),
@@ -191,20 +135,24 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             "shift+down", f"scroll_circuit(0, {QUBIT_ROWS})", "scroll circuit down", show=False
         ),
         Binding("d", "qiskit_drawing", "Qiskit drawing"),
-        Binding("c", "compare_sides", "compare sides"),
+        Binding("c", "compare_sides", "compare"),
+        Binding("C,shift+c", "compare_sides(True)", "compare circuits"),
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),
         Binding("j", "jump", "jump to difference", show=False),
         Binding("1", "tab('findings')", "findings", show=False),
         Binding("2", "tab('coverage')", "coverage", show=False),
         Binding("3", "tab('runs')", "runs", show=False),
-        Binding("less_than_sign", "resize('left', -4)", "resize", key_display="< > - +"),
+        Binding("less_than_sign", "resize('left', -4)", "resize", key_display="< > - ="),
         Binding("greater_than_sign", "resize('left', 4)", "wider left pane", show=False),
         Binding("minus", "resize('right', -4)", "narrower right pane", show=False),
-        Binding("plus,equals_sign", "resize('right', 4)", "wider right pane", show=False),
+        Binding("equals_sign,plus", "resize('right', 4)", "wider right pane", show=False),
         Binding("0", "reset_panes", "reset pane sizes", show=False),
-        Binding("tab", "tab_key(1)", "lists / next tab", key_display="Tab", priority=True),
-        Binding("shift+tab", "tab_key(-1)", "previous tab", show=False, priority=True),
+        Binding("t", "change_theme", "color mode"),
+        Binding("question_mark", "show_shortcuts", "Keyboard shortcuts"),
+        Binding("tab", "tab_key(1)", "next control", priority=True),
+        Binding("shift+tab", "tab_key(-1)", "previous control", show=False, priority=True),
+        Binding("enter,space", "enter_tab", "Open tab", show=False),
         Binding("escape", "release", "cursor keys", show=False),
         Binding("q", "quit", "quit"),
     ]
@@ -220,56 +168,74 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.latest = viewer.Latest()
 
     def compose(self) -> ComposeResult:
-        """Lay out the top bar, the banner, the three panes and the footer."""
-        yield Static("QisDebug: reading the run…", id="top")
+        """Lay out the toolbar, banner and three panes."""
+        with Horizontal(id="toolbar"):
+            yield Static("QisDebug", id="app-title")
+            yield Static("Reading the run…", id="top")
         yield Static("", id="banner")
         with Horizontal(id="main"):
             with Vertical(id="left"):
                 with TabbedContent(id="tabs"):
-                    with TabPane(tab_title("1", "Findings"), id="findings"):
-                        yield OptionList(id="finding-list")
-                        with Pane(id="detail-box"):
+                    with TabPane("Findings", id="findings"):
+                        yield panes.FindingsList(id="finding-list")
+                        with panes.Pane(id="detail-box"):
+                            yield panes.CopyAction("finding")
                             yield Static("", id="detail")
-                    with TabPane(tab_title("2", "Coverage"), id="coverage"):
+                    with TabPane("Coverage", id="coverage"):
                         yield CoveragePane()
-                    with TabPane(tab_title("3", "Runs"), id="runs"):
-                        yield RunsList(id="run-list")
-                        with Pane(id="comparison-box"):
+                    with TabPane("Runs", id="runs"):
+                        yield Button("Select all", id="select-all-runs", disabled=True)
+                        yield RunsList()
+                        with panes.Pane(id="comparison-box"):
                             yield Static(views.runs_hint(None), id="comparison")
             yield panes.Divider("left")
             with Vertical(id="middle"):
+                yield SourceTabs()
                 yield Static("", id="source-head")
                 yield SourceView(widget_id="source")
+                yield Static(views.legend(), id="source-key")
             yield panes.Divider("right")
             with Vertical(id="right"):
-                yield Static("", id="circuit-head")
-                yield CircuitView(widget_id="circuit")
+                with Horizontal(id="circuit-toolbar"):
+                    yield Static("", id="circuit-head")
+                    yield panes.CopyAction("circuit")
+                yield Static("No circuit selected", id="status")
+                yield SteppingCircuitView(widget_id="circuit")
                 yield panes.Divider("circuit")
-                with Pane(id="state-box"):
-                    yield Static("", id="state-head")
+                with Horizontal(id="state-toolbar"):
+                    yield Static("State", id="state-title")
+                    yield panes.CopyAction("state")
+                with panes.StatePane(id="state-box"):
                     yield Static("", id="state")
-        with Horizontal(id="statusbar"):
-            yield Static("No circuit selected", id="status")
-            yield Static("", id="keys")
-        yield Footer()
+        yield QuickActions()
 
     def on_mount(self) -> None:
-        """Read the run, then keep an eye out for newer runs of the same script.
-
-        The tab bars never take the keyboard (their ← → would switch tabs
-        instead of stepping); tabs switch with 1 2 3 or a click. The key line
-        in the status bar follows whichever list, if any, has the keyboard.
-        """
-        for tabs in self.query(Tabs):
+        """Read the run, enable tab button focus, then watch for newer recordings."""
+        restore_color_mode(self, self.path)
+        self.watch(self, "theme", self._draw_circuit, init=False)
+        for tabs in self.query("#tabs Tabs").results(Tabs):
             tabs.can_focus = False
-        self.watch(self.screen, "focused", self._keys_moved)
+        for tab in self.query("#tabs Tab"):
+            tab.can_focus = True
         self._load()
         self.set_interval(WATCH_SECONDS, self._poll_runs)
 
-    def _keys_moved(self, focused: Widget | None) -> None:
-        """Say in the status bar where the arrow keys go now."""
-        owner = KEY_OWNERS.get(focused.id or "") if focused is not None else None
-        self.query_one("#keys", Static).update(views.keys_line(owner))
+    def action_change_theme(self) -> None:
+        """Open the color mode picker."""
+        self.push_screen(ColorModeScreen(self.path))
+
+    def action_show_shortcuts(self) -> None:
+        """Open the keyboard shortcuts popup."""
+        if not isinstance(self.screen, ShortcutsScreen):
+            self.push_screen(ShortcutsScreen())
+
+    def action_show_help_panel(self) -> None:
+        """Open the same shortcuts popup from the command palette's Keys entry."""
+        screen = self.screen
+        if isinstance(screen, ComparisonScreen):
+            screen.action_shortcuts()
+        else:
+            self.action_show_shortcuts()
 
     @work(thread=True, exclusive=True, group="load")
     def _load(self) -> None:
@@ -284,28 +250,27 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         except QisDebugError as error:
             self.call_from_thread(self._say, str(error))
 
-    def _start(self, run: Run, overview: viewer.Overview) -> None:
+    async def _start(self, run: Run, overview: viewer.Overview) -> None:
         """Show ``overview`` and put the cursor on its first finding, or a circuit's end."""
+        overview = overview.model_copy(update={"findings": views.order_findings(overview.findings)})
+        await self.query_one(SourceTabs).show_files(overview.files)
         self.shown = Shown(run=run, overview=overview)
+        self.query_one("#source", SourceView).show(None, None)
+        header = self.query_one("#source-head", Static)
+        header.update("Source")
+        header.display = len(overview.files) <= 1
+        self.query_one("#source-key", Static).display = False
+        for action in self.query(panes.CopyAction):
+            action.display = False
         self.query_one("#top", Static).update(views.header(overview))
-        findings = self.query_one("#finding-list", OptionList)
-        findings.clear_options()
-        if overview.findings:
-            options: list[Option] = []
-            previous = None
-            for finding in overview.findings:
-                if finding.group != previous:
-                    previous = finding.group
-                    options.append(Option(views.group_heading(finding.group), disabled=True))
-                options.append(Option(views.finding_label(finding), id=finding.id))
-            findings.add_options(options)
-            self.query_one("#detail", Static).update("")
-        else:
-            self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
-        self.query_one(CoveragePane).show(overview.coverage, overview.checks_by_group)
+        self._fill_findings(run, overview)
+        self.query_one(CoveragePane).show(
+            overview.coverage, overview.checks_by_group, len(overview.files) > 1
+        )
         self.query_one("#comparison", Static).update(views.runs_hint(overview.baseline))
         self._list_runs()
         self._show_banner()
+        self._poll_runs()
         first = next((f for f in overview.findings if f.target is not None), None)
         if first is not None:
             self._select_finding(first)
@@ -316,21 +281,42 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         elif overview.files:
             self._show_source(overview.files[0])
 
+    def _fill_findings(self, run: Run, overview: viewer.Overview) -> None:
+        listed = self.query_one("#finding-list", OptionList)
+        listed.clear_options()
+        if not overview.findings:
+            self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
+            return
+        options: list[Option] = []
+        previous = None
+        for finding in overview.findings:
+            if finding.group != previous:
+                previous = finding.group
+                options.append(Option(views.group_heading(finding.group), disabled=True))
+            labels = views.finding_qubits(finding, run.programs)
+            prompt = views.finding_label(finding, labels, len(overview.files) > 1)
+            options.append(Option(prompt.append("\n "), id=finding.id))
+        listed.add_options(options)
+        self.query_one("#detail", Static).update("")
+
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Disable (and hide) the main screen's keys while the comparison screen is open."""
-        if isinstance(self.screen, ComparisonScreen):
-            return action in ("quit", "command_palette")
+        if isinstance(self.screen, (ComparisonScreen, CircuitComparePicker, TrashRunsPrompt)):
+            return action in ("quit", "command_palette", "focus_next", "focus_previous")
+        if action == "enter_tab":
+            return isinstance(self.focused, Tab)
         return True
 
-    def action_compare_sides(self) -> None:
-        """Show the selected finding's two circuits side by side (E2 and P5 findings)."""
+    def action_compare_sides(self, pick: bool = False) -> None:
+        """Open the finding's comparison or choose another circuit."""
+        run, overview, cursor = self.shown.run, self.shown.overview, self.shown.cursor
         finding = self.shown.selected
-        if self.shown.run is None or finding is None:
+        if not (run and overview and cursor):
             return
-        if finding.target is None or finding.target.compared_with is None:
-            self._say(f"{finding.id} does not compare two circuits; c works on E2 and P5 findings")
-            return
-        self.push_screen(ComparisonScreen(self.path, self.shown.run, finding.id))
+        if not pick and finding and finding.target and finding.target.compared_with:
+            self.push_screen(ComparisonScreen(self.path, run, finding.id))
+        else:
+            self.push_screen(CircuitComparePicker(self.path, run, cursor.program, overview))
 
     def on_text_selected(self, _: TextSelected) -> None:
         """Copy text as soon as a mouse selection ends."""
@@ -349,7 +335,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 return
             text = self.query_one("#circuit", CircuitView).plain_text()
         elif target == "state" and self.shown.state is not None:
-            text = views.state_text(self.shown.state)
+            view = self.shown.views.get(self.shown.state.program)
+            text = views.state_text(self.shown.state, view.program if view else None)
         elif target == "finding" and self.shown.selected is not None:
             text = query.finding_text(self.shown.selected)
         if text.strip():
@@ -403,6 +390,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.shown.newer:
             newest = self.shown.newer[0].id
             parts.append(Text(f"A newer run of this script was recorded: {newest}  (o opens it)"))
+        elif self.shown.source_changed and not self.busy and overview and overview.can_rerun:
+            parts.append(views.rerun_prompt())
         banner.update(Text("\n").join(parts))
         banner.display = bool(parts)
 
@@ -434,12 +423,13 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         else:
             self._mark_source()
         self._draw_circuit()
+        files = self.shown.overview.files if self.shown.overview else []
         self.query_one("#status", Static).update(
-            views.status(view.program.name or view.program.id, upto, view.ops, line)
+            views.status(upto, view.ops, line, len(files) > 1)
         )
         self.shown.state = None
         self.query_one("#state", Static).update(views.state(None))
-        self.query_one("#state-head", Static).update("")
+        self.query_one("#copy-state", panes.CopyAction).display = False
         self._compute_state(program, upto)
 
     @work(thread=True, exclusive=True, group="state")
@@ -462,9 +452,11 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         ):
             return
         self.shown.state = found
-        self.query_one("#state", Static).update(views.state(found))
-        self.query_one("#state-head", Static).update(views.copy_link("state"))
+        view = self.shown.views.get(found.program)
+        self.query_one("#state", Static).update(views.state(found, view.program if view else None))
+        self.query_one("#copy-state", panes.CopyAction).display = True
 
+    @on(CircuitView.Resized)
     def _draw_circuit(self) -> None:
         """Draw the circuit at the cursor, fitted to the pane's width."""
         if self.shown.cursor is None or self.shown.overview is None:
@@ -488,29 +480,22 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 self.shown.cursor.upto,
                 max(pane.size.width - 2, 40),
                 diagram.Options(
-                    self.shown.target(),
-                    self.shown.folded.get(program),
-                    self.pane.scrolled[0] if self.pane.scrolled else None,
+                    folded=self.shown.folded.get(program),
+                    first=self.pane.scrolled[0] if self.pane.scrolled else None,
+                    findings=self.shown.gate_findings(), light=not self.current_theme.dark,
                 ),
             )
             pane.show([row.copy() for row in self.pane.window.rows], pinned=2)
-        circuits = [p for p in self.shown.overview.programs if p.ops > 0]
-        number = next((i for i, p in enumerate(circuits) if p.id == program), 0) + 1
-        head = Text.assemble(
-            (f"circuit {number}/{len(circuits)}: ", "dim"), (view.program.name or program, "bold")
+        name = view.program.name or program
+        duplicate = any(
+            p.id != program and p.ops > 0 and (p.name or p.id) == name
+            for p in self.shown.overview.programs
         )
-        summary = next((p for p in circuits if p.id == program), None)
-        if summary is not None:
-            executed = ", executed" if summary.executed else ""
-            transpiled = ", transpiled" if summary.transpiled else ""
-            head.append(f" ({summary.num_qubits} qubits, {summary.ops} ops{transpiled}{executed})")
+        head = Text(f"{name} ({program})" if duplicate else name, style="bold")
         if self.pane.qiskit_text:
-            head.append("  · Qiskit's drawing (d: back)", style="dim")
-        if self.pane.zoomed:
-            head.append("  · Shift+arrows or the wheel scroll · z or Esc: back", style="dim")
-        head.append("  ")
-        head.append_text(views.copy_link("circuit"))
+            head.append("  Qiskit's drawing", style="dim")
         self.query_one("#circuit-head", Static).update(head)
+        self.query_one("#copy-circuit", panes.CopyAction).display = True
 
     @work(thread=True, exclusive=True, group="qiskit-draw")
     def _draw_qiskit(self, program: str, upto: int, width: int) -> None:
@@ -524,10 +509,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             shown = Text(str(error), style="yellow")
         self.call_from_thread(self.query_one("#circuit", CircuitView).show, list(shown.split("\n")))
 
-    @on(CircuitView.Resized)
-    def _circuit_resized(self) -> None:
-        """Fit the circuit to its pane's new width."""
-        self._draw_circuit()
+    @on(CircuitView.Picked, "#circuit")
+    def _gate_picked(self, event: CircuitView.Picked) -> None:
+        if self.shown.cursor is not None:
+            self._move_to(self.shown.cursor.program, event.upto)
 
     @on(CircuitView.Sideways)
     def _scrolled_sideways(self, event: CircuitView.Sideways) -> None:
@@ -564,6 +549,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.pane.zoomed:
             self.pane.unzoomed_width = right.styles.inline.width
             right.styles.width = None
+            if self.focused is not None:
+                self.query_one("#circuit", CircuitView).focus(scroll_visible=False)
         else:
             right.styles.width = self.pane.unzoomed_width
         self.screen.set_class(self.pane.zoomed, "zoomed")
@@ -577,20 +564,28 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Show ``file`` in the source pane (reading it once) and mark the lines."""
         source = self.query_one("#source", SourceView)
         if source.file != file and self.shown.run is not None:
-            head = Text(file, style="bold")
+            tabs = self.query_one(SourceTabs)
+            tabs.select_file(file)
             try:
                 excerpt = query.source_file(self.shown.run, file)
-                if excerpt.changed_since_run:
-                    head.append("  changed since the run was recorded", style="yellow")
-                if excerpt.missing:
-                    head.append("  not readable now", style="yellow")
-                source.show(file, excerpt)
+                kinds = viewer.source_instruction_kinds(
+                    self.shown.run, file, {line.number for line in excerpt.lines if line.marked}
+                )
+                source.show(file, excerpt, instruction_kinds=kinds)
             except QisDebugError as error:
                 source.show(file, None, str(error))
-            head.append("   ")
-            head.append_text(views.legend())
-            self.query_one("#source-head", Static).update(head)
+            self.query_one("#source-key", Static).display = bool(source.instruction_kinds)
+            head = source.caption(not tabs.display)
+            header = self.query_one("#source-head", Static)
+            header.update(head)
+            header.display = bool(head)
         self._mark_source(focus)
+
+    @on(Tabs.TabActivated, "#source-files")
+    def _source_tab_selected(self, event: Tabs.TabActivated) -> None:
+        if isinstance(tabs := event.tabs, SourceTabs) and event.tab.id == tabs.active:
+            if file := tabs.selected_file:
+                self._show_source(file)
 
     def _mark_source(self, focus: int | None = None) -> None:
         """Mark the finding's line and the cursor's line in the source pane."""
@@ -616,6 +611,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def _select_finding(self, finding: Finding) -> None:
         """Select ``finding``: show its detail and move the cursor to what it points at."""
         self.shown.selected = finding
+        self.query_one("#copy-finding", panes.CopyAction).display = True
         self.query_one("#detail", Static).update(Text("Reading the finding…", style="dim"))
         self._read_detail(finding.id)
         view = self._view(finding.target.program) if finding.target is not None else None
@@ -635,13 +631,14 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     @work(thread=True, exclusive=True, group="detail")
     def _read_detail(self, finding_id: str) -> None:
         """Read a finding's detail and show it."""
-        if self.shown.run is None:
+        run, overview = self.shown.run, self.shown.overview
+        if run is None:
             return
         try:
-            detail: RenderableType = Text.assemble(
-                views.copy_link("finding"),
-                "\n",
-                views.finding_detail(query.finding_detail(self.shown.run, finding_id)),
+            found = query.finding_detail(run, finding_id)
+            labels = views.finding_qubits(found.finding, run.programs)
+            detail: RenderableType = views.finding_detail(
+                found, labels, bool(overview and len(overview.files) > 1)
             )
         except QisDebugError as error:
             detail = Text(str(error), style="yellow")
@@ -673,24 +670,24 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     @on(CoveragePane.GoTo)
     def _coverage_go_to(self, event: CoveragePane.GoTo) -> None:
-        """Show a line a check examined: move the cursor there if it built gates, else shade it.
+        """Show a line a check examined."""
+        self.action_go_to_source(event.file, event.line)
 
-        The arrow keys go back to the cursor, so they step on from that line.
-        """
+    def action_go_to_source(self, file: str, line: int) -> None:
+        """Show a linked line and move the circuit cursor when applicable."""
         self.set_focus(None)
-        self._show_source(event.file, focus=event.line)
+        self._show_source(file, focus=line)
         source = self.query_one("#source", SourceView)
-        if event.line in source.clickable():
-            self._go_to_line(event.file, event.line)
+        if line in source.clickable():
+            self._go_to_line(file, line)
             return
-        source.marks = source.marks.model_copy(update={"shown": event.line})
+        source.marks = source.marks.model_copy(update={"shown": line})
         source.refresh()
 
     def action_line(self, direction: int) -> None:
         """Go to the next (or previous) clickable line in the source, as a click on it would.
 
-        Clickable lines are those with a dot (they added instructions to some
-        circuit) or a finding, in file order, whichever circuit they built.
+        Clickable lines recorded instructions or a finding, in file order.
         With none left that way, the source scrolls instead, so the rest of
         the file stays in reach.
         """
@@ -724,11 +721,12 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Move the cursor with one of the stepping keys."""
         if self.shown.cursor is None:
             return
-        view = self.shown.views.get(self.shown.cursor.program)
+        program = self.shown.cursor.program
+        view = self.shown.views.get(program)
         if view is None:
             return
-        upto = stepping.moved(view.ops, view.groups, self.shown.cursor.upto, move)
-        self._move_to(self.shown.cursor.program, upto)
+        upto = stepping.moved(view, self.shown.cursor.upto, move, self.shown.folded.get(program))
+        self._move_to(program, upto)
 
     def action_scroll_source(self, lines: int) -> None:
         """Scroll the source pane by ``lines`` (negative scrolls up).
@@ -765,61 +763,65 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         chosen = circuits[(index + direction) % len(circuits)]
         self._move_to(chosen.id, chosen.ops)
 
-    def action_fold(self) -> None:
-        """Fold (or unfold) the function group the cursor is in."""
-        if self.shown.cursor is None:
+    def action_fold(self, all_groups: bool = False) -> None:
+        """Toggle folding for the current group or the whole circuit."""
+        cursor = self.shown.cursor
+        view = self.shown.views.get(cursor.program) if cursor else None
+        if cursor is None or view is None:
             return
-        view = self.shown.views.get(self.shown.cursor.program)
-        if view is None:
-            return
-        index = max(self.shown.cursor.upto - 1, 0)
-        number = next(
-            (n for n, s in enumerate(diagram.segments(view)) if s.op_start <= index <= s.op_end),
-            None,
-        )
-        if number is None:
-            return
-        folded = self.shown.folded.setdefault(self.shown.cursor.program, set())
-        folded.symmetric_difference_update({number})
+        folded = self.shown.folded.setdefault(cursor.program, set())
+        diagram.toggle_folds(view, cursor.upto, folded, all_groups=all_groups)
         self._draw_circuit()
 
     def action_tab(self, tab: str) -> None:
         """Show one of the left-hand tabs."""
         self.query_one("#tabs", TabbedContent).active = tab
+        if self.focused is not None and self.focused.id in TAB_LISTS.values():
+            self.call_after_refresh(self._enter_list, tab)
+
+    @on(Click, "#tabs Tab")
+    def _clicked_tab(self) -> None:
+        self.set_focus(None)
+
+    def action_enter_tab(self) -> None:
+        """Open the focused tab button and enter its list."""
+        tabs = self.query_one("#tabs", TabbedContent)
+        for pane in TAB_LISTS:
+            if tabs.get_tab(pane) is self.focused:
+                tabs.active = pane
+                self.call_after_refresh(self._enter_list, pane)
+                break
 
     def action_release(self) -> None:
-        """Take focus off the lists so the arrow keys move the cursor again; close full screen."""
-        if self.focused is None and self.pane.zoomed:
+        """Return focus to the debugger cursor and close the enlarged circuit."""
+        if self.pane.zoomed:
             self.action_zoom()
         self.set_focus(None)
 
     def action_tab_key(self, direction: int) -> None:
-        """Tab: from the cursor, enter the open tab's list; in a list, go to the next tab's.
-
-        Shift+Tab goes to the previous tab. The keys stay in the left pane,
-        in the new tab's list, until Escape (or picking an entry) gives them
-        back to the cursor. A list gets its first entry highlighted so the
-        change is visible straight away.
-        """
-        tabs = self.query_one("#tabs", TabbedContent)
-        if self.focused is None:
-            self._enter_list(tabs.active)
+        """Cycle keyboard focus through the visible main controls."""
+        drawing = [self.query_one("#circuit"), self.query_one("#copy-circuit")]
+        if self.pane.zoomed:
+            panes.cycle_focus(drawing, self.focused, direction)
             return
-        order = list(TAB_LISTS)
-        tabs.active = order[(order.index(tabs.active) + direction) % len(order)]
-        # The new tab's list is shown on the next refresh; it can take focus after that.
-        self.call_after_refresh(self._enter_list, tabs.active)
+        tabs = self.query_one("#tabs", TabbedContent)
+        controls: list[Widget] = [tabs.get_tab(pane) for pane in TAB_LISTS]
+        if tabs.active == "findings":
+            controls.append(self.query_one("#copy-finding"))
+        controls.append(self.query_one(SourceTabs))
+        source = self.query_one("#source", SourceView)
+        if source.file:
+            controls.append(source)
+        if self.shown.cursor:
+            controls.extend([*drawing, self.query_one("#state-box"), self.query_one("#copy-state")])
+        current = self.focused
+        if isinstance(current, OptionList):
+            current = tabs.get_tab(tabs.active)
+        panes.cycle_focus(controls, current, direction)
 
     def _enter_list(self, tab: str) -> None:
         """Give the arrow keys to ``tab``'s list, with an entry highlighted."""
-        listed = self.query_one(f"#{TAB_LISTS.get(tab, 'finding-list')}", OptionList)
-        if listed.highlighted is None:
-            enabled = (
-                i for i in range(listed.option_count) if not listed.get_option_at_index(i).disabled
-            )
-            first = next(enabled, None)
-            listed.highlighted = first
-        listed.focus()
+        panes.focus_list(self.query_one(f"#{TAB_LISTS[tab]}", OptionList))
 
     def action_rerun(self) -> None:
         """Run the script again and switch to the new run."""
@@ -853,6 +855,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     def _open_run(self, ref: str) -> None:
         """Switch to another run in the same directory."""
+        if self.query_one(RunsList).trashing:
+            return
         try:
             self.path = query.resolve_run(ref, self.path.parent)
         except QisDebugError as error:
@@ -863,38 +867,37 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self._load()
 
     def _poll_runs(self) -> None:
-        """Look for newer runs of the same script."""
+        """Look for newer recordings and code changes."""
         if self.shown.run is not None:
-            self._find_newer(self.shown.run)
+            self._find_updates(self.path, self.shown.run)
 
     @work(thread=True, exclusive=True, group="watch")
-    def _find_newer(self, run: Run) -> None:
-        """List newer runs of ``run``'s script and update the banner."""
-        newer = viewer.newer_runs(self.path, run)
-        if [r.id for r in newer] != [r.id for r in self.shown.newer]:
-            self.shown.newer = newer
-            self.call_from_thread(self._show_banner)
+    def _find_updates(self, path: Path, run: Run) -> None:
+        newer = viewer.newer_runs(path, run)
+        self.call_from_thread(self._apply_updates, run, newer, viewer.source_changed(run))
 
-    @work(thread=True, exclusive=True, group="runs")
+    def _apply_updates(self, run: Run, newer: list[query.RunSummary], changed: bool) -> None:
+        if self.shown.run is not run:
+            return
+        if (newer, changed) == (self.shown.newer, self.shown.source_changed):
+            return
+        self.shown.newer, self.shown.source_changed = newer, changed
+        self._show_banner()
+
     def _list_runs(self) -> None:
         """Fill the runs tab."""
-        found = query.runs(self.path.parent)
         baseline = self.shown.overview.baseline if self.shown.overview else None
-        here = self.path.resolve()
-        options = [
-            Option(
-                views.run_label(r, Path(r.path) == here, r.path == baseline),
-                id=r.id,
-            )
-            for r in found
-        ]
-        self.call_from_thread(self._fill_runs, options)
+        self.query_one(RunsList).load(self.path, baseline)
 
-    def _fill_runs(self, options: list[Option]) -> None:
-        """Replace the runs tab's entries."""
-        runs = self.query_one("#run-list", RunsList)
-        runs.clear_options()
-        runs.add_options(options)
+    @on(RunsList.Trashed)
+    def _runs_trashed(self, event: RunsList.Trashed) -> None:
+        if self.shown.overview:
+            self.shown.overview.baseline = event.result.baseline
+        self.query_one(RunsList).show_runs(event.remaining, self.path, event.result.baseline)
+
+    @on(Button.Pressed, "#select-all-runs")
+    def _select_all_runs(self) -> None:
+        self.query_one(RunsList).action_toggle_all()
 
     @on(OptionList.OptionSelected, "#run-list")
     def _run_chosen(self, event: OptionList.OptionSelected) -> None:
@@ -920,7 +923,6 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             return
         self.call_from_thread(self._say, None)
         self.call_from_thread(self._start, run, overview)
-        self._list_runs()
 
     @on(RunsList.Compare)
     def _compare_runs(self, event: RunsList.Compare) -> None:
@@ -955,10 +957,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Move the cursor to the first instruction that differs in the last comparison."""
         if self.shown.diff is None:
             return
-        diverged = [p for p in self.shown.diff.programs if p.first_divergent_op is not None]
-        entry = diverged[0] if diverged else None
-        if entry is not None and entry.first_divergent_op is not None:
-            self._move_to(entry.program_a, entry.first_divergent_op + 1)
+        entry = next((p for p in self.shown.diff.programs if p.change is not None), None)
+        if entry is not None and entry.change is not None:
+            upto = entry.change.a_start + int(entry.change.a_end > entry.change.a_start)
+            self._move_to(entry.program_a, upto, entry.at_a)
 
     @on(panes.Divider.Dragged)
     def _divider_dragged(self, event: panes.Divider.Dragged) -> None:
@@ -992,6 +994,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             pane.refresh(layout=True)
         self.call_after_refresh(self._draw_circuit)
 
-    def on_resize(self, _event: Resize) -> None:
-        """Fit the circuit to the new width."""
+    def on_resize(self, event: Resize) -> None:
+        """Share space between panes when their preferred widths would overflow."""
+        self.screen.set_class(event.size.width < 100, "compact-panes")
         self.call_after_refresh(self._draw_circuit)

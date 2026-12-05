@@ -86,13 +86,20 @@ def normalize_counts(counts: Mapping[str, int]) -> dict[str, float]:
     return {key: value / total for key, value in counts.items()} if total else {}
 
 
-def align_ops(a: Sequence[Op], b: Sequence[Op]) -> list[GateChange]:
+def align_ops(
+    a: Sequence[Op], b: Sequence[Op], *, include_parameters: bool = False,
+) -> list[GateChange]:
     """Return the insert/delete/replace blocks that turn gate sequence ``a`` into ``b``."""
-    keys_a = [(op.name, tuple(op.qubits), tuple(op.clbits)) for op in a]
-    keys_b = [(op.name, tuple(op.qubits), tuple(op.clbits)) for op in b]
+    keys_a = [_gate_key(op, include_parameters) for op in a]
+    keys_b = [_gate_key(op, include_parameters) for op in b]
     matcher = difflib.SequenceMatcher(a=keys_a, b=keys_b, autojunk=False)
     return [
         GateChange(kind=tag, a_start=i1, a_end=i2, b_start=j1, b_end=j2)
         for tag, i1, i2, j1, j2 in matcher.get_opcodes()
         if tag != "equal"
     ]
+
+
+def _gate_key(op: Op, include_parameters: bool) -> tuple[object, ...]:
+    parameters = tuple(op.params) if include_parameters else ()
+    return op.name, tuple(op.qubits), tuple(op.clbits), parameters

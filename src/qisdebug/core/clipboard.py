@@ -16,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 
+from .._runtime import is_wasm
+
 
 def _commands() -> list[tuple[list[str], str]]:
     """Return the commands to try, each with the encoding it reads text in."""
@@ -41,6 +43,8 @@ def remote() -> bool:
 
 def copy(text: str) -> bool:
     """Put ``text`` on the system clipboard; return whether a tool took it."""
+    if is_wasm():
+        return False
     for command, encoding in _commands():
         if shutil.which(command[0]) is None:
             continue
@@ -81,6 +85,8 @@ def copy_image(png: bytes) -> bool:
     The image goes through a temporary file, which macOS and Windows read
     by path; ``wl-copy`` reads it from standard input instead.
     """
+    if is_wasm():
+        return False
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "circuit.png")
         with open(path, "wb") as file:

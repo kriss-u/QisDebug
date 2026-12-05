@@ -380,7 +380,8 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 .finding-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-size: 12px; }
 .finding-detail dt { color: var(--muted); }
 .finding-detail dd { margin: 0; font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
-.finding p.next-step { color: var(--fg); margin-top: 8px; font-weight: 500; }
+.finding p.next-step { color: var(--fg); margin-top: 8px; font-weight: 400; }
+.next-step :is(code, .line-reference, .qubit-reference, .state-reference) { font-weight: inherit; }
 .related { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .location-action {
   border: 0;

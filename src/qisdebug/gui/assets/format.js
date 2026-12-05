@@ -3,7 +3,11 @@ import { h } from "preact";
 import htm from "htm";
 
 const html = htm.bind(h);
+const numeric = new Intl.Collator("en", { numeric: true });
 
+export function compareRules(left, right) {
+  return numeric.compare(left, right);
+}
 export const basename = (path) => path.split(/[\\/]/).pop();
 export const qubit = (index) => `q${index}`;
 export const ket = (basis) => `|${basis}⟩`;

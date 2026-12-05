@@ -8,7 +8,7 @@ import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
-import { basename, formatted, Location, qubit, Qubit, sourceKey, sourceLocation } from "./format.js";
+import { basename, compareRules, formatted, Location, qubit, Qubit, sourceKey, sourceLocation } from "./format.js";
 import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
 import { StatePane } from "./state.js";
 
@@ -37,6 +37,14 @@ function severities(findings, file) {
     if (f.at && f.at.file === file && lines[f.at.line] !== "problem") lines[f.at.line] = f.severity;
   }
   return lines;
+}
+
+function orderFindings(findings) {
+  const groups = new Map([...new Set(findings.map((item) => item.group))].map((group, index) => [group, index]));
+  return [...findings].sort((left, right) =>
+    groups.get(left.group) - groups.get(right.group)
+    || Number(left.severity !== "problem") - Number(right.severity !== "problem")
+    || compareRules(left.rule, right.rule));
 }
 
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
@@ -206,7 +214,7 @@ function Coverage({ coverage, groups, showFile, onGo }) {
       ${groups.map((group) => html`
         <h4 class="group-heading">${group.title}</h4>
         <ul class="checks">
-          ${group.checks.map((row) => html`
+          ${[...group.checks].sort((left, right) => compareRules(left.rule, right.rule)).map((row) => html`
             <li class=${`check ${statusKind(row.status)} ${opened.has(row.rule) ? "open" : ""}`}>
               <button class="check-head" aria-expanded=${opened.has(row.rule)} onClick=${() => toggle(row.rule)}>
                 <span class="disclosure-chevron" aria-hidden="true"></span>
@@ -331,8 +339,8 @@ function Comparison({ diff, ov, circuitLabels, showFile, onJump, onClose }) {
       </div>
       ${(diff.findings_only_in_a.length > 0 || diff.findings_only_in_b.length > 0) && html`
         <div class="comparison-findings">
-          ${diff.findings_only_in_a.map((k) => html`<span class="pill good">Finding gone ${entryLocation(k)}</span>`)}
-          ${diff.findings_only_in_b.map((k) => html`<span class="pill problem">New finding ${entryLocation(k)}</span>`)}
+          ${[...diff.findings_only_in_a].sort(compareRules).map((k) => html`<span class="pill good">Finding gone ${entryLocation(k)}</span>`)}
+          ${[...diff.findings_only_in_b].sort(compareRules).map((k) => html`<span class="pill problem">New finding ${entryLocation(k)}</span>`)}
         </div>`}
       ${diff.programs.length === 0 && html`<p class="muted">No differences in the circuits that ran.</p>`}
       ${diff.programs.map((p) => html`
@@ -500,7 +508,8 @@ function App({ api, preference }) {
 
   const start = (overview) => {
     if (overview.error) { setMessage(overview.error); return; }
-    setOv(overview);
+    const findings = orderFindings(overview.findings);
+    setOv({ ...overview, findings });
     generation.current += 1;
     if (overview.analysis.state === "pending" || overview.analysis.state === "running") {
       api.analyse().then((done) => (done.error ? setMessage(done.error) : start(done)));
@@ -515,7 +524,7 @@ function App({ api, preference }) {
     setHoverLine(null);
     setHoveredGate(null);
     setCollapsed({});
-    const first = overview.findings.find((f) => f.target) || null;
+    const first = findings.find((f) => f.target) || null;
     const program = first ? first.target.program : (overview.programs.find((p) => p.ops > 0) || {}).id;
     if (first) selectFinding(first);
     else if (program) moveTo(program, overview.programs.find((p) => p.id === program).ops);

@@ -16,7 +16,7 @@ from rich.style import Style
 from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.containers import VerticalScroll
-from textual.events import MouseDown, MouseMove, MouseUp
+from textual.events import Click, MouseDown, MouseMove, MouseUp
 from textual.geometry import Region
 from textual.message import Message
 from textual.widget import Widget
@@ -31,6 +31,16 @@ class Pane(VerticalScroll):
     """A detail pane that scrolls with the mouse."""
 
     can_focus = False
+
+
+class FindingsList(OptionList):
+    """Finding rows can contain links to source lines."""
+
+    async def on_click(self, event: Click) -> None:
+        """Follow a link without selecting the finding at the clicked position."""
+        if "@click" in event.style.meta:
+            event.prevent_default()
+            await self.broker_event("click", event)
 
 
 class StatePane(Pane):

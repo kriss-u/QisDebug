@@ -45,13 +45,21 @@ def _qubit(index: int, labels: Sequence[str]) -> str:
     return labels[index] if 0 <= index < len(labels) else f"q{index}"
 
 
-def inline(text: str, style: str = "", labels: Sequence[str] = ()) -> Text:
-    """Format SDK identifiers, basis states and qubit references in a message."""
+def inline(
+    text: str, style: str = "", labels: Sequence[str] = (), *, links: dict[str, Text] | None = None
+) -> Text:
+    """Format SDK identifiers, basis states, qubit references and known source links."""
+    tokens = INLINE_TOKENS
+    if links:
+        names = "|".join(map(re.escape, links))
+        tokens = re.compile(rf"(?P<source>(?<![\w./\\])(?:{names})\b)|{INLINE_TOKENS.pattern}")
     out = Text(style=style)
     end = 0
-    for match in INLINE_TOKENS.finditer(text):
+    for match in tokens.finditer(text):
         out.append(text[end:match.start()])
-        if match.lastgroup == "qubits":
+        if match.lastgroup == "source" and links is not None:
+            out.append_text(links[match[0]])
+        elif match.lastgroup == "qubits":
             for part in re.split(r"(\d+)", match["qubits"]):
                 if part.isdigit():
                     out.append(_qubit(int(part), labels), style=QUBIT_STYLE)
@@ -71,13 +79,32 @@ def source_label(file: str, line: int, show_file: bool) -> str:
     return f"line {line} in {Path(file).name}" if show_file else f"line {line}"
 
 
+def _source_link(at: SourceLoc, label: str) -> Text:
+    action = {"@click": f"app.go_to_source({at.file!r}, {at.line})"}
+    return Text(label, style=Style(color="cyan", underline=True, meta=action))
+
+
 def jump_link(at: SourceLoc, show_file: bool) -> Text:
     """Return a clickable action to show a related source line."""
-    action = {"@click": f"app.go_to_source({at.file!r}, {at.line})"}
-    return Text(
-        f"Go to {source_label(at.file, at.line, show_file)}",
-        style=Style(color="cyan", underline=True, meta=action),
-    )
+    return _source_link(at, f"Go to {source_label(at.file, at.line, show_file)}")
+
+
+def _finding_links(finding: Finding, show_file: bool) -> dict[str, Text]:
+    """Match references in the prose to the finding's recorded source locations."""
+    links: dict[str, Text] = {}
+    for at in [finding.at, *finding.related]:
+        if at is None:
+            continue
+        local = finding.at is not None and at.file == finding.at.file
+        line = f"line {at.line}"
+        qualified = f"{Path(at.file).name}, {line}"
+        link = _source_link(at, qualified if show_file or not local else line)
+        links[f"{at.file}:{at.line}"] = link
+        links[f"{at.file}, {line}"] = link
+        if local:
+            links[line] = _source_link(at, line)
+            links[line.capitalize()] = _source_link(at, line.capitalize())
+    return links
 
 
 def rerun_prompt() -> Text:
@@ -162,7 +189,9 @@ def finding_label(finding: Finding, labels: Sequence[str] = (), show_file: bool 
     text.append("\n")
     text.append_text(inline(finding.title or finding.rule, labels=labels))
     text.append("\n")
-    text.append_text(inline(finding.message, labels=labels))
+    text.append_text(
+        inline(finding.message, labels=labels, links=_finding_links(finding, show_file))
+    )
     return text
 
 
@@ -212,7 +241,9 @@ def finding_detail(
         text.append("\n")
     if finding.next_step:
         text.append("\n")
-        text.append_text(inline(finding.next_step, labels=labels))
+        text.append_text(
+            inline(finding.next_step, labels=labels, links=_finding_links(finding, show_file))
+        )
         text.append("\n")
     if finding.related:
         text.append("\nRelated lines\n", style="dim")

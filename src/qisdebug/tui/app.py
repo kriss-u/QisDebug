@@ -175,7 +175,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             with Vertical(id="left"):
                 with TabbedContent(id="tabs"):
                     with TabPane("Findings", id="findings"):
-                        yield OptionList(id="finding-list")
+                        yield panes.FindingsList(id="finding-list")
                         with panes.Pane(id="detail-box"):
                             yield panes.CopyAction("finding")
                             yield Static("", id="detail")

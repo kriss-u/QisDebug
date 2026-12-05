@@ -66,6 +66,8 @@ Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #status { width: 1fr; height: 1; padding: 0 1; }
 OptionList { border: none; }
 #tabs OptionList:focus { border: none; background-tint: $foreground 0%; }
+#finding-list > .option-list--option-disabled,
+#coverage-list > .option-list--option-disabled { color: $foreground; }
 #tabs OptionList > .option-list--option-hover { background: $surface-lighten-1 65%; }
 #tabs OptionList > .option-list--option-highlighted { background: $surface-lighten-2; color: $foreground; }
 #tabs OptionList:focus > .option-list--option-highlighted { background: $surface-lighten-3; color: $foreground; text-style: bold; }

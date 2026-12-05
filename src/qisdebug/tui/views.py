@@ -178,8 +178,8 @@ def legend() -> Text:
 
 
 def group_heading(group: str) -> Text:
-    """Return the heading the findings list shows above a group's findings."""
-    return Text(GROUP_TITLES[group].upper(), style="bold dim")
+    """Return the heading above a group of findings or checks."""
+    return Text(GROUP_TITLES[group].upper(), style="bold")
 
 
 def finding_label(finding: Finding, labels: Sequence[str] = (), show_file: bool = False) -> Text:

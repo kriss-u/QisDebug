@@ -6,6 +6,15 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.6.0 (2026-12-05)
+
+### Features
+
+- Improve comparison, measurement views and Pyodide support
+  ([#8](https://github.com/kriss-u/QisDebug/pull/8),
+  [`2b54dbe`](https://github.com/kriss-u/QisDebug/commit/2b54dbef228a06aec9e9a51841c8e3699d7e16e0))
+
+
 ## v1.5.0 (2026-12-05)
 
 ### Documentation

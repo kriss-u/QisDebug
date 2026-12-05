@@ -73,3 +73,37 @@ def test_source_selection_fills_only_the_dragged_range(
             assert background(0, 0) == highlight
 
     asyncio.run(check())
+
+
+def test_source_selection_reaches_the_start_from_the_gutter() -> None:
+    """Both drag directions treat the line numbers and separator as column zero."""
+    app = _SourceApp()
+    first, second = "    circuit.h(0)", "    circuit.x(1)"
+    excerpt = SourceExcerpt(file="example.py", line=1, lines=[
+        SourceLine(number=1, text=first),
+        SourceLine(number=2, text=second),
+    ])
+
+    async def check() -> None:
+        async with app.run_test(size=(48, 10)) as pilot:
+            source = app.query_one(SourceView)
+            source.show(excerpt.file, excerpt)
+            await pilot.pause()
+
+            for start in (GUTTER - 2, GUTTER - 1, GUTTER):
+                await pilot.mouse_down(source, offset=(start, 0))
+                await pilot.hover(source, offset=(GUTTER + 10, 0))
+                await pilot.mouse_up(source, offset=(GUTTER + 10, 0))
+                assert app.screen.get_selected_text() == first[:11]
+
+            await pilot.mouse_down(source, offset=(GUTTER + 8, 1))
+            await pilot.hover(source, offset=(GUTTER - 1, 0))
+            await pilot.mouse_up(source, offset=(GUTTER - 1, 0))
+            assert app.screen.get_selected_text() == f"{first}\n{second[:9]}"
+
+            await pilot.mouse_down(source, offset=(GUTTER + 4, 0))
+            await pilot.hover(source, offset=(GUTTER - 1, 1))
+            await pilot.mouse_up(source, offset=(GUTTER - 1, 1))
+            assert app.screen.get_selected_text() == first[4:]
+
+    asyncio.run(check())

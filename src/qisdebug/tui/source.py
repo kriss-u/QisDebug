@@ -17,7 +17,7 @@ from rich.syntax import Syntax
 from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.events import Click
-from textual.geometry import Size
+from textual.geometry import Offset, Size
 from textual.message import Message
 from textual.scroll_view import ScrollView
 from textual.selection import Selection
@@ -40,6 +40,16 @@ LIGHT_LINES = {
 }
 SOURCE_MARKERS = {"instruction": ("⊡", "Gate", "cyan"), "measurement": ("◴", "Measurement", "")}
 GUTTER = 8
+
+
+def _code_selection(selection: Selection) -> Selection:
+    """Treat endpoints in the gutter as the start of their code lines."""
+    start, end = selection
+    if start is not None and start.x < 0:
+        start = Offset(0, start.y)
+    if end is not None and end.x < 0:
+        end = Offset(0, end.y)
+    return Selection(start, end)
 
 
 class SourceTabs(Tabs):
@@ -175,9 +185,8 @@ class SourceView(ScrollView):
     def render_line(self, y: int) -> Strip:
         """Return row ``y`` of the view: gutter, line number and highlighted code.
 
-        The gutter stays put while the code scrolls sideways, and only the
-        code's cells carry text offsets, so a mouse selection copies code
-        without line numbers.
+        The gutter stays put while the code scrolls sideways. Its offsets
+        precede the code, so a drag from the gutter starts at column zero.
         """
         width = self.size.width
         base_style = self.rich_style
@@ -194,7 +203,9 @@ class SourceView(ScrollView):
         styles = DARK_LINES if self.app.current_theme.dark else LIGHT_LINES
         gutter_style = styles.get(self.marks.findings.get(line.number, ""), base_style)
         gutter = self._gutter(line, gutter_style)
-        span = self.text_selection.get_span(index) if self.text_selection else None
+        gutter = gutter.apply_offsets(-gutter.cell_length, index)
+        selection = self.text_selection
+        span = _code_selection(selection).get_span(index) if selection else None
         if span is not None and span[0] == span[1]:
             span = None
         if span is not None:
@@ -205,7 +216,7 @@ class SourceView(ScrollView):
             code_style = styles["shown"]
         else:
             code_style = gutter_style
-        code = self._code(index, scroll.x, width - GUTTER, span, styles["cursor"])
+        code = self._code(index, scroll.x, width - gutter.cell_length, span, styles["cursor"])
         return Strip.join([gutter, code.apply_style(base_style + code_style)])
 
     def _gutter(self, line: SourceLine, style: Style) -> Strip:
@@ -247,6 +258,7 @@ class SourceView(ScrollView):
         """Return the selected code, without the gutter, for copying."""
         if self.excerpt is None:
             return None
+        selection = _code_selection(selection)
         text = selection.extract("\n".join(line.text for line in self.excerpt.lines))
         if selection.end is not None and selection.end.x == 0:
             text = text.removesuffix("\n")

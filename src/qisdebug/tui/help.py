@@ -56,6 +56,7 @@ PANE_ACTIONS = (
     ("Tab", "Next control", "app.tab_key(1)"),
     ("<>-=", "Resize", None),
     ("f", "Fold/unfold", "app.fold"),
+    ("F", "Fold/unfold all", "app.fold(True)"),
     ("r", "Rerun", "app.rerun"),
     ("t", "Color mode", "app.change_theme"),
     ("q", "Quit", "app.quit"),

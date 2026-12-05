@@ -145,6 +145,11 @@ def test_arrows_move_between_visible_circuit_items(tmp_path: Path) -> None:
         await pilot.press("right", "shift+f")
         assert app.shown.cursor.upto == 13
         assert not app.shown.folded[app.shown.cursor.program]
+        await pilot.resize_terminal(74, 34)
+        fold_all = _text(app, "#quick-actions").index("[F] Fold/unfold all")
+        for expected in ({0, 1, 2, 3}, set()):
+            await pilot.click("#quick-actions", offset=(fold_all + 1, 0))
+            assert app.shown.folded[app.shown.cursor.program] == expected
 
     _drive(app, steps)
 
@@ -369,8 +374,8 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
         before = app.shown.cursor
         footer = _text(app, "#quick-actions")
         actions = (
-            "Next control", "[<>-=] Resize", "[f] Fold/unfold", "Rerun",
-            "Color mode", "[q] Quit", "Commands", "Shortcuts",
+            "Next control", "[<>-=] Resize", "[f] Fold/unfold", "[F] Fold/unfold all",
+            "Rerun", "Color mode", "[q] Quit", "Commands", "Shortcuts",
         )
         positions = [footer.index(action) for action in actions]
         assert positions == sorted(positions)

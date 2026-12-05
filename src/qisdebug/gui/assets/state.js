@@ -74,12 +74,14 @@ function Table({ state, labels, showBasis }) {
 function Measurements({ results, upto }) {
   return results.map((result) => {
     const recorded = result.shots !== null;
-    const title = recorded
-      ? `${result.upto_op === upto ? "Recorded" : "Earlier recorded"} outcomes after instruction ${result.upto_op}`
-      : "Expected outcomes (ideal simulation)";
+    const title = recorded ? (result.upto_op === upto ? "Recorded outcomes" : "Earlier recorded outcomes")
+      : "Expected outcomes";
     return html`<section class="measurement">
-      <h4>${title}</h4>
-      ${recorded && html`<p class="muted">${result.shots.toLocaleString()} shots
+      <div class="state-section-head">
+        <h4>${title}</h4>
+        <span class="state-section-meta">${recorded ? `After instruction ${result.upto_op}` : "Ideal simulation"}</span>
+      </div>
+      ${recorded && html`<p class="muted"><span class="num">${result.shots.toLocaleString()}</span> shots
         ${result.backend && ` on ${result.backend}`}${result.register_name && ` for ${result.register_name}`}</p>`}
       ${result.skipped ? html`<p class="muted">Unavailable: ${result.skipped}</p>` : html`
         <div class=${`bars measurement-histogram ${recorded ? "with-counts" : ""}`} role="table" aria-label=${title}>
@@ -135,13 +137,18 @@ function MeasuredState({ state, labels, ...detail }) {
       ${!remaining ? html`<p class="muted">All qubits have been measured</p>`
         : remaining.skipped ? html`<p class="muted">Conditional state unavailable: ${remaining.skipped}</p>`
         : html`
-          <h4>Remaining qubits</h4>
-          <p class="muted">Ideal simulation</p>
+          <div class="state-section-head">
+            <h4>Remaining qubits</h4>
+            <span class="state-section-meta">Ideal simulation</span>
+          </div>
           ${detail.tab !== "bloch" && html`<${BasisOrder} count=${wires.length} labels=${wires} />`}
           ${remaining.branches.map((branch) => html`
             <section class="conditional-outcome" key=${branch.bits}>
-              <h5>Measured <code>${branch.bits}</code> <span class="num muted">${(branch.probability * 100).toFixed(2)}%</span></h5>
-              <${StateDetail} ...${detail} state=${branch} labels=${wires} outcome=${branch.bits} />
+              <h5><span>Outcome <code>${branch.bits}</code></span>
+                <span class="num muted">${(branch.probability * 100).toFixed(2)}%</span></h5>
+              <div class="conditional-detail">
+                <${StateDetail} ...${detail} state=${branch} labels=${wires} outcome=${branch.bits} />
+              </div>
             </section>`)}
           ${remaining.omitted > 0 && html`<p class="muted">${remaining.omitted.toLocaleString()} more ideal branches</p>`}
         `}

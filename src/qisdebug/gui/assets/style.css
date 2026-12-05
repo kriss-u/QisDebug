@@ -767,9 +767,13 @@ svg.circuit { display: block; }
 .amplitudes tr:last-child td { border-bottom: none; }
 .amplitudes tbody tr:hover td { background: var(--hover); }
 .amplitudes th:first-child, .amplitudes td:first-child { text-align: left; }
-.measurement h4, .conditional-state > h4 { margin: 0 0 5px; font-size: 13px; color: var(--fg); text-transform: none; }
-.measurement + .measurement { margin-top: 16px; }
+.state-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; }
+.state-section-head h4 { margin: 0; font-size: 13px; color: var(--fg); text-transform: none; }
+.state-section-meta { font-size: 11px; color: var(--muted); }
+.measurement { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.measurement + .measurement { margin-top: 8px; }
 .measurement p { margin: 0 0 8px; font-size: 12px; }
+.measurement .bar-track { background: var(--surface); }
 .measurement-histogram .bar-row {
   grid-template-columns: minmax(5ch, 1fr) minmax(1rem, 1.5fr) 8ch;
 }
@@ -781,9 +785,24 @@ svg.circuit { display: block; }
 .measurement-heading { color: var(--muted); font-size: 11px; }
 .conditional-state { margin-top: 16px; }
 .conditional-state > p { margin: 0 0 8px; font-size: 12px; }
-.conditional-outcome { margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.conditional-outcome h5 { margin: 0 0 8px; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
-.conditional-outcome h5 .num { margin-inline-start: 4px; }
+.conditional-outcome { margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.conditional-outcome h5 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--panel);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.conditional-outcome h5 .num { flex: none; }
+.conditional-detail { padding: 8px 10px; }
+.conditional-detail .amplitudes { width: 100%; }
+.conditional-detail .marginal-track { height: 36px; width: 18px; }
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .picture { max-width: 100%; border-radius: var(--radius-sm); }
 

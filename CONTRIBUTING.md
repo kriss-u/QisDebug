@@ -104,6 +104,8 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
    approval. Once the checks pass, squash-merge the pull request to keep
    `development` linear.
 
+PRs into `main` and `beta` use the same approval for their checks.
+
 ## Commit messages and releases
 
 Commits and pull request titles follow

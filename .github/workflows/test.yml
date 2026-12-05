@@ -13,25 +13,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  approve-development:
-    name: Approve development PR checks
-    if: github.event_name == 'pull_request' && github.base_ref == 'development'
+  approve-pr-checks:
+    name: Approve PR checks
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON('["development", "main", "beta"]'), github.base_ref)
     runs-on: ubuntu-latest
     permissions: {}
     environment:
-      name: development-pr-tests
+      name: pr-tests
       deployment: false
     steps:
       - name: Confirm approval
-        run: echo "Development PR checks approved"
+        run: echo "PR checks approved"
 
   pr-title:
     name: Conventional PR title
-    needs: approve-development
+    needs: approve-pr-checks
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request' &&
-          (needs.approve-development.result == 'success' ||
-           needs.approve-development.result == 'skipped') }}
+          (needs.approve-pr-checks.result == 'success' ||
+           needs.approve-pr-checks.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -86,14 +88,12 @@ jobs:
 
   lint-and-package:
     name: Lint, type check and package
-    needs: approve-development
+    needs: approve-pr-checks
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Require approval for development PRs
-        if: >-
-          github.event_name == 'pull_request' && github.base_ref == 'development' &&
-          needs.approve-development.result != 'success'
+      - name: Require PR checks approval
+        if: needs.approve-pr-checks.result != 'success' && needs.approve-pr-checks.result != 'skipped'
         run: exit 1
 
       - name: Checkout

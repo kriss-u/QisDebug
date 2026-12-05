@@ -525,8 +525,8 @@ button.small { min-height: 24px; padding: 2px 10px; font-size: 12px; }
 .source-head select { min-width: 0; max-width: 60%; }
 .source-head .warn { margin-left: auto; font-size: 12px; }
 .source-status { padding: 0 12px; }
-.code { overflow: auto; flex: 1; font-family: var(--mono); font-size: 12.5px; line-height: 23px; padding: 6px 0; }
-.line { position: relative; isolation: isolate; display: flex; width: max-content; min-width: 100%; white-space: pre; padding-right: 10px; align-items: stretch; }
+.code { --source-line-height: 23px; overflow: auto; flex: 1; font-family: var(--mono); font-size: 12.5px; line-height: var(--source-line-height); padding: 6px 0; }
+.line { position: relative; isolation: isolate; display: flex; width: max-content; min-width: 100%; height: var(--source-line-height); white-space: pre; padding-right: 10px; align-items: stretch; }
 .line .text { flex: 1; padding-left: 12px; }
 .code[data-selection] .text::selection, .code[data-selection] .text *::selection { background: transparent; }
 .line.active, .line.finding-problem, .line.finding-warning { cursor: pointer; }
@@ -553,6 +553,8 @@ button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; 
   position: sticky;
   left: 0;
   z-index: 1;
+  display: grid;
+  place-items: center end;
   flex: 0 0 51px;
   padding: 0 9px 0 4px;
   min-height: 0;
@@ -562,15 +564,28 @@ button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; 
   background: var(--panel);
   box-shadow: none;
   color: var(--muted);
-  text-align: right;
-  font: 500 12px/23px var(--mono);
+  font: 500 12px/var(--source-line-height) var(--mono);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
 }
-span.number { cursor: default; }
+.number > span { cursor: inherit; }
+.number-action {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.number-action:hover:not(:disabled) { background: transparent; }
+.number-action:active:not(:disabled) { transform: none; }
 .line.cursor .number, .line.gate-hover .number { color: var(--accent); font-weight: 700; background: var(--select); }
 .line.finding-warning .number { color: var(--warning); background: var(--warning-soft); font-weight: 700; }
 .line.finding-problem .number { color: var(--problem); background: var(--problem-soft); font-weight: 700; }
 .line.cursor .number, .line.gate-hover .number { text-decoration: underline; text-underline-offset: 3px; }
-.number:focus-visible { outline-offset: -2px; }
+.number-action:focus-visible { outline-offset: -2px; }
 .gate-preview {
   display: flex;
   flex: none;
@@ -579,7 +594,7 @@ span.number { cursor: default; }
   gap: 5px;
   min-height: 21px;
   padding: 0 2px;
-  margin-left: 14px;
+  margin: 0 0 0 14px;
   color: var(--accent);
   background: none;
   border: 0;

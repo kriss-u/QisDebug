@@ -417,9 +417,10 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
                  onClick=${active ? () => onLine(line.number) : undefined}
                  onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
                  onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
-              ${active
-                ? html`<button class="number" aria-label=${`Go to line ${line.number}`}>${line.number}</button>`
-                : html`<span class="number">${line.number}</span>`}
+              <span class="number">
+                <span aria-hidden=${active ? "true" : undefined}>${line.number}</span>
+                ${active && html`<button class="number-action" aria-label=${`Go to line ${line.number}`}></button>`}
+              </span>
               <span class="text" dangerouslySetInnerHTML=${{ __html: text.html[i] || "" }} />
               ${preview && html`<${GatePreview} preview=${preview} line=${line.number} onInspect=${onInspect} />`}
             </div>`;

@@ -148,11 +148,14 @@ def test_statevector_reads_are_recorded_with_item_and_line() -> None:
     def body() -> None:
         first = QuantumCircuit(1, name="sv_first")
         first.h(0)
+        first.append(aer.library.SaveStatevector(first.num_qubits), first.qubits)
         second = QuantumCircuit(1, name="sv_second")
         second.x(0)
-        result = aer.Aer.get_backend("statevector_simulator").run([first, second]).result()
+        second.append(aer.library.SaveStatevector(second.num_qubits), second.qubits)
+        backend = aer.AerSimulator(method="statevector", shots=1)
+        result = backend.run([first, second]).result()
         result.get_statevector(1)
-        single = aer.Aer.get_backend("statevector_simulator").run(first).result()
+        single = backend.run(first).result()
         single.get_statevector()
 
     run = record(body)
@@ -171,7 +174,8 @@ def test_a_read_by_the_circuit_before_transpile_finds_the_copy_that_ran() -> Non
     def body() -> None:
         qc = QuantumCircuit(1, name="before_transpile")
         qc.h(0)
-        backend = aer.Aer.get_backend("statevector_simulator")
+        qc.append(aer.library.SaveStatevector(qc.num_qubits), qc.qubits)
+        backend = aer.AerSimulator(method="statevector", shots=1)
         result = backend.run(transpile(qc, backend)).result()
         result.get_statevector(qc)
 

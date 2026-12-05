@@ -123,25 +123,19 @@ class QuickActions(Static):
         self.help_actions = help_actions
         self.available_width = 0
 
-    def on_mount(self) -> None:
-        """Refresh the rendered keys when the app changes color modes."""
-        self.watch(self.app, "theme", self._theme_changed, init=False)
-
-    def _theme_changed(self) -> None:
-        self.call_after_refresh(self._render_actions)
-
     def on_resize(self, event: Resize) -> None:
         """Keep each shortcut together when the status bar needs another row."""
         width = event.size.width - 2
         if width <= 0 or self.available_width == width:
             return
         self.available_width = width
-        self._render_actions()
+        self.refresh(layout=True)
 
-    def _render_actions(self) -> None:
+    def render(self) -> Text:
+        """Draw the shortcuts with the current component styles."""
         width = self.available_width
         if width <= 0:
-            return
+            return Text()
         key_style = self.get_component_rich_style("quick-actions--key", partial=True)
         left = _action_rows(self.actions, width, key_style)
         right = _action_rows(self.help_actions, width, key_style)
@@ -152,7 +146,7 @@ class QuickActions(Static):
             last.append_text(first)
         for line in right:
             line.pad_left(max(width - len(line), 0))
-        self.update(Text("\n").join([*left, *right]))
+        return Text("\n").join([*left, *right])
 
 
 class ShortcutsScreen(ModalScreen[None]):

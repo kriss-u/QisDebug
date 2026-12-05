@@ -18,7 +18,7 @@ def _c2(run: Run) -> list[Finding]:
 
 
 def _backend() -> Any:
-    return aer.Aer.get_backend("statevector_simulator")
+    return aer.AerSimulator(method="statevector", shots=1)
 
 
 def _bell(measured: bool) -> QuantumCircuit:
@@ -34,7 +34,9 @@ def test_a_bell_state_measured_then_read_is_reported_at_the_read() -> None:
     """The read names the measured qubits and sits on the ``get_statevector`` line."""
 
     def body() -> None:
-        result = _backend().run(_bell(measured=True), seed_simulator=1).result()
+        qc = _bell(measured=True)
+        qc.append(aer.library.SaveStatevector(qc.num_qubits), qc.qubits)
+        result = _backend().run(qc, seed_simulator=1).result()
         result.get_statevector()
 
     run = record_and_analyze(body)
@@ -52,6 +54,7 @@ def test_a_certain_outcome_is_not_reported() -> None:
         qc = QuantumCircuit(1, 1)
         qc.x(0)
         qc.measure(0, 0)
+        qc.append(aer.library.SaveStatevector(qc.num_qubits), qc.qubits)
         _backend().run(qc).result().get_statevector()
 
     run = record_and_analyze(body)
@@ -63,8 +66,11 @@ def test_a_lesson_about_collapse_is_not_reported() -> None:
     """The program read the same circuit's state before adding the measurements."""
 
     def body() -> None:
-        _backend().run(_bell(measured=False)).result().get_statevector()
-        _backend().run(_bell(measured=True), seed_simulator=1).result().get_statevector()
+        backend = _backend()
+        for measured in (False, True):
+            qc = _bell(measured=measured)
+            qc.append(aer.library.SaveStatevector(qc.num_qubits), qc.qubits)
+            backend.run(qc, seed_simulator=1).result().get_statevector()
 
     assert _c2(record_and_analyze(body)) == []
 
@@ -93,7 +99,9 @@ def test_a_run_that_reads_no_statevector_says_so() -> None:
     """Counts alone: C2 has nothing to examine."""
 
     def body() -> None:
-        _backend().run(_bell(measured=True), seed_simulator=1).result().get_counts()
+        qc = _bell(measured=True)
+        qc.append(aer.library.SaveStatevector(qc.num_qubits), qc.qubits)
+        _backend().run(qc, seed_simulator=1).result().get_counts()
 
     run = record_and_analyze(body)
     assert run.coverage.checks["C2"].startswith("n/a")

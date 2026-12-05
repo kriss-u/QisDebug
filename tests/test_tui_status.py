@@ -28,9 +28,11 @@ def test_status_bar_colors_change_with_the_theme(monkeypatch: pytest.MonkeyPatch
     async def check() -> None:
         async with app.run_test(size=(84, 30)) as pilot:
             footer = app.query_one(QuickActions)
+            await pilot.pause()
             for theme in ("textual-light", "textual-dark", system, "textual-light"):
                 app.theme = theme
-                await pilot.pause()
+                # Inspect the repaint before callbacks queued for after the refresh run.
+                app.refresh_css(animate=False)
                 x, y = footer.region.offset
                 key = app.screen.get_style_at(x + 1, y)
                 label = app.screen.get_style_at(x + 7, y)
@@ -41,5 +43,6 @@ def test_status_bar_colors_change_with_the_theme(monkeypatch: pytest.MonkeyPatch
                     "quick-actions--key", partial=True
                 ).color
                 assert key.meta["@click"] == label.meta["@click"] == "app.tab_key(1)"
+                await pilot.pause()
 
     asyncio.run(check())

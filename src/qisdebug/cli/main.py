@@ -71,6 +71,7 @@ from .render import verdict
 
 EXIT_FINDINGS = 3
 EXIT_INTERRUPTED = 130
+_WINDOWS_CONTROL_C_EXIT = 0xC000013A
 TAIL_LINES = 40
 
 
@@ -422,6 +423,8 @@ def _record_script(
         try:
             returncode = _run_script(command, environment, tail)
             code = returncode if returncode >= 0 else 128 - returncode
+            if sys.platform == "win32" and returncode == _WINDOWS_CONTROL_C_EXIT:
+                code = EXIT_INTERRUPTED
         except KeyboardInterrupt:
             code = EXIT_INTERRUPTED
         if report.is_file():

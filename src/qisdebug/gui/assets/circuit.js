@@ -150,7 +150,7 @@ function box(cx, y1, y2, label, params) {
   const text = Math.max(label.length * LABEL_CHAR, params.length * PARAM_CHAR) + 12;
   const boxWidth = Math.max(BOX, Math.ceil(text));
   return html`
-    <rect class="gate" x=${cx - boxWidth / 2} y=${top} width=${boxWidth} height=${height} rx="4" />
+    <rect class="gate" x=${cx - boxWidth / 2} y=${top} width=${boxWidth} height=${height} />
     <text class="gate-label" x=${cx} y=${(y1 + y2) / 2 + (params ? -2 : 4)}>${label}</text>
     ${params && html`<text class="gate-param" x=${cx} y=${(y1 + y2) / 2 + 11}>${params}</text>`}`;
 }
@@ -286,7 +286,7 @@ export function Circuit(props) {
                     onClick=${() => onPick(item.group.op_end + 1)}>
               <title>${item.group.function}</title>
               <rect x=${geo.starts[item.col] + 3} y=${y(item.lo) - BOX / 2} width=${geo.widths[item.col] - 6}
-                    height=${(item.hi - item.lo) * ROW + BOX} rx="4" />
+                    height=${(item.hi - item.lo) * ROW + BOX} />
               <text class="gate-label" x=${x(item.col)} y=${(y(item.lo) + y(item.hi)) / 2 + 4}>
                 ${item.group.function.split(".").pop().slice(0, 5)}
               </text>

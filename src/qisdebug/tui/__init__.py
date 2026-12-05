@@ -25,5 +25,7 @@ def open_tui(run_path: str | Path) -> None:
     if not available():
         raise ExtraMissingError("tui", FEATURE)
     from .app import QisDebugApp
+    from .title import terminal_title
 
-    QisDebugApp(Path(run_path)).run()
+    with terminal_title(QisDebugApp.TITLE):
+        QisDebugApp(Path(run_path)).run()

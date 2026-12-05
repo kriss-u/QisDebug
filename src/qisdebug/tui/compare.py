@@ -85,9 +85,8 @@ class ComparisonScreen(Screen[None]):
     ]
 
     DEFAULT_CSS = """
-    ComparisonScreen #compare-bar { height: auto; background: $panel; }
-    ComparisonScreen #compare-top { width: 1fr; height: auto; padding: 0 1; }
-    ComparisonScreen #compare-bar Button { min-width: 3; height: 1; border: none; padding: 0 1; }
+    ComparisonScreen #compare-bar { height: 3; background: $panel; }
+    ComparisonScreen #compare-top { width: 1fr; height: 3; padding: 0 1; content-align: left middle; }
     ComparisonScreen #compare-sides { height: 1fr; }
     ComparisonScreen .compare-side { width: 1fr; padding: 0 1; }
     ComparisonScreen .compare-divider { width: 1; height: 1fr; background: $panel-lighten-2; }
@@ -109,9 +108,9 @@ class ComparisonScreen(Screen[None]):
     def compose(self) -> ComposeResult:
         """Lay out the top line and the two columns."""
         with Horizontal(id="compare-bar"):
+            yield Button("Back", id="compare-back", classes="toolbar-action")
+            yield Button("Shortcuts (?)", id="compare-help", classes="toolbar-action")
             yield Static(Text("Reading the two circuits…", style="dim"), id="compare-top")
-            yield Button("Back", id="compare-back")
-            yield Button("?", id="compare-help", tooltip="Keyboard shortcuts")
         with Horizontal(id="compare-sides"):
             for name in ("before", "after"):
                 with Vertical(classes="compare-side"):

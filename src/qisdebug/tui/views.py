@@ -108,9 +108,8 @@ def _short(value: object) -> str:
 
 
 def header(overview: Overview) -> Text:
-    """Return the top bar: the name, the run's script and start time, then its verdict."""
+    """Return the run's script, start time and verdict."""
     text = Text()
-    text.append("QisDebug  ", style="dim")
     text.append(overview.script or "(no script)", style="bold")
     text.append(f"  {when_text(overview.started)}   ", style="cyan")
     if overview.analysing:

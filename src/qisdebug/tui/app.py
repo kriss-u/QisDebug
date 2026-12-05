@@ -179,9 +179,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def compose(self) -> ComposeResult:
         """Lay out the toolbar, banner and three panes."""
         with Horizontal(id="toolbar"):
-            yield Static("QisDebug: reading the run…", id="top")
-            yield Button("Color mode", id="color-mode-button")
-            yield Button("?", id="shortcuts-button", tooltip="Keyboard shortcuts")
+            yield Static("QisDebug", id="app-title")
+            yield Button("Shortcuts (?)", id="shortcuts-button", classes="toolbar-action")
+            yield Button("Color mode", id="color-mode-button", classes="toolbar-action")
+            yield Static("Reading the run…", id="top")
         yield Static("", id="banner")
         with Horizontal(id="main"):
             with Vertical(id="left"):

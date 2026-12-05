@@ -128,21 +128,20 @@ class SourceView(ScrollView):
                 notice = Strip([Segment(self.notice, base_style + Style(dim=True))])
                 return notice.crop_extend(0, width, base_style)
             return Strip.blank(width, base_style)
-        scroll_x, scroll_y = self.scroll_offset
-        index = scroll_y + y
+        scroll = self.scroll_offset
+        index = scroll.y + y
         if index >= len(self.excerpt.lines):
             return Strip.blank(width, base_style)
         line = self.excerpt.lines[index]
         styles = DARK_LINES if self.app.theme == "textual-dark" else LIGHT_LINES
-        severity = self.marks.findings.get(line.number)
-        gutter_style = styles.get(severity or "", base_style)
+        gutter_style = styles.get(self.marks.findings.get(line.number, ""), base_style)
         gutter = self._gutter(line, gutter_style)
         span = self.text_selection.get_span(index) if self.text_selection else None
         if span is not None and span[0] == span[1]:
             span = None
         selected = span is not None or line.number in (self.marks.cursor, self.marks.selected)
         code_style = styles["cursor"] if selected else gutter_style
-        code = self._code(index, scroll_x, width - GUTTER, span)
+        code = self._code(index, scroll.x, width - GUTTER, span)
         return Strip.join([gutter, code.apply_style(base_style + code_style)])
 
     def _gutter(self, line: SourceLine, style: Style) -> Strip:
@@ -152,7 +151,7 @@ class SourceView(ScrollView):
         for kind, (icon, _, color) in SOURCE_MARKERS.items():
             gutter.append(icon if kind in kinds else " ", style=color)
         gutter.append(
-            f" {line.number:>4} │", style="bold" if line.number in self.marks.findings else "dim"
+            f" {line.number:>4}│", style="bold" if line.number in self.marks.findings else "dim"
         )
         return Strip(list(gutter.render(self.app.console))).apply_style(self.rich_style + style)
 

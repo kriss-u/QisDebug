@@ -233,7 +233,9 @@ class ComparisonScreen(Screen[None]):
             ("Esc / q", "Return to the run"),
         )
         if not aligned:
-            shortcuts = (shortcuts[0], ("Shift+← / →", "Step the circuit on the left"), *shortcuts[1:])
+            shortcuts = (
+                shortcuts[0], ("Shift+← / →", "Step the circuit on the left"), *shortcuts[1:]
+            )
         self.app.push_screen(ShortcutsScreen(shortcuts))
 
     @on(Button.Pressed, "#compare-help, #compare-back")

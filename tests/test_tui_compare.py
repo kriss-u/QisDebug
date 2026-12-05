@@ -14,6 +14,7 @@ from qisdebug.core import analyzer
 from qisdebug.core.config import Config
 from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.compare import ComparisonScreen
+from qisdebug.tui.help import ShortcutsScreen
 
 
 @pytest.fixture(name="edited")
@@ -40,6 +41,10 @@ def test_c_opens_both_circuits_and_steps_them_together(edited: Path) -> None:
         await _settle(app, pilot)
         screen = app.screen
         assert isinstance(screen, ComparisonScreen) and screen.compared is not None
+        await pilot.click("#compare-help")
+        assert isinstance(app.screen, ShortcutsScreen)
+        await pilot.press("escape")
+        assert app.screen is screen
         seen["top"] = _top(app)
         seen["start"] = screen.uptos
         await pilot.press("left", "left")

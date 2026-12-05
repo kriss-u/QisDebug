@@ -682,7 +682,7 @@ def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> N
         buttons = [tabs.get_tab(name) for name in ("findings", "coverage", "runs")]
         for tab in buttons:
             fill = app.screen.get_style_at(tab.region.x + 1, tab.region.y).bgcolor
-            assert (fill != tab_bar.rich_style.bgcolor) == (tab.has_focus or tab.has_class("-active"))
+            assert (fill != tab_bar.rich_style.bgcolor) == (tab.has_focus or tab is buttons[0])
         assert tab_bar.styles.background == bar_background
         await pilot.press("enter")
         await _settle(app, pilot)

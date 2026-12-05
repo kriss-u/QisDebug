@@ -29,6 +29,7 @@ from .source import SOURCE_MARKERS
 
 BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
+SOURCE_LINK_STYLE = Style(underline=True)
 
 
 CODE_STYLE = "magenta not bold"
@@ -83,7 +84,7 @@ def source_label(file: str, line: int, show_file: bool) -> str:
 
 def _source_link(at: SourceLoc, label: str) -> Text:
     action = {"@click": f"app.go_to_source({at.file!r}, {at.line})"}
-    return Text(label, style=Style(color="cyan", underline=True, meta=action))
+    return Text(label, style=SOURCE_LINK_STYLE + Style(meta=action))
 
 
 def jump_link(at: SourceLoc, show_file: bool) -> Text:

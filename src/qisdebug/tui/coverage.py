@@ -99,7 +99,7 @@ class CoveragePane(Vertical):
                     for index, place in enumerate(row.places):
                         file, _, number = place.rpartition(":")
                         location = views.source_label(file, int(number), self.show_files)
-                        line = Text(f"      Go to {location}", style="cyan underline")
+                        line = Text(f"      Go to {location}", style=views.SOURCE_LINK_STYLE)
                         if index == len(row.places) - 1:
                             line.append("\n ")
                         # Several checks can examine the same line (S2-S5 the same

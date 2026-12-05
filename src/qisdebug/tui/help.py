@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import ClassVar
 
 from rich.table import Table
+from rich.style import Style
+from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
@@ -36,6 +38,33 @@ SHORTCUTS = (
     ("t", "Choose a color mode"),
     ("q", "Quit"),
 )
+
+QUICK_ACTIONS = (
+    ("?", "Shortcuts", "show_shortcuts"),
+    ("Ctrl+P", "Commands", "command_palette"),
+    ("r", "Rerun", "rerun"),
+    ("3", "Runs", "tab('runs')"),
+    ("Tab", "Focus panels", "tab_key(1)"),
+)
+
+
+class QuickActions(Static):
+    """The primary shortcuts and click targets at the foot of the terminal."""
+
+    ALLOW_SELECT = False
+    DEFAULT_CSS = """
+    QuickActions { height: 1; padding: 0 1; background: $panel; color: $foreground; }
+    """
+
+    def __init__(self) -> None:
+        text = Text(no_wrap=True, overflow="ellipsis")
+        for key, label, action in QUICK_ACTIONS:
+            if text:
+                text.append("  ")
+            entry = Text.assemble((f"[{key}]", "bold cyan"), f" {label}")
+            entry.stylize(Style(meta={"@click": f"app.{action}"}))
+            text.append_text(entry)
+        super().__init__(text, id="quick-actions")
 
 
 class ShortcutsScreen(ModalScreen[None]):

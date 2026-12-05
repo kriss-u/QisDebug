@@ -42,7 +42,7 @@ from .circuit import CircuitView
 from .compare import ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
-from .help import ShortcutsScreen
+from .help import QuickActions, ShortcutsScreen
 from .runs import RunsList
 from .source import SourceView
 
@@ -214,6 +214,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 with Pane(id="state-box"):
                     yield panes.CopyAction("state")
                     yield Static("", id="state")
+        yield QuickActions()
 
     def on_mount(self) -> None:
         """Read the run, then keep an eye out for newer runs of the same script.

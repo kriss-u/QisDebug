@@ -6,6 +6,34 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.5.0 (2026-12-05)
+
+### Documentation
+
+- Record why the gates-that-cancel rule was not shipped
+  ([`aba9ba9`](https://github.com/kriss-u/QisDebug/commit/aba9ba9fc784bd64c0b36040d099601bbd0812f1))
+
+- Use the Qiskit ecosystem Sphinx theme and show the ecosystem badge [skip ci]
+  ([`15700d6`](https://github.com/kriss-u/QisDebug/commit/15700d6a1134f49ec9806443620794a0bb9155c9))
+
+### Features
+
+- C2 reports a statevector read after a measurement
+  ([`354682b`](https://github.com/kriss-u/QisDebug/commit/354682b97ade0734f38746b814f0a037e14556c7))
+
+- S10 reports adjacent gates that cancel
+  ([`1a2f361`](https://github.com/kriss-u/QisDebug/commit/1a2f361c89ed4fe645952dcc70fd3524399cfd88))
+
+- S10 reports an ancilla that was not uncomputed
+  ([`e031a39`](https://github.com/kriss-u/QisDebug/commit/e031a39495f12440895fb9f7c0cee997eb6926b8))
+
+- Ship the agent skill in the package and add qisdebug skill install
+  ([`7eb18f3`](https://github.com/kriss-u/QisDebug/commit/7eb18f38dd4b3ea6b849b17dda34832c1e551cf0))
+
+- Silence a finding with a # qisdebug: ignore comment
+  ([`fc701bd`](https://github.com/kriss-u/QisDebug/commit/fc701bdc912cfc94dc4ea9735db00f98c8d03cea))
+
+
 ## v1.4.0 (2026-12-01)
 
 ### Features

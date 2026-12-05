@@ -85,3 +85,42 @@ def test_both_view_payloads_include_histogram_data_and_remaining_state(measured_
     assert "Remaining qubits" in text and "Ideal simulation" in text
     assert "Bloch vectors" in text
     assert "Bloch (0.000, 0.000, -1.000)" in views.state_text(state)
+
+
+def test_copy_includes_all_outcomes_beyond_the_preview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both clipboard formats include every ideal or recorded row, with full bitstrings."""
+    (tmp_path / "many.py").write_text(
+        "from qiskit import QuantumCircuit\n"
+        "from qiskit.providers.basic_provider import BasicSimulator\n"
+        "qc = QuantumCircuit(7, 7)\n"
+        "qc.h(range(7))\n"
+        "qc.measure(range(7), range(7))\n"
+        "BasicSimulator().run(qc, shots=2048, seed_simulator=7).result()\n",
+        encoding="utf-8",
+    )
+    path = record_script("many.py", tmp_path, tmp_path / "runs")
+    _, run = query.load(path)
+    program = run.programs[0].id
+    recorded = run.executions[0].items[0].counts
+    assert recorded and len(recorded) == 128
+    ideal = {format(index, "07b"): None for index in range(64)}
+    copied: list[str] = []
+    monkeypatch.setattr(
+        "qisdebug.gui.bridge.clipboard.copy", lambda text: copied.append(text) or True,
+    )
+    api = Bridge(path)
+
+    for upto, counts in ((13, ideal), (14, recorded)):
+        view = query.state(run, program, upto, 16)
+        result, = view.measurements
+        assert (len(result.outcomes), result.omitted) == (16, len(counts) - 16)
+        assert api.copy("state", program, upto)["copied"]
+        expected = {
+            f"{bits}  {count:,}  {count / 2048:.2%}" if count is not None else f"{bits}  1.56%"
+            for bits, count in counts.items()
+        }
+        for text in (copied[-1], views.state_text(view)):
+            assert expected <= set(text.splitlines())
+            assert "more outcomes" not in text

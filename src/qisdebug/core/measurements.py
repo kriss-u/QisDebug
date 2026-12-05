@@ -5,7 +5,7 @@ from __future__ import annotations
 import heapq
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from . import locate
 from .adapter import PartialMeasurement, Skip
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from .query import Analysis
 
 MAX_CONDITIONAL_BRANCHES = 8
+OutcomeValues = dict[str, int] | dict[str, float]
 
 class Outcome(BaseModel):
     """One classical bitstring, with a count when it came from a recording."""
@@ -34,6 +35,20 @@ class MeasurementView(BaseModel):
     register_name: str | None = None
     omitted: int = 0
     skipped: str | None = None
+    _full_values: OutcomeValues | None = PrivateAttr(default=None)
+
+    def with_outcomes(self, values: OutcomeValues, limit: int) -> MeasurementView:
+        """Set the displayed rows and retain any hidden outcomes for clipboard export."""
+        self.outcomes = _top(values, limit, self.shots)
+        self.omitted = len(values) - len(self.outcomes)
+        self._full_values = values if self.omitted else None
+        return self
+
+    def all_outcomes(self) -> list[Outcome]:
+        """Return complete rows when the original histogram is available."""
+        if self._full_values is None:
+            return self.outcomes
+        return _top(self._full_values, len(self._full_values), self.shots)
 
     def heading(self, cursor: int) -> str:
         """Identify the outcome source and, for recorded shots, its execution position."""
@@ -93,8 +108,7 @@ def _expected(
         outcome = Skip(reason="circuit bytes were not recorded")
     if isinstance(outcome, Skip):
         return [MeasurementView(upto_op=upto, skipped=outcome.reason)]
-    rows = _top(outcome, top_k)
-    return [MeasurementView(upto_op=upto, outcomes=rows, omitted=len(outcome) - len(rows))]
+    return [MeasurementView(upto_op=upto).with_outcomes(outcome, top_k)]
 
 
 def _version(analysis: Analysis, item: ExecItem, program: str) -> int | None:
@@ -146,17 +160,13 @@ def _sample_reports(
         shots = sum(counts.values())
         if shots <= 0:
             continue
-        rows = _top(counts, top_k, shots)
         found.append(MeasurementView(
-            upto_op=version, outcomes=rows, shots=shots, backend=backend, register_name=register,
-            omitted=len(counts) - len(rows),
-        ))
+            upto_op=version, shots=shots, backend=backend, register_name=register,
+        ).with_outcomes(counts, top_k))
     return found
 
 
-def _top(
-    values: dict[str, int] | dict[str, float], limit: int, shots: int | None = None
-) -> list[Outcome]:
+def _top(values: OutcomeValues, limit: int, shots: int | None = None) -> list[Outcome]:
     top = heapq.nsmallest(limit, values.items(), key=lambda item: (-item[1], item[0]))
     return [
         Outcome(
@@ -176,13 +186,14 @@ def as_text(results: list[MeasurementView], cursor: int) -> str:
             lines.append(result.shot_summary())
         if result.skipped:
             lines.append(f"Unavailable: {result.skipped}")
+        outcomes = result.all_outcomes()
         lines.extend(
             f"{row.bits}  "
             + (f"{row.count:,}  " if row.count is not None else "")
             + f"{row.probability:.2%}"
-            for row in result.outcomes
+            for row in outcomes
         )
-        if result.omitted:
+        if result.omitted and len(outcomes) == len(result.outcomes):
             lines.append(f"{result.omitted:,} more outcomes")
         sections.append("\n".join(lines))
     return "\n\n".join(sections)

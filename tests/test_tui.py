@@ -369,17 +369,17 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
         before = app.shown.cursor
         footer = _text(app, "#quick-actions")
         actions = (
-            "Next control", "[<>-+] Resize", "[f] Fold/unfold", "Rerun",
+            "Next control", "[<>-=] Resize", "[f] Fold/unfold", "Rerun",
             "Color mode", "[q] Quit", "Commands", "Shortcuts",
         )
         positions = [footer.index(action) for action in actions]
         assert positions == sorted(positions)
         assert "Runs" not in footer
         assert "Shortcuts" not in _text(app, "#top")
-        left = app.query_one("#left")
-        before_resize = left.region.width
-        await pilot.click("#quick-actions", offset=(footer.index(">") + 1, 0))
-        assert left.region.width == before_resize + 4
+        right = app.query_one("#right")
+        before_resize = right.region.width
+        await pilot.click("#quick-actions", offset=(footer.index("=") + 1, 0))
+        assert right.region.width == before_resize + 4
         await pilot.click("#quick-actions", offset=(footer.index("Shortcuts") + 2, 0))
         assert isinstance(app.screen, ShortcutsScreen)
         await pilot.press("escape")
@@ -500,7 +500,7 @@ def test_rerun_switches_to_the_new_run(runs: dict[str, Path], tmp_path: Path) ->
 
 
 def test_panes_resize_by_key_and_drag_and_reset(runs: dict[str, Path]) -> None:
-    """< > and - + resize the side panes, dragging a divider resizes, 0 puts them back."""
+    """< > and - = resize the side panes, + works too, and 0 resets the layout."""
     app = QisDebugApp(runs["buggy"])
     seen: dict[str, tuple[int, int]] = {}
 
@@ -509,7 +509,7 @@ def test_panes_resize_by_key_and_drag_and_reset(runs: dict[str, Path]) -> None:
 
     async def steps(pilot: Pilot[None]) -> None:
         seen["start"] = widths()
-        await pilot.press("greater_than_sign", "greater_than_sign", "minus")
+        await pilot.press("greater_than_sign", "greater_than_sign", "minus", "equals_sign", "plus")
         await _settle(app, pilot)
         seen["keys"] = widths()
         divider = app.query(panes.Divider).first()
@@ -524,7 +524,7 @@ def test_panes_resize_by_key_and_drag_and_reset(runs: dict[str, Path]) -> None:
 
     _drive(app, steps)
     start, keys = seen["start"], seen["keys"]
-    assert keys == (start[0] + 8, start[1] - 4)
+    assert keys == (start[0] + 8, start[1] + 4)
     assert seen["dragged"][0] < keys[0]
     assert seen["reset"] == start
 

@@ -21,7 +21,7 @@ SHORTCUT_GROUPS = (
         ("1 / 2 / 3", "Findings, Coverage, or Runs"),
         ("Enter", "Open a tab or list item, or copy the circuit or state"),
         ("Esc", "Return the arrow keys to the debugger cursor"),
-        ("< / > / - / +", "Resize the panes"),
+        ("< / > / - / =", "Resize the panes (+ also widens the right pane)"),
         ("0", "Reset pane sizes"),
     )),
     ("Source and circuit", (
@@ -54,7 +54,7 @@ SHORTCUT_GROUPS = (
 FooterAction = tuple[str, str, str | None]
 PANE_ACTIONS = (
     ("Tab", "Next control", "app.tab_key(1)"),
-    ("<>-+", "Resize", None),
+    ("<>-=", "Resize", None),
     ("f", "Fold/unfold", "app.fold"),
     ("r", "Rerun", "app.rerun"),
     ("t", "Color mode", "app.change_theme"),
@@ -66,7 +66,7 @@ HELP_ACTIONS = (
 )
 RESIZE_ACTIONS = {
     "<": "app.resize('left', -4)", ">": "app.resize('left', 4)",
-    "-": "app.resize('right', -4)", "+": "app.resize('right', 4)",
+    "-": "app.resize('right', -4)", "=": "app.resize('right', 4)",
 }
 
 

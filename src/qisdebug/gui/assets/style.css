@@ -291,18 +291,17 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 .coverage .group-heading { margin: 14px 2px 6px; }
 .coverage .group-heading:first-child { margin-top: 0; }
 .finding {
-  background: var(--surface);
+  background: var(--finding-surface, var(--surface));
   border: 1px solid var(--line);
-  border-left: 3px solid var(--finding-color, var(--line));
   border-radius: var(--radius);
   padding: 9px 10px 11px;
   box-shadow: var(--shadow);
   transition: background 0.12s, box-shadow 0.12s;
 }
-.finding.problem { --finding-color: var(--problem); }
-.finding.warning { --finding-color: var(--warning); }
-.finding:hover { background: var(--hover); }
-.finding.selected { background: var(--accent-soft); box-shadow: var(--shadow-raised); }
+.finding.problem { --finding-color: var(--problem); --finding-surface: var(--problem-soft); }
+.finding.warning { --finding-color: var(--warning); --finding-surface: var(--warning-soft); }
+.finding:hover { border-color: var(--line-strong); }
+.finding.selected { border-color: var(--finding-color, var(--accent)); box-shadow: var(--shadow-raised); }
 .finding p { margin: 6px 0 0; }
 .finding-head { display: flex; gap: 4px; align-items: flex-start; }
 .finding-toggle {
@@ -508,10 +507,9 @@ button.small { min-height: 24px; padding: 2px 10px; font-size: 12px; }
 .line .text { flex: 1; padding-left: 12px; }
 .line.active, .line.finding-problem, .line.finding-warning { cursor: pointer; }
 .line.active:hover, .line.shown-line, .line.gate-hover { background: var(--accent-soft); }
-.line.cursor { background: var(--select); box-shadow: inset 3px 0 var(--accent); }
+.line.cursor { background: var(--select); }
 .line.finding-warning { background: var(--warning-soft); }
 .line.finding-problem { background: var(--problem-soft); }
-.line.gate-hover { box-shadow: inset 3px 0 var(--accent); }
 .line.finding-line .text, .line.cursor .text { font-weight: 650; }
 button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; user-select: none; }
 .number {
@@ -533,7 +531,7 @@ button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; 
 .line.cursor .number, .line.gate-hover .number { color: var(--accent); font-weight: 700; background: var(--select); }
 .line.finding-warning .number { color: var(--warning); background: var(--warning-soft); font-weight: 700; }
 .line.finding-problem .number { color: var(--problem); background: var(--problem-soft); font-weight: 700; }
-.line.cursor .number, .line.gate-hover .number { box-shadow: inset 3px 0 var(--accent); }
+.line.cursor .number, .line.gate-hover .number { text-decoration: underline; text-underline-offset: 3px; }
 .number:focus-visible { outline-offset: -2px; }
 .gate-preview {
   display: flex;

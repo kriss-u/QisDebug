@@ -20,17 +20,16 @@ def test_folded_function_connects_in_one_column(name: str) -> None:
         assert rows[row].plain.index("│") == connector
 
 
-@pytest.mark.parametrize("control,target,joint", [(0, 2, "┴"), (2, 0, "┬")])
-def test_cx_xor_target_joins_its_control_wire(control: int, target: int, joint: str) -> None:
-    """The circled plus takes three rows and joins the vertical wire on either side."""
+@pytest.mark.parametrize("control,target", [(0, 2), (2, 0)])
+def test_cx_xor_target_joins_its_control_wire(control: int, target: int) -> None:
+    """The literal XOR mark meets the vertical wire on either side."""
     view = _view([_op(0, "cx", [control, target], "")], [])
     rows = diagram.draw(view, 1, 60)
     control_row, target_row = 3 + 3 * control, 3 + 3 * target
     center = rows[control_row].plain.index("■")
-    assert rows[target_row].plain[center - 2:center + 3] == "┤ + ├"
-    assert [rows[target_row + step].plain[center - 2] for step in (-1, 1)] == ["╭", "╰"]
+    assert rows[target_row].plain[center - 1:center + 2] == "─⊕─"
     edge = target_row - 1 if control < target else target_row + 1
-    assert rows[edge].plain[center] == joint
+    assert rows[edge].plain[center] == "│"
     for row in range(min(control_row, edge) + 1, max(control_row, edge)):
         assert rows[row].plain[center] in {"│", "┼"}
 

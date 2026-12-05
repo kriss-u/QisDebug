@@ -63,9 +63,9 @@ FINDING_FILL = {
     "warning": Style(color="#ffffff", bgcolor="#86560c", bold=True, dim=False),
 }
 ROWS_PER_QUBIT = 3
-# Marks drawn on the wire itself; anything else is a label drawn in a box.
-MARKS = frozenset({"■", "×", "░"})
 XOR_TARGET = "⊕"
+# Marks drawn on the wire itself; anything else is a label drawn in a box.
+MARKS = frozenset({"■", XOR_TARGET, "×", "░"})
 FOLD = "▒"
 
 
@@ -431,10 +431,7 @@ def _box_edges(text: str, width: int, up: bool, down: bool, double: bool) -> tup
         line = "─" * middle + (joint if joined else "─") + "─" * (inner - middle - 1)
         return left + line + right
 
-    top_left, top_right, bottom_left, bottom_right = "╭╮╰╯" if text == XOR_TARGET else "┌┐└┘"
-    return edge(top_left, top_right, up, "┴"), edge(
-        bottom_left, bottom_right, down, "╥" if double else "┬"
-    )
+    return edge("┌", "┐", up, "┴"), edge("└", "┘", down, "╥" if double else "┬")
 
 
 def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: str) -> None:
@@ -443,8 +440,6 @@ def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: st
     top, wire, bottom = rows[3 * q : 3 * q + 3]
     if mark is not None and _boxed(mark):
         edges = _box_edges(mark, width, up, down, double)
-        if mark == XOR_TARGET:
-            mark = "+"
         _put(top, edges[0], width, " ", (style, ""))
         left = (width - len(mark) - 4) // 2
         wire.append(
@@ -453,7 +448,8 @@ def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: st
         _put(bottom, edges[1], width, " ", (style, ""))
     else:
         if mark is not None:
-            _put(wire, mark, width, WIRE, (style, style))
+            glyph_style = f"{style} bold".strip() if mark == XOR_TARGET else style
+            _put(wire, mark, width, WIRE, (glyph_style, style))
         elif up and down:
             _put(wire, "╫" if double else "┼", width, WIRE, (style, style))
         else:

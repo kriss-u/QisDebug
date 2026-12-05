@@ -697,6 +697,30 @@ svg.circuit { display: block; }
 .amplitudes tr:last-child td { border-bottom: none; }
 .amplitudes tbody tr:hover td { background: var(--hover); }
 .amplitudes th:first-child, .amplitudes td:first-child { text-align: left; }
+.measurement h4 { margin: 0 0 5px; font-size: 13px; color: var(--fg); text-transform: none; }
+.measurement + .measurement { margin-top: 16px; }
+.measurement p { margin: 0 0 8px; font-size: 12px; }
+.measurement-histogram .bar-row {
+  grid-template-columns: minmax(5ch, 1fr) minmax(1rem, 1.5fr) max-content;
+}
+.measurement-histogram.with-counts .bar-row {
+  grid-template-columns: minmax(5ch, 1fr) minmax(1rem, 1.5fr) 8ch max-content;
+}
+.measurement-histogram code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.measurement-histogram .bar { min-width: 0; }
+.measurement-heading { color: var(--muted); font-size: 11px; }
+.conditional-state {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+.conditional-wires, .conditional-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.conditional-picker select { font-family: var(--mono); }
+.measurement-empty p { margin: 0 0 8px; }
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .picture { max-width: 100%; border-radius: var(--radius-sm); }
 

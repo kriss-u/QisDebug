@@ -210,9 +210,18 @@ def drive(window):
     press(window, "Home")
     wait(window, f"{progress}.startsWith('After 0 instructions')")
     press(window, "ArrowRight")
-    wait(window, "document.querySelector('.state-body').innerText.includes('measures or resets')")
+    wait(window, "!!document.querySelector('.measurement-histogram')")
     out["right"] = window.evaluate_js(progress)
     out["state"] = window.evaluate_js("document.querySelector('.state-body').innerText")
+    click(window, ".state .tabs button", "Amplitudes")
+    out["conditional_state"] = window.evaluate_js("document.querySelector('.state-body').innerText")
+    press(window, "End")
+    wait(window, "document.querySelector('.measurement-empty')?.innerText.includes('All qubits')")
+    out["measured_notice"] = window.evaluate_js(
+        "document.querySelector('.measurement-empty')?.innerText || ''"
+    )
+    click(window, ".state .measurement-empty button", "View measurements")
+    press(window, "ArrowLeft")
     out["resized"] = window.evaluate_js(RESIZE)
     time.sleep(0.5)
     out["resized"].append(window.evaluate_js("document.querySelector('aside.left').getBoundingClientRect().width"))
@@ -433,6 +442,8 @@ class Seen(BaseModel):
     down: list[str | None]
     right: str
     state: str
+    conditional_state: str
+    measured_notice: str
     compare: str | None
     copied: list[str]
     selected: str
@@ -507,7 +518,11 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.down == ["10", "11", "16", "17"]
     assert seen.right.startswith("After 1 instruction")
     assert seen.scrolled > 0
-    assert "measures or resets" in seen.state
+    assert (
+        "Expected outcomes" in seen.state and "100.00%" in seen.state
+        and "Ideal state for outcome" in seen.conditional_state and "|0⟩" in seen.conditional_state
+        and "All qubits have been measured" in seen.measured_notice
+    )
     assert "Finding gone S1" in (seen.compare or "") and "line 16" in (seen.compare or "").lower()
     assert seen.baseline_action == "Use as baseline"
     # Each copy is its own bridge call on its own thread, so they finish in
@@ -520,7 +535,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.structure_rules.index("S2") < seen.structure_rules.index("S10")
     assert seen.coverage_action == "Go to line 16"
     assert len(seen.images) == 1 and seen.images[0] > 1000
-    assert any(text.startswith("State after 1 instruction") for text in seen.copied)
+    assert any(text.startswith("Expected outcomes (ideal simulation)") for text in seen.copied)
     assert any(text.startswith("PROBLEM S1 buggy.py:16") for text in seen.copied)
     assert seen.note.startswith("Copied")
     assert seen.checked >= 1

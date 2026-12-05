@@ -204,16 +204,30 @@ class Bridge:
         return drawn.model_dump(mode="json")
 
     @_reported
-    def bloch(self, program_id: str, upto: int, dark: bool = False) -> Payload:
-        """Return one Bloch sphere per qubit after a circuit prefix, as base64 PNG."""
+    def bloch(
+        self, program_id: str, upto: int, dark: bool = False, outcome: str | None = None
+    ) -> Payload:
+        """Return Bloch spheres for the prefix or an ideal conditional state, as base64 PNG."""
         wanted = self._latest.want(program_id, int(upto))
         run = self._run()
         view = query.state(run, program_id, int(upto), still_wanted=wanted)
         missing = images.matplotlib_missing()
-        if view.skipped or missing:
-            return {"skipped": view.skipped or missing}
+        if missing:
+            return {"skipped": missing}
+        vectors = view.bloch
+        qubits = None
+        if outcome is not None:
+            remaining = view.remaining
+            if remaining is None:
+                return {"skipped": "no conditional state at this position"}
+            branch = next((branch for branch in remaining.branches if branch.bits == outcome), None)
+            if branch is None:
+                return {"skipped": remaining.skipped or "this outcome has no conditional state"}
+            vectors, qubits = branch.bloch, remaining.qubits
+        elif view.skipped:
+            return {"skipped": view.skipped}
         registers = next((p.qregs for p in run.programs if p.id == view.program), [])
-        png = images.bloch(view.bloch, bool(dark), registers)
+        png = images.bloch(vectors, bool(dark), registers, qubits)
         return {"png_b64": base64.b64encode(png).decode("ascii")}
 
     @_reported

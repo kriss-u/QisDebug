@@ -18,11 +18,13 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
+from ..core import measurements
 from ..core.model import GROUP_TITLES, Coverage, Finding, Program, SourceLoc
 from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
+from ..core.states import StateSummary, remaining_text
 from ..core.catalogue import checked, info
 from ..core.viewer import CheckRow, Overview, ago_text, when_text
-from .notation import phase_label, qubit_labels
+from .notation import indexed_name, phase_label, qubit_labels
 from .source import SOURCE_MARKERS
 
 BAR_WIDTH = 20
@@ -206,6 +208,9 @@ def no_findings(overview: Overview) -> str:
 
 def state_text(view: StateView, program: Program | None = None) -> str:
     """Copy the state with full basis labels and qubit order."""
+    if view.measurements:
+        recorded = measurements.as_text(view.measurements, view.upto_op)
+        return recorded + remaining_text(view.remaining)
     output = state(view, program)
     width = 120
     if isinstance(output, _StateOutput):
@@ -419,15 +424,20 @@ def _qubit_order(labels: list[str], width: int | None) -> str:
     return f"|{_middle(full, max(width - 2, 0))}⟩"
 
 
-def _probability(probability: float, width: int) -> Text:
+def _bar(probability: float, width: int) -> Text:
     filled = round(probability * width)
     out = Text("█" * filled, style="cyan")
     out.append("░" * (width - filled), style="dim")
+    return out
+
+
+def _probability(probability: float, width: int) -> Text:
+    out = _bar(probability, width)
     out.append(f" {probability:.3f}" if width else f"{probability:.3f}")
     return out
 
 
-def _amplitudes(view: StateView, width: int, abbreviate: bool) -> Table:
+def _amplitudes(view: StateSummary, width: int, abbreviate: bool) -> Table:
     values = [f"{a.magnitude:.3f} ∠ {phase_label(a.phase)}" for a in view.top]
     value_width = max(9, max(map(len, values), default=0))
     basis_size = max(5, max((len(a.basis) + 2 for a in view.top), default=0))
@@ -452,7 +462,7 @@ def _amplitudes(view: StateView, width: int, abbreviate: bool) -> Table:
     return table
 
 
-def _marginals(view: StateView, labels: list[str]) -> Table:
+def _marginals(view: StateSummary, labels: list[str]) -> Table:
     table = Table(box=None, pad_edge=False)
     table.add_column("qubit", style="bold")
     table.add_column("P(1)", no_wrap=True)
@@ -466,7 +476,7 @@ def _marginals(view: StateView, labels: list[str]) -> Table:
 
 @dataclass
 class _StateOutput:
-    view: StateView
+    view: StateSummary
     labels: list[str]
     abbreviate: bool = True
 
@@ -482,10 +492,98 @@ class _StateOutput:
             yield _marginals(self.view, self.labels)
 
 
-def state(view: StateView | None, program: Program | None = None) -> _StateOutput | Text:
-    """Return the state after the cursor: top amplitudes as bars, then each qubit's P(1)."""
+@dataclass
+class _MeasurementOutput:
+    view: StateView
+    labels: list[str]
+
+    def __rich_console__(
+        self, console: Console, options: ConsoleOptions
+    ) -> Iterable[RenderableType]:
+        del console
+        for position, result in enumerate(self.view.measurements):
+            if position:
+                yield Text()
+            yield Text(result.heading(self.view.upto_op), style="bold")
+            if result.shots is not None:
+                yield Text(result.shot_summary(), style="dim")
+            if result.skipped:
+                yield Text(f"Unavailable: {result.skipped}", style="dim")
+                continue
+            yield _measurement_histogram(result, options.max_width)
+            if result.omitted:
+                yield Text(f"{result.omitted:,} more outcomes", style="dim")
+        remaining = self.view.remaining
+        yield Text()
+        if remaining is None:
+            yield Text("All qubits have been measured", style="dim")
+            return
+        if remaining.skipped:
+            yield Text(f"Conditional state unavailable: {remaining.skipped}", style="dim")
+            return
+        yield Text("Remaining qubits", style="bold")
+        yield Text("Ideal simulation", style="dim")
+        labels = [
+            self.labels[q] if q < len(self.labels) else indexed_name("q", q)
+            for q in remaining.qubits
+        ]
+        order = _qubit_order(labels, max(options.max_width - 13, 3))
+        yield Text(f"Basis order  {order}", style="dim")
+        for branch in remaining.branches:
+            yield Text()
+            bits = _middle(branch.bits, max(options.max_width - 17, 1))
+            yield Text.assemble(("Measured ", "dim"), (bits, "bold cyan"),
+                                (f"  {branch.probability:.2%}", "dim"))
+            yield _amplitudes(branch, options.max_width, True)
+            yield Text("Bloch vectors (x, y, z)", style="dim")
+            for label, (x, y, z) in zip(labels, branch.bloch):
+                yield Text(f"{label}  ({x:.2f}, {y:.2f}, {z:.2f})")
+        if remaining.omitted:
+            yield Text(f"{remaining.omitted:,} more ideal branches", style="dim")
+
+
+def _measurement_histogram(result: measurements.MeasurementView, width: int) -> Table | Text:
+    count_width = max(5, len(f"{result.shots:,}")) + 2 if result.shots is not None else 0
+    if width < count_width + 24:
+        return _compact_histogram(result, width)
+    table = Table(box=None, pad_edge=False)
+    table.add_column("Outcome", style="bold", no_wrap=True)
+    bars = min(BAR_WIDTH, width - count_width - 21)
+    room = width - count_width - 11 - bars
+    table.add_column("", no_wrap=True)
+    if result.shots is not None:
+        table.add_column("Count", justify="right", no_wrap=True)
+    table.add_column("Percent", justify="right", no_wrap=True)
+    for row in result.outcomes:
+        cells: list[str | Text] = [_middle(row.bits, room), _bar(row.probability, bars)]
+        if row.count is not None:
+            cells.append(f"{row.count:,}")
+        table.add_row(*cells, f"{row.probability:.2%}")
+    return table
+
+
+def _compact_histogram(result: measurements.MeasurementView, width: int) -> Text:
+    """Keep the histogram legible when the terminal can't fit four columns."""
+    groups = []
+    for row in result.outcomes:
+        count = f"  {row.count:,}" if row.count is not None else ""
+        details = f"{count}  {row.probability:.2%}"
+        bits = _middle(row.bits, max(width - len(details), 1))
+        group = Text.assemble((bits, "bold"), details, "\n")
+        group.append_text(_bar(row.probability, min(BAR_WIDTH, width)))
+        groups.append(group)
+    return Text("\n").join(groups)
+
+
+def state(
+    view: StateView | None, program: Program | None = None
+) -> _StateOutput | _MeasurementOutput | Text:
+    """Return measurement outcomes or the state after the cursor as terminal text."""
     if view is None:
         return Text("Computing the state…", style="dim")
+    if view.measurements:
+        labels = qubit_labels(program.num_qubits, program.qregs) if program else []
+        return _MeasurementOutput(view, labels)
     if view.skipped:
         return Text(f"State not computed: {view.skipped}", style="dim")
     labels = qubit_labels(view.num_qubits or len(view.bloch), program.qregs if program else ())

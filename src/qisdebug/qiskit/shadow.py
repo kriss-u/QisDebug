@@ -45,7 +45,9 @@ from typing import Any, NamedTuple, ParamSpec, TypeVar
 import numpy as np
 from numpy.typing import NDArray
 
-from ..core.adapter import Amplitudes, Evolved, Instruction, Skip
+from ..core.adapter import (
+    Amplitudes, ConditionalBranch, Evolved, Instruction, PartialMeasurement, Skip,
+)
 from ..core.budget import Budget
 from ..core.model import Op
 from . import convert, equivalence, statevector
@@ -179,7 +181,14 @@ def _distribution_of(
     return total
 
 
-def _single(circuit: Any, budget: Budget) -> dict[str, float] | Skip:
+class _Readout(NamedTuple):
+    gates: list[tuple[Any, list[int]]]
+    active: list[int]
+    clbits: dict[int, int]
+    measured: set[int]
+
+
+def _readout(circuit: Any) -> _Readout | Skip:
     measurement: dict[int, int] = {}
     measured_qubits: set[int] = set()
     active: set[int] = set()
@@ -204,11 +213,17 @@ def _single(circuit: Any, budget: Budget) -> dict[str, float] | Skip:
             return Skip(reason=DYNAMIC_REASON)
         active.update(qubits)
         gates.append((operation, qubits))
-    order = sorted(active)
-    reason = budget.too_large(budget.statevector_bytes(len(order)))
+    return _Readout(gates, sorted(active), measurement, measured_qubits)
+
+
+def _single(circuit: Any, budget: Budget) -> dict[str, float] | Skip:
+    readout = _readout(circuit)
+    if isinstance(readout, Skip):
+        return readout
+    reason = budget.too_large(budget.statevector_bytes(len(readout.active)))
     if reason is not None:
         return Skip(reason=reason)
-    return _distribution(circuit, gates, order, measurement)
+    return _distribution(circuit, readout.gates, readout.active, readout.clbits)
 
 
 def _distribution(
@@ -583,6 +598,64 @@ def prefix_distribution(
         for i, amplitude in enumerate(state)
         if abs(amplitude) ** 2 >= 1e-15
     }
+
+
+@_serialised
+def partial_measurement(
+    circuit_b64: str, upto: int, budget: Budget, top_k: int
+) -> PartialMeasurement | Skip | None:
+    """Condition unmeasured wires on ideal outcomes when later gates commute with measurement."""
+    circuit = _prefix(circuit_b64, upto)
+    return circuit if isinstance(circuit, Skip) else _conditional_state(circuit, budget, top_k)
+
+
+def _conditional_state(
+    circuit: Any, budget: Budget, top_k: int
+) -> PartialMeasurement | Skip | None:
+    measured = sorted({
+        circuit.find_bit(instruction.qubits[0]).index
+        for instruction in circuit.data
+        if instruction.operation.name == "measure"
+    })
+    if not measured or len(measured) == circuit.num_qubits:
+        return None
+    readout = _readout(circuit)
+    if isinstance(readout, Skip):
+        return readout
+    if set(readout.clbits.values()) != readout.measured:
+        return Skip(reason="a measurement outcome was overwritten")
+    reason = budget.too_large(4 * budget.statevector_bytes(circuit.num_qubits))
+    if reason is not None:
+        return Skip(reason=reason)
+    state = _simulate(readout.gates, {qubit: qubit for qubit in range(circuit.num_qubits)})
+    if isinstance(state, Skip):
+        return state
+    return _branches(circuit, state, measured, readout.clbits, top_k)
+
+
+def _branches(
+    circuit: Any, state: Any, measured: list[int], clbits: dict[int, int], top_k: int
+) -> PartialMeasurement:
+    probabilities = np.asarray(state.probabilities(qargs=measured))
+    axes = np.asarray(state.data, dtype=np.complex128).reshape((2,) * circuit.num_qubits)
+    possible = np.flatnonzero(probabilities > 1e-15)
+    branches = []
+    for outcome in possible[np.argsort(-probabilities[possible], kind="stable")[:top_k]]:
+        probability = float(probabilities[outcome])
+        bits = {qubit: (int(outcome) >> i) & 1 for i, qubit in enumerate(measured)}
+        labels = _count_key(circuit, {bit: bits[qubit] for bit, qubit in clbits.items()})
+        selection = tuple(
+            bits[qubit] if qubit in bits else slice(None)
+            for qubit in reversed(range(circuit.num_qubits))
+        )
+        # Measuring fixes these axes. The remaining axes stay in Qiskit's little-endian order.
+        branch = np.asarray(axes[selection], dtype=np.complex128).ravel() / np.sqrt(probability)
+        branches.append(ConditionalBranch(labels, probability, branch))
+    return PartialMeasurement(
+        [qubit for qubit in range(circuit.num_qubits) if qubit not in measured],
+        branches,
+        int(len(possible) - len(branches)),
+    )
 
 
 @_serialised

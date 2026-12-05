@@ -107,27 +107,29 @@ def _sphere(
         limit(-1, 1)
 
 
-def _qubit_labels(count: int, registers: Sequence[Register]) -> list[str]:
+def _qubit_labels(qubits: Sequence[int], registers: Sequence[Register]) -> list[str]:
     labels: dict[int, str] = {}
     for register in registers:
         if register.name:
             for index, bit in enumerate(register.bits):
-                if 0 <= bit < count:
+                if bit in qubits:
                     labels.setdefault(bit, register.name + str(index).translate(SUBSCRIPTS))
-    return [labels.get(bit, f"q{bit}") for bit in range(count)]
+    return [labels.get(bit, f"q{bit}") for bit in qubits]
 
 
 def bloch(
-    vectors: list[tuple[float, float, float]], dark: bool, registers: Sequence[Register] = ()
+    vectors: list[tuple[float, float, float]], dark: bool, registers: Sequence[Register] = (),
+    qubits: Sequence[int] | None = None,
 ) -> bytes:
     """Return one Bloch sphere per qubit (qubit 0 first) as PNG bytes."""
     from matplotlib.figure import Figure
 
     shown = vectors[:MAX_SPHERES]
     columns = min(len(shown), 4) or 1
+    wires = list(range(len(shown))) if qubits is None else qubits[:len(shown)]
     rows = (len(shown) + columns - 1) // columns or 1
     figure = Figure(figsize=(2.4 * columns, 2.5 * rows))
-    for position, (vector, label) in enumerate(zip(shown, _qubit_labels(len(shown), registers)), 1):
+    for position, (vector, label) in enumerate(zip(shown, _qubit_labels(wires, registers)), 1):
         axes: Axes3D = figure.add_subplot(rows, columns, position, projection="3d")
         _sphere(axes, label, vector, DARK if dark else LIGHT)
     buffer = io.BytesIO()

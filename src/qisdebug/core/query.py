@@ -15,22 +15,19 @@ the file may have changed (and gained a secret) after the run was recorded.
 
 from __future__ import annotations
 
-import math
-
-import cmath
 import hashlib
 import json
+import math
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from numpy.typing import NDArray
 from pydantic import BaseModel, Field
 
-from . import analyzer, compare as comparing, locate, runfile
+from . import analyzer, compare as comparing, locate, measurements, runfile
+from . import states as state_views
 from .adapter import Adapter, Amplitudes, Skip, load_adapter
 from .budget import Budget
 from .checks.base import RunIndex
@@ -39,6 +36,9 @@ from .config import Config
 from .errors import QisDebugError, RunNotFoundError
 from .model import Coverage, Finding, Op, Program, Run, Severity, SourceLoc, Transpile
 from .redact import Redactor
+from .states import StateView, conditional_view, remaining_text, summarize_state
+
+Amplitude = state_views.Amplitude
 
 DEFAULT_TOP_K = 8
 MAX_TOP_K = 64
@@ -125,31 +125,6 @@ class ProgramView(BaseModel):
     executed: bool
     stops: list[FindingStop] = Field(default_factory=list)
     bindings: dict[str, list[float]] = Field(default_factory=dict)
-
-
-class Amplitude(BaseModel):
-    """One basis state's amplitude, as magnitude and phase (radians)."""
-
-    basis: str
-    magnitude: float
-    phase: float
-    probability: float
-
-
-class StateView(BaseModel):
-    """The top amplitudes after a program prefix, with each qubit's chance of reading 1.
-
-    Basis labels put qubit 0 on the right, as Qiskit does.
-    """
-
-    program: str
-    upto_op: int
-    num_qubits: int | None = None
-    top: list[Amplitude] = Field(default_factory=list)
-    p1: list[float] = Field(default_factory=list)
-    bloch: list[tuple[float, float, float]] = Field(default_factory=list)
-    skipped: str | None = None
-    bit_order: str = "qubit 0 is the rightmost character of each basis label"
 
 
 class HitView(BaseModel):
@@ -612,28 +587,14 @@ def state(
     view = StateView(program=program_id, upto_op=upto)
     found = amplitudes(run, program_id, upto, still_wanted)
     if isinstance(found, Skip):
-        return view.model_copy(update={"skipped": found.reason})
+        view.skipped = found.reason
+        if still_wanted():
+            view.measurements, conditional = measurements.at_cursor(
+                analysis_of(run), program_id, upto, top_k
+            )
+            view.remaining = conditional_view(conditional, top_k)
+        return view
     return summarize_state(view, found, top_k)
-
-
-def summarize_state(view: StateView, vector: Amplitudes, top_k: int) -> StateView:
-    """Return ``view`` filled from a full state: its top amplitudes, P(1) and Bloch vectors."""
-    width = int(round(np.log2(len(vector))))
-    probabilities = vector.real**2 + vector.imag**2
-    order = _largest(probabilities, top_k)
-    top = [
-        Amplitude(
-            basis=format(int(i), f"0{max(width, 1)}b"),
-            magnitude=float(abs(vector[i])),
-            phase=float(cmath.phase(complex(vector[i]))),
-            probability=float(probabilities[i]),
-        )
-        for i in order
-        if probabilities[i] > 1e-12
-    ]
-    p1 = _ones(probabilities, width)
-    bloch = _bloch(vector, p1, float(probabilities.sum()))
-    return view.model_copy(update={"num_qubits": width, "top": top, "p1": p1, "bloch": bloch})
 
 
 def amplitudes(
@@ -658,58 +619,6 @@ def outcomes(run: Run, program_id: str, upto: int) -> dict[str, float] | Skip:
     if circuit_b64 is None:
         return Skip(reason="no recorded circuit bytes hold this point")
     return analysis.adapter.prefix_distribution(circuit_b64, upto, analysis.budget)
-
-
-def _largest(probabilities: NDArray[np.float64], count: int) -> NDArray[np.intp]:
-    """Return the indices of the ``count`` largest probabilities, largest first, ties by index.
-
-    Probabilities equal to 12 places count as tied (a uniform state's differ
-    only by rounding), so the lowest basis states win ties. A partial sort:
-    a full one of a 24-qubit state takes seconds.
-    """
-    rounded = np.round(probabilities, 12)
-    if count >= len(rounded):
-        return np.argsort(-rounded, kind="stable")
-    cut = rounded[np.argpartition(-rounded, count - 1)[count - 1]]
-    above = np.flatnonzero(rounded > cut)
-    tied = np.flatnonzero(rounded == cut)[: count - len(above)]
-    chosen = np.concatenate([above, tied])
-    return chosen[np.lexsort((chosen, -rounded[chosen]))]
-
-
-def _ones(probabilities: NDArray[np.float64], width: int) -> list[float]:
-    """Return each qubit's probability of reading 1.
-
-    The probabilities are viewed as a matrix (high qubits by low qubits);
-    its column sums hold the low qubits' marginals and its row sums the
-    high ones', so two passes over the state cover every qubit.
-    """
-    half = width // 2
-    grid = probabilities.reshape(2 ** (width - half), 2**half)
-    low, high = grid.sum(axis=0), grid.sum(axis=1)
-    ones = []
-    for qubit in range(width):
-        part, shift = (low, qubit) if qubit < half else (high, qubit - half)
-        ones.append(float(part.reshape(-1, 2, 2**shift)[:, 1, :].sum()))
-    return ones
-
-
-def _bloch(
-    vector: Amplitudes, ones: list[float], total: float
-) -> list[tuple[float, float, float]]:
-    """Return each qubit's Bloch vector, from its reduced density matrix.
-
-    ``z`` is P(0) - P(1), which is ``total - 2 * P(1)`` with ``total`` the
-    state's squared norm; the coherence takes one pass per qubit.
-    """
-    conjugate = vector.conj()
-    vectors = []
-    for qubit, one in enumerate(ones):
-        left = conjugate.reshape(-1, 2, 2**qubit)[:, 0, :]
-        right = vector.reshape(-1, 2, 2**qubit)[:, 1, :]
-        coherence = complex(np.einsum("ij,ij->", left, right))
-        vectors.append((2 * coherence.real, 2 * coherence.imag, total - 2 * one))
-    return vectors
 
 
 # States computed so far: per circuit (its bytes), after how many instructions.
@@ -845,7 +754,10 @@ def finding_text(finding: Finding) -> str:
 
 
 def state_text(view: StateView) -> str:
-    """Return a state as plain text to copy: the top amplitudes, then each qubit's P(1)."""
+    """Return the measurements or state as plain text for copying."""
+    if view.measurements:
+        recorded = measurements.as_text(view.measurements, view.upto_op)
+        return recorded + remaining_text(view.remaining)
     head = f"State after {view.upto_op} instruction{'' if view.upto_op == 1 else 's'}"
     if view.skipped:
         return f"{head}: not computed: {view.skipped}"

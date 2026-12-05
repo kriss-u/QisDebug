@@ -50,6 +50,22 @@ class Evolved(NamedTuple):
     amplitudes: Amplitudes
 
 
+class ConditionalBranch(NamedTuple):
+    """One ideal classical outcome and its normalized amplitudes on remaining qubits."""
+
+    bits: str
+    probability: float
+    amplitudes: Amplitudes
+
+
+class PartialMeasurement(NamedTuple):
+    """Ideal states of the unmeasured wires conditioned on a classical outcome."""
+
+    qubits: list[int]
+    branches: list[ConditionalBranch]
+    omitted: int
+
+
 class Instruction(BaseModel):
     """One instruction read back from a recorded circuit's bytes (no source line)."""
 
@@ -152,6 +168,12 @@ class Adapter(Protocol):
         Keyed like the SDK's counts when the prefix measures, otherwise by
         basis state over all qubits.
         """
+        raise NotImplementedError
+
+    def partial_measurement(
+        self, circuit_b64: str, upto: int, budget: Budget, top_k: int
+    ) -> PartialMeasurement | Skip | None:
+        """Return the ideal conditional states, or None when this prefix has no partial readout."""
         raise NotImplementedError
 
     def equivalent(

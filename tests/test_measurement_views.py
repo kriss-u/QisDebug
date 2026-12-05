@@ -1,0 +1,87 @@
+"""Measurements at the debugger cursor and the states of unmeasured qubits."""
+
+import io
+from pathlib import Path
+
+import pytest
+from _helpers import record_script
+from rich.console import Console
+
+from qisdebug.core import query
+from qisdebug.gui.bridge import Bridge
+from qisdebug.tui import views
+
+
+@pytest.fixture(scope="module", name="measured_run")
+def _measured_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    directory = tmp_path_factory.mktemp("measurement-view")
+    (directory / "partial.py").write_text(
+        "from qiskit import QuantumCircuit\n"
+        "from qiskit.providers.basic_provider import BasicSimulator\n"
+        "qc = QuantumCircuit(2, 2)\n"
+        "qc.h(0)\n"
+        "qc.cx(0, 1)\n"
+        "qc.measure(0, 0)\n"
+        "qc.x(1)\n"
+        "backend = BasicSimulator()\n"
+        "backend.run(qc, shots=32, seed_simulator=7).result()\n"
+        "backend.run(qc, shots=16, seed_simulator=9).result()\n"
+        "qc.measure(1, 1)\n",
+        encoding="utf-8",
+    )
+    return record_script("partial.py", directory, directory / "runs")
+
+
+def test_recorded_shots_and_conditional_state_follow_the_cursor(measured_run: Path) -> None:
+    """Separately show ideal branches and results collected from each executed version."""
+    _, run = query.load(measured_run)
+    program = run.programs[0].id
+    before = query.state(run, program, 2)
+    assert not before.measurements and before.remaining is None
+    assert {row.basis for row in before.top} == {"00", "11"}
+
+    partial = query.state(run, program, 3)
+    assert [record.shots for record in partial.measurements] == [None]
+    assert {row.bits: row.probability for row in partial.measurements[0].outcomes} == pytest.approx(
+        {"00": 0.5, "01": 0.5}
+    )
+    assert partial.remaining and partial.remaining.qubits == [1]
+    assert {branch.bits: branch.top[0].basis for branch in partial.remaining.branches} == {
+        "00": "0", "01": "1",
+    }
+
+    executed = query.state(run, program, 4)
+    assert [record.shots for record in executed.measurements] == [32, 16]
+    for measurement, execution in zip(executed.measurements, run.executions):
+        counts = execution.items[0].counts
+        assert {row.bits: row.count for row in measurement.outcomes} == counts
+        assert sum(row.probability for row in measurement.outcomes) == pytest.approx(1)
+    assert executed.remaining is not None
+    assert {branch.bits: branch.top[0].basis for branch in executed.remaining.branches} == {
+        "00": "1", "01": "0",
+    }
+    branch = next(branch for branch in executed.remaining.branches if branch.bits == "00")
+    assert branch.bloch[0] == pytest.approx((0, 0, -1))
+
+    late = query.state(run, program, 5)
+    assert late.measurements == executed.measurements and late.remaining is None
+    assert "Earlier recorded outcomes after instruction 4" in query.state_text(late)
+
+
+def test_both_view_payloads_include_histogram_data_and_remaining_state(measured_run: Path) -> None:
+    """The bridge and terminal deliver shot totals, counts, probabilities and Bloch vectors."""
+    api = Bridge(measured_run)
+    program = api.overview()["programs"][0]["id"]
+    payload = api.state(program, 4)
+    assert payload["measurements"][0]["shots"] == 32
+    assert payload["remaining"]["qubits"] == [1]
+
+    run = query.load(measured_run)[1]
+    state = query.state(run, program, 4)
+    output = io.StringIO()
+    Console(file=output, width=50).print(views.state(state, run.programs[0]))
+    text = output.getvalue()
+    assert "32 shots" in text and "Count" in text and "█" in text and "%" in text
+    assert "Remaining qubits" in text and "Ideal simulation" in text
+    assert "Bloch vectors" in text
+    assert "Bloch (0.000, 0.000, -1.000)" in views.state_text(state)

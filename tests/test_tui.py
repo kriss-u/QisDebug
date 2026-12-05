@@ -347,7 +347,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
             await pilot.press(key)
             await _settle(app, pilot)
             seen[name] = _text(app, "#status")
-        seen["state"] = _text(app, "#state")
+        seen["state"] = views.state_text(app.shown.state) if app.shown.state else ""
         seen["circuit"] = _circuit(app)
 
     _drive(app, steps)
@@ -362,7 +362,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     stops = query.program(query.load(runs["buggy"])[1], app_program(runs["buggy"])).stops
     assert [(s.finding, s.at, s.upto) for s in stops] == [("S1-1", "buggy.py:16", 0)]
     assert "After 2 of 2 instructions" in seen["end"]
-    assert "measures or resets" in seen["state"]
+    assert "Recorded outcomes after instruction 2" in seen["state"]
     assert seen["circuit"].count("╩") == 2 and "c /2" in seen["circuit"]
 
 

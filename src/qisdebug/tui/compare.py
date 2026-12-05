@@ -18,12 +18,12 @@ from typing import ClassVar
 
 from rich.console import Group, RenderableType
 from rich.text import Text
-from textual import work
+from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Static
+from textual.widgets import Button, Static
 
 from ..core import comparison, viewer
 from ..core.errors import QisDebugError
@@ -31,6 +31,7 @@ from ..core.model import Run
 from ..core.query import StateView
 from . import diagram, views
 from .circuit import CircuitView
+from .help import ShortcutsScreen
 
 STATE_TOP_K = 8
 BAR_WIDTH = 20
@@ -80,10 +81,13 @@ class ComparisonScreen(Screen[None]):
         Binding("shift+left", "step(0, -1)", "step the other side back", show=False),
         Binding("home", "ends(0)", "start", show=False),
         Binding("end", "ends(1)", "end", show=False),
+        Binding("question_mark", "shortcuts", "Keyboard shortcuts"),
     ]
 
     DEFAULT_CSS = """
-    ComparisonScreen #compare-top { height: auto; padding: 0 1; background: $panel; }
+    ComparisonScreen #compare-bar { height: auto; background: $panel; }
+    ComparisonScreen #compare-top { width: 1fr; height: auto; padding: 0 1; }
+    ComparisonScreen #compare-bar Button { min-width: 3; height: 1; border: none; padding: 0 1; }
     ComparisonScreen #compare-sides { height: 1fr; }
     ComparisonScreen .compare-side { width: 1fr; padding: 0 1; }
     ComparisonScreen .compare-divider { width: 1; height: 1fr; background: $panel-lighten-2; }
@@ -104,7 +108,10 @@ class ComparisonScreen(Screen[None]):
 
     def compose(self) -> ComposeResult:
         """Lay out the top line and the two columns."""
-        yield Static(Text("Reading the two circuits…", style="dim"), id="compare-top")
+        with Horizontal(id="compare-bar"):
+            yield Static(Text("Reading the two circuits…", style="dim"), id="compare-top")
+            yield Button("Back", id="compare-back")
+            yield Button("?", id="compare-help", tooltip="Keyboard shortcuts")
         with Horizontal(id="compare-sides"):
             for name in ("before", "after"):
                 with Vertical(classes="compare-side"):
@@ -114,7 +121,6 @@ class ComparisonScreen(Screen[None]):
                         yield Static("", id=f"{name}-text")
                 if name == "before":
                     yield Static("", classes="compare-divider")
-        yield Footer()
 
     def on_mount(self) -> None:
         """Read the comparison."""
@@ -217,6 +223,26 @@ class ComparisonScreen(Screen[None]):
             self._move((compared.before.length, compared.after.length))
         else:
             self._move((0, 0))
+
+    def action_shortcuts(self) -> None:
+        """Show the keys that apply to the comparison."""
+        aligned = self.compared is not None and self.compared.aligned is not None
+        shortcuts = (
+            ("← / →", "Step both circuits" if aligned else "Step the circuit on the right"),
+            ("Home / End", "Start or end of both circuits"),
+            ("Esc / q", "Return to the run"),
+        )
+        if not aligned:
+            shortcuts = (shortcuts[0], ("Shift+← / →", "Step the circuit on the left"), *shortcuts[1:])
+        self.app.push_screen(ShortcutsScreen(shortcuts))
+
+    @on(Button.Pressed, "#compare-help, #compare-back")
+    def _toolbar_pressed(self, event: Button.Pressed) -> None:
+        self.set_focus(None)
+        if event.button.id == "compare-help":
+            self.action_shortcuts()
+        else:
+            self.action_close()
 
     def action_close(self) -> None:
         """Go back to the main screen."""

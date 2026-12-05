@@ -55,12 +55,16 @@ class ShortcutsScreen(ModalScreen[None]):
     ShortcutsScreen Button { margin-top: 1; }
     """
 
+    def __init__(self, shortcuts: tuple[tuple[str, str], ...] = SHORTCUTS) -> None:
+        super().__init__()
+        self.shortcuts = shortcuts
+
     def compose(self) -> ComposeResult:
         """Draw the scrollable shortcut list and a close button."""
         table = Table.grid(padding=(0, 2))
         table.add_column(style="bold", no_wrap=True)
         table.add_column()
-        for key, description in SHORTCUTS:
+        for key, description in self.shortcuts:
             table.add_row(key, description)
         with Vertical():
             yield Label("Keyboard shortcuts")

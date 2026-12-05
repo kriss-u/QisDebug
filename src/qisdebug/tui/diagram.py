@@ -64,7 +64,7 @@ FINDING_FILL = {
 }
 ROWS_PER_QUBIT = 3
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
-MARKS = frozenset({"■", "⊕", "×", "░"})
+MARKS = frozenset({"■", "×", "░"})
 FOLD = "▒"
 
 
@@ -114,7 +114,7 @@ def _controlled(op: OpView, controls: int, bindings: Bindings) -> dict[int, str]
         base = op.name.lstrip("cm")
     for q in op.qubits[controls:]:
         if base in NOT_TARGETS:
-            drawn[q] = "⊕"
+            drawn[q] = "X"
         elif base == "z" and not op.params:
             drawn[q] = "■"
         else:

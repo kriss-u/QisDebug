@@ -168,7 +168,7 @@ class ComparisonScreen(Screen[None]):
             pane.show(drawn.rows, pinned=2)
             state = None if self.pair is None else getattr(self.pair, name)
             body: list[RenderableType] = [outcomes(side), Text("state at the cursor", style="bold")]
-            body.append(views.state(state))
+            body.append(views.state(state, side.program.program))
             self.query_one(f"#{name}-text", Static).update(Group(*body))
 
     @work(thread=True, exclusive=True, group="compare-state")

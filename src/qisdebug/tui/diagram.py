@@ -19,10 +19,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+from rich.cells import cell_len
 from rich.text import Text
 
 from ..core.query import OpView, ProgramView
-from .notation import pi_multiple
+from .notation import pi_multiple, qubit_labels
 
 WIRE = "─"
 LABEL_WIDTH = 20
@@ -422,10 +423,11 @@ def draw_window(view: ProgramView, upto: int, width: int, options: Options = Opt
     qubit's name, so the names stay on the left wherever the window is.
     """
     columns = layout(view, options.folded)
-    prefix = len(f"q{max(view.program.num_qubits - 1, 0)} ")
+    labels = qubit_labels(view.program.num_qubits, view.program.qregs)
+    prefix = max((cell_len(label) for label in labels), default=2) + 1
     focus = _cursor_column(columns, upto)
     start, end = _window(columns, max(focus, 0), max(width - prefix - 4, 8), options.first)
-    rows = _wires(view.program.num_qubits, prefix)
+    rows = _wires(labels, prefix)
     marker = Text(" " * (prefix + 2), style="bold")
     for position in range(start, end):
         column = columns[position]
@@ -435,12 +437,12 @@ def draw_window(view: ProgramView, upto: int, width: int, options: Options = Opt
     return Drawn([head, marker, *rows], start, end, len(columns))
 
 
-def _wires(num_qubits: int, prefix: int) -> list[Text]:
+def _wires(labels: list[str], prefix: int) -> list[Text]:
     """Return each qubit's three empty rows, its wire row starting with its name."""
-    rows = [Text() for _ in range(ROWS_PER_QUBIT * num_qubits)]
-    for q in range(num_qubits):
+    rows = [Text() for _ in range(ROWS_PER_QUBIT * len(labels))]
+    for q, label in enumerate(labels):
         rows[3 * q].append(" " * (prefix + 2))
-        rows[3 * q + 1].append(f"q{q} ".rjust(prefix) + "  ", style="bold")
+        rows[3 * q + 1].append(" " * (prefix - cell_len(label) - 1) + label + "   ", style="bold")
         rows[3 * q + 2].append(" " * (prefix + 2))
     return rows
 

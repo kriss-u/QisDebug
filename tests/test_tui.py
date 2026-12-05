@@ -813,7 +813,7 @@ def test_copy_links_copy_the_circuit_state_and_finding(
     assert len(images) == 1 and images[0].startswith(b"\x89PNG")
     finding, state = copied[0], copied[1]
     assert finding.startswith("PROBLEM S1 buggy.py:")
-    assert state.startswith("|q1 q0⟩") and "|00⟩" in state
+    assert state.startswith("|q₁ q₀⟩") and "|00⟩" in state
     assert seen["selected"] == ""
 
 

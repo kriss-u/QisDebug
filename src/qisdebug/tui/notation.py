@@ -3,6 +3,36 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+
+from ..core.model import Register
+
+SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def register_positions(count: int, registers: Sequence[Register]) -> dict[int, tuple[Register, int]]:
+    """Map each flat bit index to its first named register and local index."""
+    positions: dict[int, tuple[Register, int]] = {}
+    for register in registers:
+        if register.name:
+            for index, bit in enumerate(register.bits):
+                if 0 <= bit < count:
+                    positions.setdefault(bit, (register, index))
+    return positions
+
+
+def indexed_name(name: str, index: int) -> str:
+    """Write a register name with its index in subscript."""
+    return name + str(index).translate(SUBSCRIPTS)
+
+
+def qubit_labels(count: int, registers: Sequence[Register] = ()) -> list[str]:
+    """Return labels for the qubits in circuit order."""
+    names = {
+        bit: indexed_name(register.name, index)
+        for bit, (register, index) in register_positions(count, registers).items()
+    }
+    return [names.get(index, f"q{index}") for index in range(count)]
 
 
 def pi_multiple(radians: float) -> str | None:

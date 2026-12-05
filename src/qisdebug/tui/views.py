@@ -14,11 +14,11 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
-from ..core.model import GROUP_TITLES, Coverage, Finding, SourceLoc
+from ..core.model import GROUP_TITLES, Coverage, Finding, Program, SourceLoc
 from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
 from ..core.catalogue import checked, info
 from ..core.viewer import CheckRow, Overview, ago_text, when_text
-from .notation import phase_label
+from .notation import phase_label, qubit_labels
 from .source import SOURCE_MARKERS
 
 BAR_WIDTH = 20
@@ -117,10 +117,10 @@ def no_findings(overview: Overview) -> str:
     return "Nothing could be checked; see Coverage for why."
 
 
-def state_text(view: StateView) -> str:
+def state_text(view: StateView, program: Program | None = None) -> str:
     """Return the state pane's table as plain text, as it is drawn."""
     console = Console(width=120, no_color=True, record=True, file=io.StringIO())
-    console.print(state(view))
+    console.print(state(view, program))
     return console.export_text()
 
 
@@ -283,20 +283,20 @@ def comparison(diff: RunDiff, started_a: float, other: tuple[str | None, float])
     return text
 
 
-def _qubit_order(num_qubits: int) -> str:
+def _qubit_order(labels: list[str]) -> str:
     """Return the qubit order of a basis label, as the window's axis shows it."""
-    labels = [f"q{num_qubits - 1 - i}" for i in range(num_qubits)]
-    return f"|{labels[0]} … q0⟩" if num_qubits > 6 else f"|{' '.join(labels)}⟩"
+    return f"|{labels[-1]} … {labels[0]}⟩" if len(labels) > 6 else f"|{' '.join(reversed(labels))}⟩"
 
 
-def state(view: StateView | None) -> Table | Text:
+def state(view: StateView | None, program: Program | None = None) -> Table | Text:
     """Return the state after the cursor: top amplitudes as bars, then each qubit's P(1)."""
     if view is None:
         return Text("Computing the state…", style="dim")
     if view.skipped:
         return Text(f"State not computed: {view.skipped}", style="dim")
+    labels = qubit_labels(view.num_qubits or len(view.bloch), program.qregs if program else ())
     table = Table(box=None, pad_edge=False, show_edge=False, expand=False)
-    table.add_column(_qubit_order(view.num_qubits or 0), style="bold")
+    table.add_column(_qubit_order(labels), style="bold")
     table.add_column("probability", no_wrap=True)
     table.add_column("amplitude", justify="right", style="dim")
     for amplitude in view.top:
@@ -314,7 +314,7 @@ def state(view: StateView | None) -> Table | Text:
         for qubit, (x, y, z) in enumerate(view.bloch):
             length = (x * x + y * y + z * z) ** 0.5
             note = "" if length > 0.99 else "  entangled or mixed"
-            table.add_row(f"q{qubit}", f"P(1) = {(1 - z) / 2:.3f}", f"|r| = {length:.2f}{note}")
+            table.add_row(labels[qubit], f"P(1) = {(1 - z) / 2:.3f}", f"|r| = {length:.2f}{note}")
     return table
 
 

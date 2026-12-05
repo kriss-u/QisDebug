@@ -352,7 +352,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 return
             text = self.query_one("#circuit", CircuitView).plain_text()
         elif target == "state" and self.shown.state is not None:
-            text = views.state_text(self.shown.state)
+            view = self.shown.views.get(self.shown.state.program)
+            text = views.state_text(self.shown.state, view.program if view else None)
         elif target == "finding" and self.shown.selected is not None:
             text = query.finding_text(self.shown.selected)
         if text.strip():
@@ -465,7 +466,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         ):
             return
         self.shown.state = found
-        self.query_one("#state", Static).update(views.state(found))
+        view = self.shown.views.get(found.program)
+        self.query_one("#state", Static).update(views.state(found, view.program if view else None))
         self.query_one("#state-head", Static).update(views.copy_link("state"))
 
     def _draw_circuit(self) -> None:

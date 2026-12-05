@@ -317,6 +317,9 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
         assert not isinstance(app.screen, ShortcutsScreen)
         await pilot.press("question_mark")
         assert isinstance(app.screen, ShortcutsScreen)
+        await pilot.press("enter")
+        assert not isinstance(app.screen, ShortcutsScreen)
+        await pilot.press("question_mark")
         await pilot.click("#shortcuts-close")
         assert not isinstance(app.screen, ShortcutsScreen) and app.shown.cursor == before
 

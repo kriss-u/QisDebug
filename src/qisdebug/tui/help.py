@@ -41,8 +41,9 @@ SHORTCUTS = (
 class ShortcutsScreen(ModalScreen[None]):
     """Show the main window's keyboard shortcuts until dismissed."""
 
+    AUTO_FOCUS = "#shortcuts-close"
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape,question_mark", "close", "Close shortcuts", priority=True)
+        Binding("escape,enter,question_mark", "close", "Close shortcuts", priority=True)
     ]
     DEFAULT_CSS = """
     ShortcutsScreen { align: center middle; background: $background 65%; }
@@ -52,7 +53,10 @@ class ShortcutsScreen(ModalScreen[None]):
     }
     ShortcutsScreen Label { text-style: bold; margin-bottom: 1; }
     ShortcutsScreen VerticalScroll { height: auto; max-height: 65vh; }
-    ShortcutsScreen Button { margin-top: 1; }
+    ShortcutsScreen #shortcuts-close {
+        height: 1; width: auto; min-width: 0; padding: 0 1; margin-top: 1;
+        border: none; background: $primary 28%; color: $foreground;
+    }
     """
 
     def __init__(self, shortcuts: tuple[tuple[str, str], ...] = SHORTCUTS) -> None:

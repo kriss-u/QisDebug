@@ -172,7 +172,7 @@ Press `t` to open **Color mode**. Use the arrow keys and Enter to choose
   problem, amber for a warning), the selected finding's line brighter. The
   cursor's line has `▶` in the gutter.
 - The circuit is drawn in text, each gate a box around its label with
-  three rows per qubit: `⬤` for a control or CZ target, `⨁` for a controlled X target,
+  three rows per qubit: `●` for a control or CZ target, `⨁` for a controlled X target,
   `M0` for a measurement into classical bit 0, angles as multiples of π. A
   named parameter shows the value the run bound it to, `rz(zeta=π/2)` (or
   `zeta=0|π/2` for a few values, `zeta (8 values)` for a sweep).

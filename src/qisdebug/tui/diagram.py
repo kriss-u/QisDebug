@@ -64,7 +64,7 @@ FINDING_FILL = {
 }
 ROWS_PER_QUBIT = 3
 XOR_TARGET = "⨁"
-CONTROL_MARK = "⬤"
+CONTROL_MARK = "●"
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
 MARKS = frozenset({CONTROL_MARK, XOR_TARGET, "×", "░"})
 FOLD = "▒"

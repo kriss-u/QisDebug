@@ -63,7 +63,7 @@ FINDING_FILL = {
     "warning": Style(color="#ffffff", bgcolor="#86560c", bold=True, dim=False),
 }
 ROWS_PER_QUBIT = 3
-CONTROL_MARK = "•"
+CONTROL_MARK = "●"
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
 MARKS = frozenset({CONTROL_MARK, "×", "░"})
 FOLD = "▒"

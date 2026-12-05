@@ -98,10 +98,10 @@ def test_times_read_in_words() -> None:
 
 def test_cells_draw_controls_targets_and_measurements() -> None:
     """Controls are round dots, and angles are shown as multiples of π."""
-    assert diagram.cells(_op(0, "cx", [0, 2], "")) == {0: "•", 2: "X"}
-    assert diagram.cells(_op(0, "ccx", [0, 1, 2], "")) == {0: "•", 1: "•", 2: "X"}
+    assert diagram.cells(_op(0, "cx", [0, 2], "")) == {0: "●", 2: "X"}
+    assert diagram.cells(_op(0, "ccx", [0, 1, 2], "")) == {0: "●", 1: "●", 2: "X"}
     assert diagram.cells(_op(0, "crz", [1, 0], "", params=[1.5707963267948966])) == {
-        1: "•",
+        1: "●",
         0: "rz(π/2)",
     }
     assert diagram.cells(_op(0, "measure", [2], "", clbits=[1])) == {2: "M1"}

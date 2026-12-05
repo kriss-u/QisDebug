@@ -57,23 +57,24 @@ TWO_CONTROLS = frozenset({"ccx", "ccz", "rccx", "toffoli"})
 NOT_TARGETS = frozenset({"x", "cnot"})
 FIXED = {"barrier": "░", "reset": "|0⟩", "swap": "×"}
 STYLE_LATER = "dim"
-CURSOR_FILL = Style(color="#ffffff", bgcolor="#4169ab", bold=True, dim=False)
-LIGHT_CURSOR_FILL = Style(color="#193d77", bgcolor="#d6e7ff", bold=True, dim=False)
+# Keep strokes at their normal weight so terminals use the same wire glyphs at the cursor.
+CURSOR_FILL = Style(color="#ffffff", bgcolor="#4169ab", dim=False)
+LIGHT_CURSOR_FILL = Style(color="#193d77", bgcolor="#d6e7ff", dim=False)
 FINDING_FILL = {
     "problem": Style(color="#ffd5d4", bgcolor="#694649", dim=False),
     "warning": Style(color="#ffebbf", bgcolor="#635131", dim=False),
 }
 FINDING_CURSOR_FILL = {
-    "problem": Style(color="#ffffff", bgcolor="#73323b", bold=True, dim=False),
-    "warning": Style(color="#ffffff", bgcolor="#65470f", bold=True, dim=False),
+    "problem": Style(color="#ffffff", bgcolor="#73323b", dim=False),
+    "warning": Style(color="#ffffff", bgcolor="#65470f", dim=False),
 }
 LIGHT_FINDING_FILL = {
     "problem": Style(color="#842925", bgcolor="#fce9e6", dim=False),
     "warning": Style(color="#714707", bgcolor="#fff2ce", dim=False),
 }
 LIGHT_FINDING_CURSOR_FILL = {
-    "problem": Style(color="#792522", bgcolor="#f4c3bf", bold=True, dim=False),
-    "warning": Style(color="#604006", bgcolor="#f4d994", bold=True, dim=False),
+    "problem": Style(color="#792522", bgcolor="#f4c3bf", dim=False),
+    "warning": Style(color="#604006", bgcolor="#f4d994", dim=False),
 }
 ROWS_PER_QUBIT = 3
 CONTROL_MARK = "●"

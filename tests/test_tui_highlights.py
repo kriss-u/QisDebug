@@ -31,6 +31,8 @@ def test_cx_x_target_joins_its_control_wire(control: int, target: int, joint: st
     assert rows[target_row].plain[center - 2:center + 3] == "┤ X ├"
     edge = target_row - 1 if control < target else target_row + 1
     assert rows[edge].plain[center] == joint
+    console = Console()
+    assert not rows[edge].get_style_at_offset(console, center).bold
     for row in range(min(control_row, edge) + 1, max(control_row, edge)):
         assert rows[row].plain[center] in {"│", "┼"}
 

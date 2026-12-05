@@ -295,7 +295,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 options.append(Option(views.group_heading(finding.group), disabled=True))
             labels = views.finding_qubits(finding, run.programs)
             prompt = views.finding_label(finding, labels, len(overview.files) > 1)
-            options.append(Option(prompt, id=finding.id))
+            options.append(Option(prompt.append("\n "), id=finding.id))
         listed.add_options(options)
         self.query_one("#detail", Static).update("")
 

@@ -102,7 +102,7 @@ class RunsList(OptionList):
     def _prompt(self, ref: str) -> Text:
         mark = "[✓] " if ref in self.marked else "[ ] "
         checkbox = Text(mark, style=Style(bold=ref in self.marked, meta={"run_mark": ref}))
-        return checkbox.append_text(self.labels[ref])
+        return checkbox.append_text(self.labels[ref]).append("\n ")
 
     def _toggle(self, ref: str) -> None:
         self.marked.symmetric_difference_update({ref})

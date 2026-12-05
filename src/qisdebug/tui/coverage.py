@@ -89,15 +89,19 @@ class CoveragePane(Vertical):
                 label.append_text(views.inline(row.title))
                 label.append("\n    ")
                 label.append_text(views.inline(row.status, _status_style(row.status)))
+                if not opened:
+                    label.append("\n ")
                 options.append(Option(label, id=f"check:{row.rule}"))
                 if opened:
                     if not row.places:
-                        none = Text("      no lines to show", style="dim")
+                        none = Text("      no lines to show\n ", style="dim")
                         options.append(Option(none, disabled=True))
-                    for place in row.places:
+                    for index, place in enumerate(row.places):
                         file, _, number = place.rpartition(":")
                         location = views.source_label(file, int(number), self.show_files)
                         line = Text(f"      Go to {location}", style="cyan underline")
+                        if index == len(row.places) - 1:
+                            line.append("\n ")
                         # Several checks can examine the same line (S2-S5 the same
                         # measured circuit), so the id names the check too.
                         options.append(Option(line, id=f"at:{row.rule}|{place}"))

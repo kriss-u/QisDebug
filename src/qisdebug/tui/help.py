@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from rich.table import Table
 from rich.style import Style
+from rich.table import Table
 from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Vertical, VerticalScroll
+from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Button, Label, Static
 
@@ -59,14 +60,30 @@ class QuickActions(Static):
     """
 
     def __init__(self, actions: tuple[tuple[str, str, str], ...] = QUICK_ACTIONS) -> None:
+        super().__init__(id="quick-actions")
+        self.actions = actions
+        self.available_width = 0
+
+    def on_resize(self, event: Resize) -> None:
+        """Keep each shortcut together when the status bar needs another row."""
+        width = event.size.width - 2
+        if width <= 0 or self.available_width == width:
+            return
+        self.available_width = width
         text = Text()
-        for key, label, action in actions:
-            if text:
+        used = 0
+        for key, label, action in self.actions:
+            entry = Text.assemble((f"[{key}]", "bold cyan"), f" {label}")
+            if used and used + len(entry) + 2 > width:
+                text.append("\n")
+                used = 0
+            if used:
                 text.append("  ")
-            entry = Text.assemble((f"[{key}]", "bold cyan"), "\u00a0" + label.replace(" ", "\u00a0"))
+                used += 2
             entry.stylize(Style(meta={"@click": action}))
             text.append_text(entry)
-        super().__init__(text, id="quick-actions")
+            used += len(entry)
+        self.update(text)
 
 
 class ShortcutsScreen(ModalScreen[None]):

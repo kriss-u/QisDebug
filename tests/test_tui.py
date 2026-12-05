@@ -123,13 +123,13 @@ def test_cursor_fills_only_the_gate_at_the_current_instruction() -> None:
     console = Console()
     for upto, selected in ((1, 3), (2, 6)):
         rows = diagram.draw(view, upto, 60)
-        offset = rows[selected].plain.index("┤") + 1
-        assert all(
-            rows[selected].get_style_at_offset(console, i).bgcolor == diagram.CURSOR_FILL.bgcolor
-            for i in range(offset, offset + 3)
-        )
-        assert rows[selected].get_style_at_offset(console, offset + 3).bgcolor is None
-        assert rows[selected - 1].get_style_at_offset(console, offset).bgcolor is None
+        offset = rows[selected].plain.index("┤")
+        for row in rows[selected - 1 : selected + 2]:
+            assert all(
+                row.get_style_at_offset(console, i).bgcolor == diagram.CURSOR_FILL.bgcolor
+                for i in range(offset, offset + 5)
+            )
+            assert row.get_style_at_offset(console, offset + 5).bgcolor is None
         other = rows[6 if selected == 3 else 3]
         assert other.get_style_at_offset(console, offset + 2).bgcolor is None
 
@@ -141,14 +141,23 @@ def test_cursor_fills_the_whole_controlled_phase_gate() -> None:
     view = _view([phase, other], [], qubits=4)
     rows = diagram.draw(view, 1, 70)
     console = Console()
-    left = rows[3].plain.index("┤") + 1
-    right = rows[3].plain.index("├")
+    left = rows[3].plain.index("┤")
+    right = rows[3].plain.index("├") + 1
     assert "p(π/2)" in rows[3].plain and "■" in rows[9].plain and "┼" in rows[6].plain
-    for row in rows[3:10]:
+    for row in rows[2:5]:
         assert all(
             row.get_style_at_offset(console, cell).bgcolor == diagram.CURSOR_FILL.bgcolor
             for cell in range(left, right)
         )
+        assert row.get_style_at_offset(console, right).bgcolor is None
+    center = rows[9].plain.index("■")
+    for row in rows[5:10]:
+        assert all(
+            row.get_style_at_offset(console, cell).bgcolor == diagram.CURSOR_FILL.bgcolor
+            for cell in range(center - 1, center + 2)
+        )
+        assert row.get_style_at_offset(console, center + 2).bgcolor is None
+    assert rows[10].get_style_at_offset(console, center).bgcolor is None
     assert all(
         rows[12].get_style_at_offset(console, cell).bgcolor is None for cell in range(left, right)
     )

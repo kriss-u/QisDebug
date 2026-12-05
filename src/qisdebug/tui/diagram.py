@@ -481,18 +481,32 @@ def _draw_column(
     for item in placements:
         fill = step.fill(item.indices)
         if fill is not None:
-            _fill_gate(rows, column.width, item, fill)
+            _fill_gate(rows, column.width, item, drawn.marks, fill)
 
 
-def _fill_gate(rows: list[Text], column_width: int, item: _Placement, fill: Style) -> None:
-    """Color only this gate, including the cells around its control and target links."""
-    width = max(3, item.width - 2)
-    padding = (column_width - width) // 2
-    start = item.rows.start * ROWS_PER_QUBIT + 1
-    stop = item.rows.stop * ROWS_PER_QUBIT - 1
-    for row in rows[start:stop]:
-        left = len(row) - column_width - 1 + padding
-        row.stylize(fill, left, left + width)
+def _fill_gate(
+    rows: list[Text], column_width: int, item: _Placement, marks: dict[int, str], fill: Style
+) -> None:
+    """Fill the gate outlines and the strip that joins their wire marks."""
+    wire_count = len(rows) // ROWS_PER_QUBIT
+    for wire in range(max(0, item.rows.start), min(wire_count, item.rows.stop)):
+        mark = marks.get(wire)
+        boxed = mark is not None and _boxed(mark)
+        barrier = mark == "░"
+        width = _drawn_width(mark) if boxed else 3
+        if mark and set(mark) == {FOLD}:
+            width = item.width
+        top, middle, bottom = rows[wire * ROWS_PER_QUBIT : (wire + 1) * ROWS_PER_QUBIT]
+        if boxed or barrier or wire > item.rows.start:
+            _fill_cells(top, column_width, width, fill)
+        _fill_cells(middle, column_width, width, fill)
+        if boxed or barrier or wire + 1 < item.rows.stop:
+            _fill_cells(bottom, column_width, width, fill)
+
+
+def _fill_cells(row: Text, column_width: int, width: int, fill: Style) -> None:
+    left = len(row) - column_width - 1 + (column_width - width) // 2
+    row.stylize(fill, left, left + width)
 
 
 def _segment_spans(columns: list[Column]) -> list[tuple[int, int]]:

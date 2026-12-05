@@ -27,5 +27,6 @@ def open_tui(run_path: str | Path) -> None:
     from .app import QisDebugApp
     from .title import terminal_title
 
-    with terminal_title(QisDebugApp.TITLE):
-        QisDebugApp(Path(run_path)).run()
+    app = QisDebugApp(Path(run_path))
+    with terminal_title(app.title):
+        app.run()

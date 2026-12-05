@@ -358,6 +358,11 @@ def drive():
         toggle("oracle")
         wait("document.querySelectorAll('.collapsed-group').length === 1")
         press("ArrowLeft", 3)
+        press("F", 3)
+        wait("document.querySelectorAll('.collapsed-group').length === 4")
+        press("ArrowRight", 13)
+        press("F", 13)
+        wait("document.querySelectorAll('.collapsed-group').length === 0")
         print(json.dumps({"stepped": True}), flush=True)
     finally:
         window.destroy()

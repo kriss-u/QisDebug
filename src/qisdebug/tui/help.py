@@ -33,6 +33,7 @@ SHORTCUT_GROUPS = (
         ("Shift+arrows", "Scroll the circuit"),
         ("p / P", "Next or previous circuit"),
         ("f", "Fold or unfold the current function"),
+        ("Shift+F", "Fold or unfold all groups in the circuit"),
         ("d / z", "Toggle Qiskit's drawing or enlarge the circuit"),
     )),
     ("Findings and runs", (

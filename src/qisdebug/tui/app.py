@@ -125,6 +125,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         Binding("p", "program(1)", "circuit", key_display="p P"),
         Binding("P", "program(-1)", "previous circuit", show=False),
         Binding("f", "fold", "fold"),
+        Binding("F,shift+f", "fold(True)", "fold all"),
         Binding("z", "zoom", "full screen"),
         Binding("shift+left", "scroll_circuit(-4, 0)", "scroll circuit", show=False),
         Binding("shift+right", "scroll_circuit(4, 0)", "scroll circuit right", show=False),
@@ -748,22 +749,14 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         chosen = circuits[(index + direction) % len(circuits)]
         self._move_to(chosen.id, chosen.ops)
 
-    def action_fold(self) -> None:
-        """Fold (or unfold) the function group the cursor is in."""
-        if self.shown.cursor is None:
+    def action_fold(self, all_groups: bool = False) -> None:
+        """Toggle folding for the current group or the whole circuit."""
+        cursor = self.shown.cursor
+        view = self.shown.views.get(cursor.program) if cursor else None
+        if cursor is None or view is None:
             return
-        view = self.shown.views.get(self.shown.cursor.program)
-        if view is None:
-            return
-        index = max(self.shown.cursor.upto - 1, 0)
-        number = next(
-            (n for n, s in enumerate(diagram.segments(view)) if s.op_start <= index <= s.op_end),
-            None,
-        )
-        if number is None:
-            return
-        folded = self.shown.folded.setdefault(self.shown.cursor.program, set())
-        folded.symmetric_difference_update({number})
+        folded = self.shown.folded.setdefault(cursor.program, set())
+        diagram.toggle_folds(view, cursor.upto, folded, all_groups=all_groups)
         self._draw_circuit()
 
     def action_tab(self, tab: str) -> None:

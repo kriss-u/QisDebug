@@ -139,6 +139,12 @@ def test_arrows_move_between_visible_circuit_items(tmp_path: Path) -> None:
             assert app.shown.cursor.upto == expected
         await pilot.press("f", "left")
         assert app.shown.cursor.upto == 3
+        await pilot.press("F")
+        assert app.shown.cursor.upto == 3
+        assert app.shown.folded[app.shown.cursor.program] == {0, 1, 2, 3}
+        await pilot.press("right", "shift+f")
+        assert app.shown.cursor.upto == 13
+        assert not app.shown.folded[app.shown.cursor.program]
 
     _drive(app, steps)
 

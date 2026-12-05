@@ -55,6 +55,7 @@ function Shortcuts() {
     [["←", "→"], "Step through instructions"],
     [["↑", "↓"], "Jump between source lines"],
     [["[", "]"], "Jump between functions"],
+    [["Shift+F"], "Fold or unfold all groups in the circuit"],
     [["Home", "End"], "Start or end of the circuit"],
     [["Page Up", "Page Down"], "Scroll the source"],
   ];
@@ -726,6 +727,11 @@ function App({ api, preference }) {
     return { ...all, [program]: next };
   });
 
+  const toggleAllGroups = (program, groups) => setCollapsed((all) => {
+    const next = all[program]?.size === groups.length ? new Set() : new Set(groups.keys());
+    return { ...all, [program]: next };
+  });
+
   const rerun = () => {
     setBusy(true);
     setMessage(null);
@@ -739,6 +745,11 @@ function App({ api, preference }) {
       if (comparing || document.querySelector(".shortcut-dialog[open]") || !cursor || !view || view.error
           || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
       if (event.key === "Escape" && full) { setFull(false); return; }
+      if (event.key === "F" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        if (!event.repeat) toggleAllGroups(cursor.program, view.groups);
+        return;
+      }
       const n = ops.length;
       const code = document.querySelector(".source .code");
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {

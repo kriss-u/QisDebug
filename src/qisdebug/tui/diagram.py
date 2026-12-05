@@ -170,6 +170,22 @@ def segments(view: ProgramView) -> list[Segment]:
     return found
 
 
+def toggle_folds(view: ProgramView, upto: int, folded: set[int], *, all_groups: bool) -> None:
+    """Toggle the group at the cursor, or fold every group until all are folded."""
+    groups = segments(view)
+    if all_groups:
+        if len(folded) == len(groups):
+            folded.clear()
+        else:
+            folded.update(range(len(groups)))
+        return
+    index = max(upto - 1, 0)
+    for number, group in enumerate(groups):
+        if group.op_start <= index <= group.op_end:
+            folded.symmetric_difference_update({number})
+            return
+
+
 class Wires(NamedTuple):
     """Wire labels and the destination row and local index of each classical bit."""
 

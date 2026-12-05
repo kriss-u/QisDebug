@@ -63,9 +63,8 @@ FINDING_FILL = {
     "warning": Style(color="#ffffff", bgcolor="#86560c", bold=True, dim=False),
 }
 ROWS_PER_QUBIT = 3
-XOR_TARGET = "⊕"
+XOR_TARGET = "⨁"
 CONTROL_MARK = "⬤"
-XOR_WIDTH = 5
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
 MARKS = frozenset({CONTROL_MARK, XOR_TARGET, "×", "░"})
 FOLD = "▒"
@@ -270,8 +269,6 @@ def _boxed(text: str) -> bool:
 
 def _drawn_width(text: str) -> int:
     """Return the cells ``text`` needs: a box adds a border and a space on each side."""
-    if text == XOR_TARGET:
-        return XOR_WIDTH
     return len(text) + (4 if _boxed(text) else 2)
 
 
@@ -443,11 +440,7 @@ def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: st
     """Append one column's three rows for qubit ``q``: what is on it, and links above and below."""
     mark, up, down, double = cell
     top, wire, bottom = rows[3 * q : 3 * q + 3]
-    if mark == XOR_TARGET:
-        _put(top, "╭─┼─╮" if up else "╭─┬─╮", width, " ", (style, ""))
-        _put(wire, "┼─┼─┼", width, WIRE, (style, style))
-        _put(bottom, "╰─┼─╯" if down else "╰─┴─╯", width, " ", (style, ""))
-    elif mark is not None and _boxed(mark):
+    if mark is not None and _boxed(mark):
         edges = _box_edges(mark, width, up, down, double)
         _put(top, edges[0], width, " ", (style, ""))
         left = (width - len(mark) - 4) // 2
@@ -457,7 +450,8 @@ def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: st
         _put(bottom, edges[1], width, " ", (style, ""))
     else:
         if mark is not None:
-            _put(wire, mark, width, WIRE, (style, style))
+            glyph_style = f"{style} bold".strip() if mark == XOR_TARGET else style
+            _put(wire, mark, width, WIRE, (glyph_style, style))
         elif up and down:
             _put(wire, "╫" if double else "┼", width, WIRE, (style, style))
         else:
@@ -535,7 +529,7 @@ def _fill_gate_wire(
     fill: Style,
 ) -> None:
     row, mark, destination = wire
-    boxed = mark == XOR_TARGET or (bool(mark) and _boxed(mark))
+    boxed = bool(mark) and _boxed(mark)
     width = _drawn_width(mark) if boxed else 3
     if mark and set(mark) == {FOLD}:
         width = item.width

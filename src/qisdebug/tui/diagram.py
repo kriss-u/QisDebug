@@ -64,8 +64,9 @@ FINDING_FILL = {
 }
 ROWS_PER_QUBIT = 3
 XOR_TARGET = "⊕"
+CONTROL_MARK = "●"
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
-MARKS = frozenset({"■", XOR_TARGET, "×", "░"})
+MARKS = frozenset({CONTROL_MARK, XOR_TARGET, "×", "░"})
 FOLD = "▒"
 
 
@@ -105,8 +106,8 @@ def _controls(op: OpView) -> int:
 
 
 def _controlled(op: OpView, controls: int, bindings: Bindings) -> dict[int, str]:
-    """Return a controlled gate's cells: ``■`` on each control, the base gate on the targets."""
-    drawn = {q: "■" for q in op.qubits[:controls]}
+    """Mark each control with a filled circle and each target with the base gate."""
+    drawn = {q: CONTROL_MARK for q in op.qubits[:controls]}
     if op.name.startswith(("mc", "c3", "c4")):
         base = op.name.lstrip("mc0123456789")
     elif op.name[:controls] == "c" * controls:
@@ -117,7 +118,7 @@ def _controlled(op: OpView, controls: int, bindings: Bindings) -> dict[int, str]
         if base in NOT_TARGETS:
             drawn[q] = XOR_TARGET
         elif base == "z" and not op.params:
-            drawn[q] = "■"
+            drawn[q] = CONTROL_MARK
         else:
             drawn[q] = FIXED.get(base) or _label(base, op.params, bindings)
     return drawn

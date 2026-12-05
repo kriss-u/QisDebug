@@ -26,12 +26,19 @@ def test_cx_xor_target_joins_its_control_wire(control: int, target: int) -> None
     view = _view([_op(0, "cx", [control, target], "")], [])
     rows = diagram.draw(view, 1, 60)
     control_row, target_row = 3 + 3 * control, 3 + 3 * target
-    center = rows[control_row].plain.index("■")
+    center = rows[control_row].plain.index("●")
     assert rows[target_row].plain[center - 1:center + 2] == "─⊕─"
     edge = target_row - 1 if control < target else target_row + 1
     assert rows[edge].plain[center] == "│"
     for row in range(min(control_row, edge) + 1, max(control_row, edge)):
         assert rows[row].plain[center] in {"│", "┼"}
+
+
+def test_cz_uses_filled_circles_on_both_wires() -> None:
+    """Both marks in the CZ are round and aligned with their connecting wire."""
+    rows = diagram.draw(_view([_op(0, "cz", [0, 2], "")], []), 1, 60)
+    center = rows[3].plain.index("●")
+    assert rows[6].plain[center] == "┼" and rows[9].plain[center] == "●"
 
 
 def test_cursor_fills_only_the_gate_at_the_current_instruction() -> None:
@@ -60,14 +67,14 @@ def test_cursor_fills_the_whole_controlled_phase_gate() -> None:
     console = Console()
     left = rows[3].plain.index("┤")
     right = rows[3].plain.index("├") + 1
-    assert "p(π/2)" in rows[3].plain and "■" in rows[9].plain and "┼" in rows[6].plain
+    assert "p(π/2)" in rows[3].plain and "●" in rows[9].plain and "┼" in rows[6].plain
     for row in rows[2:5]:
         assert all(
             row.get_style_at_offset(console, cell).bgcolor == diagram.CURSOR_FILL.bgcolor
             for cell in range(left, right)
         )
         assert row.get_style_at_offset(console, right).bgcolor is None
-    center = rows[9].plain.index("■")
+    center = rows[9].plain.index("●")
     for row in rows[5:10]:
         assert all(
             row.get_style_at_offset(console, cell).bgcolor == diagram.CURSOR_FILL.bgcolor

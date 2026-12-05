@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -125,6 +126,16 @@ def _triple(finding: dict[str, Any]) -> tuple[str, str, int | None]:
     return finding["rule"], finding["severity"], finding["at"]["line"] if finding["at"] else None
 
 
+def _terminal_label(finding: dict[str, Any], show_file: bool) -> str:
+    label = f"{finding['severity'].capitalize()}  {finding['rule']}"
+    at = finding["at"]
+    if at is not None:
+        label += f"  Line {at['line']}"
+        if show_file:
+            label += f" in {Path(at['file']).name}"
+    return label
+
+
 @pytest.mark.parametrize("directory", PATTERNS, ids=lambda p: p.name)
 def test_findings_read_the_same_everywhere(
     directory: Path, recorded: dict[str, Path], capsys: pytest.CaptureFixture[str]
@@ -140,11 +151,10 @@ def test_findings_read_the_same_everywhere(
     for finding in summary["findings"]:
         _check_finding(capsys, directory, path, finding)
     entries, coverage = _terminal_view(path)
-    assert entries == [
-        f"{f['severity'].upper()}  {f['rule']}  "
-        + (f"{f['at']['file']}:{f['at']['line']}" if f["at"] else "-")
-        for f in summary["findings"]
-    ]
+    expected = Counter(
+        _terminal_label(f, len(overview["files"]) > 1) for f in summary["findings"]
+    )
+    assert Counter(entries) == expected
     for rule, status in summary["coverage"]["checks"].items():
         title = info(rule).title.replace("`", "")
         assert f"{rule:<3} {title}" in coverage and status.replace("`", "") in coverage

@@ -228,6 +228,14 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if not isinstance(self.screen, ShortcutsScreen):
             self.push_screen(ShortcutsScreen())
 
+    def action_show_help_panel(self) -> None:
+        """Open the same shortcuts popup from the command palette's Keys entry."""
+        screen = self.screen
+        if isinstance(screen, ComparisonScreen):
+            screen.action_shortcuts()
+        else:
+            self.action_show_shortcuts()
+
     @work(thread=True, exclusive=True, group="load")
     def _load(self) -> None:
         """Show the run as it is, then again once its analysis has finished."""

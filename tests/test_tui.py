@@ -392,6 +392,22 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
     _drive(app, steps)
 
 
+def test_keys_from_the_command_palette_dismisses_with_escape(runs: dict[str, Path]) -> None:
+    """The palette's Keys command uses the same popup as the status bar."""
+    app = QisDebugApp(runs["buggy"])
+
+    async def steps(pilot: Pilot[None]) -> None:
+        before = app.screen
+        await pilot.press("ctrl+p", "k", "e", "y", "s")
+        await pilot.pause(0.2)
+        await pilot.press("enter")
+        assert isinstance(app.screen, ShortcutsScreen)
+        await pilot.press("escape")
+        assert app.screen is before
+
+    _drive(app, steps)
+
+
 def test_source_edits_offer_rerun_in_both_interfaces(tmp_path: Path) -> None:
     """Editing the script prompts a rerun and the prompt clears after recording the edit."""
     script = tmp_path / "experiment.py"

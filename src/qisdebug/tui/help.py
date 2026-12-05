@@ -71,26 +71,24 @@ RESIZE_ACTIONS = {
 }
 
 
-def _action_text(key: str, label: str, action: str | None) -> Text:
+def _action_text(key: str, label: str, action: str | None, key_style: Style) -> Text:
     if action is not None:
-        text = Text.assemble((f"[{key}]", "bold cyan"), f" {label}")
+        text = Text.assemble((f"[{key}]", key_style), f" {label}")
         text.stylize(Style(meta={"@click": action}))
         return text
     text = Text()
-    text.append("[", style="bold cyan")
+    text.append("[", style=key_style)
     for character in key:
-        text.append(character, style=Style(
-            color="cyan", bold=True, meta={"@click": RESIZE_ACTIONS[character]}
-        ))
-    text.append("]", style="bold cyan")
+        text.append(character, style=key_style + Style(meta={"@click": RESIZE_ACTIONS[character]}))
+    text.append("]", style=key_style)
     text.append(f" {label}")
     return text
 
 
-def _action_rows(actions: tuple[FooterAction, ...], width: int) -> list[Text]:
+def _action_rows(actions: tuple[FooterAction, ...], width: int, key_style: Style) -> list[Text]:
     rows: list[Text] = []
     for key, label, action in actions:
-        entry = _action_text(key, label, action)
+        entry = _action_text(key, label, action, key_style)
         if not rows or len(rows[-1]) + len(entry) + 2 > width:
             rows.append(entry)
         else:
@@ -103,8 +101,13 @@ class QuickActions(Static):
     """The primary shortcuts and click targets at the foot of the terminal."""
 
     ALLOW_SELECT = False
+    COMPONENT_CLASSES = {"quick-actions--key"}
     DEFAULT_CSS = """
-    QuickActions { height: auto; padding: 0 1; background: $panel; color: $foreground; }
+    QuickActions { height: auto; padding: 0 1; background: $primary 22%; color: $foreground; }
+    QuickActions > .quick-actions--key { color: $text-primary; text-style: bold; }
+    QuickActions:light > .quick-actions--key { color: $primary; }
+    QuickActions:ansi { background: ansi_blue; color: ansi_bright_white; }
+    QuickActions:ansi > .quick-actions--key { color: ansi_bright_cyan; }
     """
 
     def __init__(
@@ -112,9 +115,17 @@ class QuickActions(Static):
         help_actions: tuple[FooterAction, ...] = HELP_ACTIONS,
     ) -> None:
         super().__init__(id="quick-actions")
+        self.auto_links = False
         self.actions = actions
         self.help_actions = help_actions
         self.available_width = 0
+
+    def on_mount(self) -> None:
+        """Refresh the rendered keys when the app changes color modes."""
+        self.watch(self.app, "theme", self._theme_changed, init=False)
+
+    def _theme_changed(self) -> None:
+        self.call_after_refresh(self._render_actions)
 
     def on_resize(self, event: Resize) -> None:
         """Keep each shortcut together when the status bar needs another row."""
@@ -122,8 +133,15 @@ class QuickActions(Static):
         if width <= 0 or self.available_width == width:
             return
         self.available_width = width
-        left = _action_rows(self.actions, width)
-        right = _action_rows(self.help_actions, width)
+        self._render_actions()
+
+    def _render_actions(self) -> None:
+        width = self.available_width
+        if width <= 0:
+            return
+        key_style = self.get_component_rich_style("quick-actions--key", partial=True)
+        left = _action_rows(self.actions, width, key_style)
+        right = _action_rows(self.help_actions, width, key_style)
         if left and right and len(left[-1]) + len(right[0]) + 4 <= width:
             last = left[-1]
             first = right.pop(0)

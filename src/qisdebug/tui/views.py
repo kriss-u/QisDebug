@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import io
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
-from rich.console import Console
+from rich.cells import cell_len, set_cell_size
+from rich.console import Console, ConsoleOptions, RenderableType
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
@@ -168,9 +170,14 @@ def no_findings(overview: Overview) -> str:
 
 
 def state_text(view: StateView, program: Program | None = None) -> str:
-    """Return the state pane's table as plain text, as it is drawn."""
-    console = Console(width=120, no_color=True, record=True, file=io.StringIO())
-    console.print(state(view, program))
+    """Copy the state with full basis labels and qubit order."""
+    output = state(view, program)
+    width = 120
+    if isinstance(output, _StateOutput):
+        output.abbreviate = False
+        width = max(width, cell_len(" ".join(output.labels)) + 48)
+    console = Console(width=width, no_color=True, record=True, file=io.StringIO())
+    console.print(output)
     return console.export_text()
 
 
@@ -338,39 +345,114 @@ def comparison(diff: RunDiff, started_a: float, other: tuple[str | None, float])
     return text
 
 
-def _qubit_order(labels: list[str]) -> str:
-    """Return the qubit order of a basis label, as the window's axis shows it."""
-    return f"|{labels[-1]} … {labels[0]}⟩" if len(labels) > 6 else f"|{' '.join(reversed(labels))}⟩"
+def _middle(text: str, width: int) -> str:
+    """Fit text by keeping its beginning and end on either side of an ellipsis."""
+    if cell_len(text) <= width:
+        return text
+    if width < 3:
+        return "…" if width else ""
+    left = width // 2
+    start = set_cell_size(text, left).rstrip()
+    end = set_cell_size(text[::-1], width - left - 1)[::-1].lstrip()
+    return f"{start}…{end}"
 
 
-def state(view: StateView | None, program: Program | None = None) -> Table | Text:
+def _edge_labels(labels: Iterable[str], width: int) -> list[str]:
+    """Take complete qubit names from one end of the basis order."""
+    shown: list[str] = []
+    for label in labels:
+        width -= cell_len(label) + bool(shown)
+        if width < 0:
+            break
+        shown.append(label)
+    return shown
+
+
+def _qubit_order(labels: list[str], width: int | None) -> str:
+    """Keep as many whole names as fit at both ends of the basis order."""
+    order = labels[::-1]
+    full = " ".join(order)
+    if width is None or cell_len(full) + 2 <= width:
+        return f"|{full}⟩"
+    room = max(width - 5, 0)
+    left = _edge_labels(order, (room + 1) // 2)
+    right = _edge_labels(reversed(order), room - cell_len(" ".join(left)))
+    if left and right:
+        return f"|{' '.join(left)} … {' '.join(reversed(right))}⟩"
+    return f"|{_middle(full, max(width - 2, 0))}⟩"
+
+
+def _probability(probability: float, width: int) -> Text:
+    filled = round(probability * width)
+    out = Text("█" * filled, style="cyan")
+    out.append("░" * (width - filled), style="dim")
+    out.append(f" {probability:.3f}" if width else f"{probability:.3f}")
+    return out
+
+
+def _amplitudes(view: StateView, width: int, abbreviate: bool) -> Table:
+    values = [f"{a.magnitude:.3f} ∠ {phase_label(a.phase)}" for a in view.top]
+    value_width = max(9, max(map(len, values), default=0))
+    basis_size = max(5, max((len(a.basis) + 2 for a in view.top), default=0))
+    stacked = width < value_width + min(basis_size, 9) + 15
+    table = Table(box=None, pad_edge=False, expand=False)
+    table.add_column("basis", style="bold", no_wrap=True)
+    if stacked:
+        table.add_column("p / amplitude")
+        room = width - max(value_width, 13) - 2
+        for amplitude, value in zip(view.top, values):
+            basis = _middle(amplitude.basis, max(room - 2, 1))
+            table.add_row(f"|{basis}⟩", Text(f"{amplitude.probability:.3f}\n{value}"))
+        return table
+    reserved = min(basis_size, max(9, width // 3)) if abbreviate else basis_size
+    bars = min(BAR_WIDTH, max(width - reserved - value_width - 10, 0))
+    room = width - value_width - max(11, bars + 6) - 4
+    table.add_column("probability", no_wrap=True)
+    table.add_column("amplitude", justify="right", style="dim", no_wrap=True)
+    for amplitude, value in zip(view.top, values):
+        basis = _middle(amplitude.basis, max(room - 2, 1)) if abbreviate else amplitude.basis
+        table.add_row(f"|{basis}⟩", _probability(amplitude.probability, bars), value)
+    return table
+
+
+def _marginals(view: StateView, labels: list[str]) -> Table:
+    table = Table(box=None, pad_edge=False)
+    table.add_column("qubit", style="bold")
+    table.add_column("P(1)", no_wrap=True)
+    table.add_column("|r|", style="dim")
+    for qubit, (x, y, z) in enumerate(view.bloch):
+        length = (x * x + y * y + z * z) ** 0.5
+        note = "" if length > 0.99 else "  entangled or mixed"
+        table.add_row(labels[qubit], f"{(1 - z) / 2:.3f}", f"{length:.2f}{note}")
+    return table
+
+
+@dataclass
+class _StateOutput:
+    view: StateView
+    labels: list[str]
+    abbreviate: bool = True
+
+    def __rich_console__(
+        self, console: Console, options: ConsoleOptions
+    ) -> Iterable[RenderableType]:
+        del console
+        width = options.max_width
+        yield Text(_qubit_order(self.labels, width if self.abbreviate else None), style="bold")
+        yield _amplitudes(self.view, width, self.abbreviate)
+        if self.view.bloch:
+            yield Text("")
+            yield _marginals(self.view, self.labels)
+
+
+def state(view: StateView | None, program: Program | None = None) -> _StateOutput | Text:
     """Return the state after the cursor: top amplitudes as bars, then each qubit's P(1)."""
     if view is None:
         return Text("Computing the state…", style="dim")
     if view.skipped:
         return Text(f"State not computed: {view.skipped}", style="dim")
     labels = qubit_labels(view.num_qubits or len(view.bloch), program.qregs if program else ())
-    table = Table(box=None, pad_edge=False, show_edge=False, expand=False)
-    table.add_column(_qubit_order(labels), style="bold")
-    table.add_column("probability", no_wrap=True)
-    table.add_column("amplitude", justify="right", style="dim")
-    for amplitude in view.top:
-        filled = round(amplitude.probability * BAR_WIDTH)
-        probability = Text("█" * filled, style="cyan")
-        probability.append("░" * (BAR_WIDTH - filled), style="dim")
-        probability.append(f" {amplitude.probability:.3f}")
-        table.add_row(
-            f"|{amplitude.basis}⟩",
-            probability,
-            f"{amplitude.magnitude:.3f} ∠ {phase_label(amplitude.phase)}",
-        )
-    if view.bloch:
-        table.add_row("", "", "")
-        for qubit, (x, y, z) in enumerate(view.bloch):
-            length = (x * x + y * y + z * z) ** 0.5
-            note = "" if length > 0.99 else "  entangled or mixed"
-            table.add_row(labels[qubit], f"P(1) = {(1 - z) / 2:.3f}", f"|r| = {length:.2f}{note}")
-    return table
+    return _StateOutput(view, labels)
 
 
 def status(

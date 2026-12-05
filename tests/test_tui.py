@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import io
+import re
 import shutil
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -24,7 +26,7 @@ from textual.worker import WorkerCancelled
 from qisdebug import tui
 from qisdebug.core import drawings, query, viewer
 from qisdebug.core.model import Program, Register
-from qisdebug.core.query import OpGroup, OpView, ProgramView
+from qisdebug.core.query import Amplitude, OpGroup, OpView, ProgramView, StateView
 from qisdebug.gui.bridge import Bridge
 from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
@@ -188,6 +190,27 @@ def test_named_circuit_draws_classical_registers_and_local_measurement_indices()
     assert [cell for cell in rows[13].split() if cell.isdigit()] == ["2", "0"]
     assert rows[16].split() == ["1"]
     assert all("═" in rows[i] for i in (12, 15))
+
+
+def test_wide_state_abbreviates_basis_labels_and_preserves_copy() -> None:
+    """Narrow panes show both ends of basis kets alongside probabilities and phases."""
+    bits = "1110" + "01" * 14 + "0001"
+    measured = StateView(
+        program="p", upto_op=1, num_qubits=len(bits),
+        top=[Amplitude(basis=bits, magnitude=1, phase=0, probability=1)],
+    )
+    program = Program(id="p", num_qubits=len(bits), num_clbits=0, qregs=[
+        Register(name="search", bits=list(range(18))),
+        Register(name="flag", bits=list(range(18, len(bits)))),
+    ])
+    for width in (24, 46, 65):
+        output = io.StringIO()
+        Console(width=width, file=output).print(views.state(measured, program))
+        lines = output.getvalue().splitlines()
+        assert "flag₁₇" in lines[0] and "search₀" in lines[0] and "…" in lines[0]
+        assert re.search(r"\|11[01]*…[01]*01⟩", output.getvalue())
+        assert "1.000" in output.getvalue() and "∠ 0" in output.getvalue()
+    assert f"|{bits}⟩" in views.state_text(measured, program)
 
 
 @pytest.fixture(scope="module", name="runs")

@@ -118,9 +118,14 @@ def header(overview: Overview) -> Text:
     elif overview.analysis.state == "failed":
         text.append(f"analysis failed: {overview.analysis.error or ''}", style="bold red")
     else:
-        problems = f"{overview.problems} problem{'' if overview.problems == 1 else 's'}"
-        warnings = f"{overview.warnings} warning{'' if overview.warnings == 1 else 's'}"
-        text.append(f"{problems}, {warnings}", style="bold red" if overview.problems else "green")
+        if overview.problems:
+            text.append(_plural(overview.problems, "problem"), style=SEVERITY_STYLE["problem"])
+        if overview.warnings:
+            if overview.problems:
+                text.append(", ")
+            text.append(_plural(overview.warnings, "warning"), style=SEVERITY_STYLE["warning"])
+        if not overview.problems and not overview.warnings:
+            text.append("No findings", style="green")
         if overview.ignored:
             text.append(f", {overview.ignored} ignored", style="dim")
     return text

@@ -290,7 +290,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
         seen["circuit"] = _circuit(app)
 
     _drive(app, steps)
-    assert "1 problem, 0 warnings" in seen["top"]
+    assert "1 problem" in seen["top"] and "warnings" not in seen["top"]
     assert "Problem  S1  Line 16" in seen["findings"]
     assert seen["finding_line"] == "16"
     assert seen["severities"] == "{16: 'problem'}"
@@ -345,7 +345,7 @@ def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
 
     _drive(app, steps)
     assert "Finding gone: S1 buggy.py:16" in seen["comparison"]
-    assert "fixed.py" in seen["top"] and "0 problems" in seen["top"]
+    assert "fixed.py" in seen["top"] and "No findings" in seen["top"]
 
 
 def test_opens_before_analysis_and_fills_in(runs: dict[str, Path], tmp_path: Path) -> None:

@@ -20,7 +20,7 @@ from _helpers import CORPUS, record_script, unanalysed_copy
 from rich.console import Console
 from textual.geometry import Region
 from textual.pilot import Pilot
-from textual.widgets import OptionList, Static, TabbedContent
+from textual.widgets import OptionList, Static, TabbedContent, Tabs
 from textual.worker import WorkerCancelled
 
 from qisdebug import tui
@@ -629,6 +629,8 @@ def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> N
 
     async def steps(pilot: Pilot[None]) -> None:
         tabs = app.query_one("#tabs", TabbedContent)
+        tab_bar = tabs.query_one(Tabs)
+        bar_background = tab_bar.styles.background
         await pilot.click("#finding-list", offset=(5, 2))
         await _settle(app, pilot)
         assert app.focused is None
@@ -639,9 +641,16 @@ def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> N
         assert app.focused is tabs.get_tab("findings")
         await pilot.press("tab")
         assert tabs.active == "findings" and app.focused is tabs.get_tab("coverage")
+        await pilot.hover(tabs.get_tab("runs"))
+        for name in ("findings", "coverage", "runs"):
+            tab = tabs.get_tab(name)
+            background = app.screen.get_style_at(tab.region.x + 1, tab.region.y).bgcolor
+            assert (background != tab_bar.rich_style.bgcolor) == (name == "coverage")
+        assert tab_bar.styles.background == bar_background
         await pilot.press("enter")
         await _settle(app, pilot)
         assert app.focused is app.query_one("#coverage-list")
+        assert tab_bar.styles.background == bar_background
         await pilot.press("tab")
         assert app.focused is tabs.get_tab("runs")
         assert tabs.active == "coverage"

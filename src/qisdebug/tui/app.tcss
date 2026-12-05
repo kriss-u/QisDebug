@@ -17,10 +17,11 @@ Screen.compact-panes #right { width: 40fr; }
 .divider:hover { background: $panel-lighten-3; }
 .divider.dragging { background: $accent; }
 #tabs { height: 1fr; }
+#tabs Tabs { background: $panel; }
 #tabs ContentTab { padding: 0 0 0 1; background: $panel; color: $foreground 75%; }
-#tabs ContentTab:hover { background: $primary 16%; color: $foreground; }
-#tabs ContentTab.-active { background: $primary 36%; color: $foreground; text-style: bold; }
-#tabs ContentTab:focus { background: $primary 55%; color: $foreground; text-style: bold underline; }
+#tabs ContentTab:hover { color: $foreground; }
+#tabs ContentTab.-active { color: $foreground; text-style: bold; }
+#tabs ContentTab:focus { background: $primary 55%; color: $foreground; text-style: bold; }
 #tabs Underline > .underline--bar { color: $primary; background: $panel; }
 #finding-list { height: 1fr; min-height: 4; }
 #detail-box { height: 1fr; padding: 0 1; }
@@ -42,7 +43,7 @@ Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #state-box { height: 1fr; padding: 0 1; }
 #state-toolbar { height: 1; padding: 0 1; background: $panel; }
 #state-title { width: 1fr; height: 1; }
-#tabs:focus-within Tabs, #middle:focus-within #source-head, #state-toolbar:focus-within { background: $primary 24%; }
+#middle:focus-within #source-head, #state-toolbar:focus-within { background: $primary 24%; }
 #circuit:focus, #state-box:focus { background: $primary 16%; }
 #status { width: 1fr; height: 1; padding: 0 1; }
 OptionList { border: none; }

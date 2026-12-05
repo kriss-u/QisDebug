@@ -101,7 +101,7 @@ def test_runs_watch_open_and_compare(runs: dict[str, Path]) -> None:
     api = Bridge(runs["p01"])
     listed = api.runs()
     assert {r["id"] for r in listed["runs"]} == {query.run_id(p) for p in runs.values()}
-    assert api.watch_runs() == {"newer": []}
+    assert api.watch_runs() == {"newer": [], "source_changed": False}
     diff = api.compare(query.run_id(runs["p01_fixed"]))
     assert diff["findings_only_in_a"] == ["S1 buggy.py:16"]
     opened = api.open_run(query.run_id(runs["p13"]))

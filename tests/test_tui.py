@@ -443,26 +443,25 @@ def test_source_edits_offer_rerun_in_both_interfaces(tmp_path: Path) -> None:
 def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
     """In the runs tab, c compares the highlighted run and Enter opens it."""
     app = QisDebugApp(runs["buggy"])
-    seen: dict[str, str] = {}
-    fixed = query.run_id(runs["fixed"])
 
     async def steps(pilot: Pilot[None]) -> None:
         await pilot.press("3")
         listed = app.query_one("#run-list", OptionList)
+        current = [row.split()[0] for row in _options(listed) if "Currently open" in row]
+        assert current == ["buggy.py"]
         listed.focus()
-        listed.highlighted = next(
-            i for i in range(listed.option_count) if listed.get_option_at_index(i).id == fixed
-        )
+        listed.highlighted = listed.get_option_index(query.run_id(runs["fixed"]))
         await pilot.press("c")
         await _settle(app, pilot)
-        seen["comparison"] = _text(app, "#comparison")
+        assert "Finding gone: S1 buggy.py:16" in _text(app, "#comparison")
         await pilot.press("enter")
         await _settle(app, pilot)
-        seen["top"] = _text(app, "#top")
+        current = [row.split()[0] for row in _options(listed) if "Currently open" in row]
+        assert current == ["fixed.py"]
+        top = _text(app, "#top")
+        assert "fixed.py" in top and "No findings" in top
 
     _drive(app, steps)
-    assert "Finding gone: S1 buggy.py:16" in seen["comparison"]
-    assert "fixed.py" in seen["top"] and "No findings" in seen["top"]
 
 
 def test_opens_before_analysis_and_fills_in(runs: dict[str, Path], tmp_path: Path) -> None:

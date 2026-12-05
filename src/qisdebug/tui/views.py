@@ -299,7 +299,7 @@ def run_label(summary: RunSummary, current: bool, baseline: bool = False) -> Tex
     text = Text()
     text.append(summary.script or "(no script)", style="bold")
     if current:
-        text.append("  open", style="bold cyan")
+        text.append("  Currently open", style="bold cyan")
     if baseline:
         text.append("  baseline", style="bold")
     text.append(f"  {ago_text(summary.started)}", style="dim")

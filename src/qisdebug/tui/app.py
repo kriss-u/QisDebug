@@ -49,7 +49,6 @@ from .source import SourceTabs, SourceView
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
 
-
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
 
 
@@ -456,6 +455,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.query_one("#state", Static).update(views.state(found, view.program if view else None))
         self.query_one("#copy-state", panes.CopyAction).display = True
 
+    @on(CircuitView.Resized)
     def _draw_circuit(self) -> None:
         """Draw the circuit at the cursor, fitted to the pane's width."""
         if self.shown.cursor is None or self.shown.overview is None:
@@ -508,10 +508,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             shown = Text(str(error), style="yellow")
         self.call_from_thread(self.query_one("#circuit", CircuitView).show, list(shown.split("\n")))
 
-    @on(CircuitView.Resized)
-    def _circuit_resized(self) -> None:
-        """Fit the circuit to its pane's new width."""
-        self._draw_circuit()
+    @on(CircuitView.Picked, "#circuit")
+    def _gate_picked(self, event: CircuitView.Picked) -> None:
+        if self.shown.cursor is not None:
+            self._move_to(self.shown.cursor.program, event.upto)
 
     @on(CircuitView.Sideways)
     def _scrolled_sideways(self, event: CircuitView.Sideways) -> None:

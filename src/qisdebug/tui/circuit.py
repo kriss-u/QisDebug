@@ -16,6 +16,8 @@ from typing import ClassVar
 from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.events import (
+    Click,
+    MouseMove,
     MouseScrollDown,
     MouseScrollLeft,
     MouseScrollRight,
@@ -27,7 +29,7 @@ from textual.message import Message
 from textual.strip import Strip
 from textual.widget import Widget
 
-from .diagram import ROWS_PER_QUBIT
+from .diagram import GATE_STEP, ROWS_PER_QUBIT
 
 SIDEWAYS_STEP = 4
 
@@ -51,12 +53,26 @@ class CircuitView(Widget):
     class Resized(Message):
         """The pane's width changed, so the drawing has to be fitted again."""
 
+    class Picked(Message):
+        """A click chose the state after a gate or folded group."""
+
+        def __init__(self, circuit: CircuitView, upto: int) -> None:
+            super().__init__()
+            self.circuit = circuit
+            self.upto = upto
+
+        @property
+        def control(self) -> CircuitView:
+            """The circuit that sent the message."""
+            return self.circuit
+
     def __init__(self, widget_id: str | None = None) -> None:
         super().__init__(id=widget_id)
         self.pinned: list[Text] = []
         self.body: list[Text] = []
         self.top = 0
         self.width_seen: int | None = None
+        self.can_pick = True
 
     def show(self, rows: list[Text], pinned: int = 0) -> None:
         """Show ``rows``, the first ``pinned`` of them fixed; the scroll position is kept."""
@@ -108,6 +124,17 @@ class CircuitView(Widget):
             self.width_seen = event.size.width
             self.post_message(self.Resized())
         self.top = min(self.top, self.max_top())
+
+    def on_click(self, event: Click) -> None:
+        """Select the instruction drawn at the clicked cell."""
+        upto = event.style.meta.get(GATE_STEP)
+        if event.button == 1 and self.can_pick and upto is not None:
+            self.post_message(self.Picked(self, upto))
+
+    def on_mouse_move(self, event: MouseMove) -> None:
+        """Use the action pointer over a selectable gate."""
+        over_gate = self.can_pick and GATE_STEP in event.style.meta
+        self.styles.pointer = "pointer" if over_gate else "default"
 
     def on_mouse_scroll_down(self, event: MouseScrollDown) -> None:
         """Scroll down, or right with Shift held."""

@@ -168,6 +168,7 @@ class ComparisonScreen(Screen[None]):
             title.append(f"  after {upto} of {side.length}", style="dim")
             self.query_one(f"#{name}-title", Static).update(title)
             pane = self.query_one(f"#{name}-circuit", CircuitView)
+            pane.can_pick = name == "after" or compared.aligned is None
             drawn = diagram.draw_window(
                 side.program, upto, max(pane.size.width, 40),
                 diagram.Options(side.target, light=not self.app.current_theme.dark),
@@ -224,6 +225,14 @@ class ComparisonScreen(Screen[None]):
             self._move((compared.before.length, compared.after.length))
         else:
             self._move((0, 0))
+
+    @on(CircuitView.Picked)
+    def _gate_picked(self, event: CircuitView.Picked) -> None:
+        """Choose a gate with the same alignment as keyboard stepping."""
+        if event.control.id == "after-circuit":
+            self.action_step(event.upto - self.uptos[1], 0)
+        else:
+            self.action_step(0, event.upto - self.uptos[0])
 
     def action_shortcuts(self) -> None:
         """Show the keys that apply to the comparison."""

@@ -77,6 +77,7 @@ LIGHT_FINDING_CURSOR_FILL = {
     "warning": Style(color="#604006", bgcolor="#f4d994", dim=False),
 }
 ROWS_PER_QUBIT = 3
+GATE_STEP = "gate_step"
 CONTROL_MARK = "●"
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
 MARKS = frozenset({CONTROL_MARK, "×", "░"})
@@ -524,15 +525,14 @@ def _draw_column(
         style = STYLE_LATER if row in upcoming else ""
         _draw_classical(rows, row, column.width, drawn.measurement, style)
     for item in placements:
-        fill = step.fill(item.indices)
-        if fill is not None:
-            _fill_gate(rows, column.width, item, drawn, fill)
+        style = Style(meta={GATE_STEP: item.indices.stop}) + step.fill(item.indices)
+        _style_gate(rows, column.width, item, drawn, style)
 
 
-def _fill_gate(
-    rows: list[Text], column_width: int, item: _Placement, drawn: _ColumnCells, fill: Style
+def _style_gate(
+    rows: list[Text], column_width: int, item: _Placement, drawn: _ColumnCells, style: Style
 ) -> None:
-    """Fill the gate outlines and the strip that joins their wire marks."""
+    """Give a gate and its connectors the same click target and highlight."""
     wire_count = len(rows) // ROWS_PER_QUBIT
     barrier = drawn.marks.get(item.rows.start) == "░"
     for wire in range(max(0, item.rows.start), min(wire_count, item.rows.stop)):
@@ -542,15 +542,15 @@ def _fill_gate(
         if barrier:
             if mark == "░":
                 for row in triplet:
-                    _fill_cells(row, column_width, 1, fill)
+                    _style_cells(row, column_width, 1, style)
             continue
         index = drawn.measurement[2] if drawn.measurement and wire == drawn.measurement[1] else None
-        _fill_gate_wire(triplet, column_width, item, (wire, mark, index), fill)
+        _style_gate_wire(triplet, column_width, item, (wire, mark, index), style)
 
 
-def _fill_gate_wire(
+def _style_gate_wire(
     rows: list[Text], column_width: int, item: _Placement, wire: tuple[int, str, int | None],
-    fill: Style,
+    style: Style,
 ) -> None:
     row, mark, destination = wire
     boxed = bool(mark) and _boxed(mark)
@@ -558,16 +558,16 @@ def _fill_gate_wire(
     if mark and set(mark) == {FOLD}:
         width = item.width
     if boxed or row > item.rows.start:
-        _fill_cells(rows[0], column_width, width, fill)
-    _fill_cells(rows[1], column_width, width, fill)
+        _style_cells(rows[0], column_width, width, style)
+    _style_cells(rows[1], column_width, width, style)
     if boxed or row + 1 < item.rows.stop or destination is not None:
         digits = len(str(destination)) if destination is not None else 0
-        _fill_cells(rows[2], column_width, max(width, digits), fill)
+        _style_cells(rows[2], column_width, max(width, digits), style)
 
 
-def _fill_cells(row: Text, column_width: int, width: int, fill: Style) -> None:
+def _style_cells(row: Text, column_width: int, width: int, style: Style) -> None:
     left = len(row) - column_width - 1 + (column_width - width) // 2
-    row.stylize(fill, left, left + width)
+    row.stylize(style, left, left + width)
 
 
 def _segment_spans(columns: list[Column]) -> list[tuple[int, int]]:

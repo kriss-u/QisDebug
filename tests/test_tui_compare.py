@@ -13,6 +13,7 @@ from textual.widgets import Static
 from qisdebug.core import analyzer
 from qisdebug.core.config import Config
 from qisdebug.tui.app import QisDebugApp
+from qisdebug.tui.circuit import CircuitView
 from qisdebug.tui.compare import ComparisonScreen
 from qisdebug.tui.help import ShortcutsScreen
 
@@ -55,6 +56,12 @@ def test_c_opens_both_circuits_and_steps_them_together(edited: Path) -> None:
         await pilot.press("shift+left")
         await _settle(app, pilot)
         seen["alone"] = screen.uptos
+        assert screen.compared.aligned is not None
+        right = screen.query_one("#after-circuit", CircuitView)
+        first_gate = right.body[1].plain.index("┤ x ├") + 2
+        origin = right.content_region.offset - right.region.offset
+        await pilot.click(right, offset=origin + (first_gate, len(right.pinned) + 1 - right.top))
+        assert screen.uptos == (screen.compared.aligned[1], 1)
         await pilot.press("escape")
         await _settle(app, pilot)
         seen["back"] = isinstance(app.screen, ComparisonScreen)

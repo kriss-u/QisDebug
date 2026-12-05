@@ -20,7 +20,11 @@ export function Select({ id, label, value, options, placeholder, onChange }) {
       if (!root.current?.contains(event.target)) setHighlight(null);
     };
     document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
   }, [open]);
 
   useLayoutEffect(() => {
@@ -62,7 +66,7 @@ export function Select({ id, label, value, options, placeholder, onChange }) {
     <button type="button" id=${id} class="choice-trigger" role="combobox"
             aria-label=${label} aria-expanded=${open} aria-controls=${listId}
             aria-activedescendant=${open ? optionId(active) : undefined} disabled=${!options.length}
-            onBlur=${() => setHighlight(null)} onKeyDown=${navigate}
+            onKeyDown=${navigate}
             onClick=${(event) => {
               event.currentTarget.focus({ preventScroll: true });
               setHighlight(open ? null : Math.max(selected, 0));

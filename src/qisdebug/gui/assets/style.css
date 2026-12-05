@@ -704,6 +704,7 @@ button, summary, .choice-list, .tabs, .splitter, .number { -webkit-user-select: 
 }
 .circuit-head { gap: 8px; }
 .circuit-head .choice { flex: 1; }
+.circuit-head .choice-list { right: auto; width: max(100%, min(16rem, 65vw)); }
 button.small.fold-all { padding-inline: 6px; white-space: nowrap; }
 .circuit-box { display: flex; flex-direction: column; flex: 0 1 auto; max-height: 55%; min-height: 0; }
 .circuit-box.sized { flex: none; max-height: none; }

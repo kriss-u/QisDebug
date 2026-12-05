@@ -639,6 +639,7 @@ function App({ api, preference }) {
   // the line ↑ ↓ last went to while its cursor move is still on its way.
   const [marked, setMarked] = useState([]);
   const pending = useRef(null);
+  const moveRequest = useRef(0);
   useEffect(() => { pending.current = null; setShown(null); }, [cursor]);
 
   const view = cursor && views[cursor.program];
@@ -772,8 +773,9 @@ function App({ api, preference }) {
   // than on the line of the last instruction applied.
   const moveTo = (program, upto, line = null) => {
     const asked = generation.current;
+    const request = ++moveRequest.current;
     ensureView(program).then((v) => {
-      if (asked !== generation.current) return;
+      if (asked !== generation.current || request !== moveRequest.current) return;
       if (v.error) { setMessage(v.error); return; }
       const bounded = Math.max(0, Math.min(upto, v.ops.length));
       setCursor({ program, upto: bounded, line });

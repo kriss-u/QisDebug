@@ -96,16 +96,21 @@ def test_errors_come_back_as_payloads(runs: dict[str, Path]) -> None:
     assert api.finding("S1-1")["source"]["line"] == 16
 
 
-def test_runs_watch_open_and_compare(runs: dict[str, Path]) -> None:
+def test_runs_watch_open_and_compare(
+    runs: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Runs in the same directory: the newer run of the same script, opening and comparing."""
-    api = Bridge(runs["p01"])
+    monkeypatch.chdir(runs["p01"].parent)
+    api = Bridge(Path(runs["p01"].name))
     listed = api.runs()
     assert {r["id"] for r in listed["runs"]} == {query.run_id(p) for p in runs.values()}
+    assert listed["current"] == str(runs["p01"].resolve())
     assert api.watch_runs() == {"newer": [], "source_changed": False}
     diff = api.compare(query.run_id(runs["p01_fixed"]))
     assert diff["findings_only_in_a"] == ["S1 buggy.py:16"]
     opened = api.open_run(query.run_id(runs["p13"]))
     assert opened["run_id"] == query.run_id(runs["p13"])
+    assert api.runs()["current"] == str(runs["p13"].resolve())
     assert "no run" in api.open_run("missing")["error"]
 
 

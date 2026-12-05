@@ -219,8 +219,9 @@ class Bridge:
     @_reported
     def runs(self) -> Payload:
         """Return the runs in this run's directory, newest first."""
-        found = query.runs(self._path.parent)
-        return {"runs": [r.model_dump(mode="json") for r in found], "current": str(self._path)}
+        path = self._path
+        found = query.runs(path.parent)
+        return {"runs": [r.model_dump(mode="json") for r in found], "current": str(path.resolve())}
 
     @_reported
     def watch_runs(self) -> Payload:

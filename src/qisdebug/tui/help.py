@@ -54,6 +54,7 @@ FooterAction = tuple[str, str, str | None]
 PANE_ACTIONS = (
     ("Tab", "Panes", "app.tab_key(1)"),
     ("<>-+", "Resize", None),
+    ("f", "Fold/unfold", "app.fold"),
     ("r", "Rerun", "app.rerun"),
     ("t", "Color mode", "app.change_theme"),
     ("q", "Quit", "app.quit"),

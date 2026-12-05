@@ -5,9 +5,8 @@ finding's line and the cursor's line marked; right, the circuit around the
 cursor and the state after it. The same keys as the window move the cursor,
 and every piece of data comes from ``core.query`` and ``core.viewer``.
 
-Nothing has focus at start, so the arrow keys move the cursor. Tab moves
-into the findings or runs list, where the arrows pick an entry and Enter
-opens it; Escape gives the keys back to the cursor.
+Nothing has focus at start, so the arrow keys move the cursor. Tab cycles
+the lists, source, circuit and state. Escape gives the keys back to the cursor.
 Selecting text with the mouse copies it. Workers read and analyse the run
 and compute states while the screen keeps answering keys.
 """

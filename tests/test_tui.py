@@ -337,7 +337,8 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
         before = app.shown.cursor
         footer = _text(app, "#quick-actions")
         actions = (
-            "Panes", "[<>-+] Resize", "Rerun", "Color mode", "[q] Quit", "Commands", "Shortcuts"
+            "Panes", "[<>-+] Resize", "[f] Fold/unfold", "Rerun",
+            "Color mode", "[q] Quit", "Commands", "Shortcuts",
         )
         positions = [footer.index(action) for action in actions]
         assert positions == sorted(positions)

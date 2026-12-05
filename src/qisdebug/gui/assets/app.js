@@ -309,9 +309,10 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
     return () => { live = false; };
   }, [ov.path, ov.baseline, ov.problems, ov.warnings]);
   useEffect(() => setMarked(new Set()), [ov.path]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const trashKey = (event) => {
       if (!["Backspace", "Delete"].includes(event.key) || !count || trashing || dialog.current?.open
+          || event.altKey || event.ctrlKey || event.metaKey
           || event.target.isContentEditable || event.target.closest?.('textarea, input:not([type="checkbox"])')) return;
       event.preventDefault();
       dialog.current?.showModal();

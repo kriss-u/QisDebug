@@ -486,11 +486,13 @@ def _draw_column(
 
 def _fill_gate(rows: list[Text], column_width: int, item: _Placement, fill: Style) -> None:
     """Color only this gate, including the cells around its control and target links."""
-    padding = (column_width - item.width) // 2
-    start, stop = item.rows.start * ROWS_PER_QUBIT, item.rows.stop * ROWS_PER_QUBIT
+    width = max(3, item.width - 2)
+    padding = (column_width - width) // 2
+    start = item.rows.start * ROWS_PER_QUBIT + 1
+    stop = item.rows.stop * ROWS_PER_QUBIT - 1
     for row in rows[start:stop]:
         left = len(row) - column_width - 1 + padding
-        row.stylize(fill, left, left + item.width)
+        row.stylize(fill, left, left + width)
 
 
 def _segment_spans(columns: list[Column]) -> list[tuple[int, int]]:

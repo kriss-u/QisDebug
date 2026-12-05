@@ -18,6 +18,7 @@ from ..core.model import GROUP_TITLES, Coverage, Finding, SourceLoc
 from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
 from ..core.catalogue import checked, info
 from ..core.viewer import CheckRow, Overview, ago_text, when_text
+from .source import SOURCE_MARKERS
 
 BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
@@ -82,16 +83,10 @@ def header(overview: Overview) -> Text:
 
 def legend() -> Text:
     """Return the key to the source pane's marks, in the colours the pane uses."""
-    text = Text()
-    text.append("●", style="cyan")
-    text.append(" added gates  ", style="dim")
-    text.append("■", style="#c04040")
-    text.append(" problem  ", style="dim")
-    text.append("■", style="#b08a20")
-    text.append(" warning  ", style="dim")
-    text.append("▶", style="bold cyan")
-    text.append(" cursor", style="dim")
-    return text
+    return Text("  ").join(
+        Text.assemble((icon, style), (f" {label}", "dim"))
+        for icon, label, style in SOURCE_MARKERS.values()
+    )
 
 
 def group_heading(group: str) -> Text:

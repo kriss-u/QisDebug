@@ -181,15 +181,9 @@ class Bridge:
         run = self._run()
         excerpt = query.source_file(run, file)
         lines = {line.number for line in excerpt.lines if line.marked}
-        instructions: dict[int, set[str]] = {}
-        for op in run.ops:
-            if op.at is None or op.at.file != file or op.at.line not in lines:
-                continue
-            kind = "measurement" if op.name == "measure" else "instruction"
-            instructions.setdefault(op.at.line, set()).add(kind)
         payload = excerpt.model_dump(mode="json")
         payload["html"] = highlight.highlight([line.text for line in excerpt.lines])
-        payload["instruction_kinds"] = {line: sorted(kinds) for line, kinds in instructions.items()}
+        payload["instruction_kinds"] = viewer.source_instruction_kinds(run, file, lines)
         return payload
 
     @_reported

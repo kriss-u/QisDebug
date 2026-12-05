@@ -409,7 +409,7 @@ def test_clicking_a_pane_leaves_the_arrows_on_the_cursor(runs: dict[str, Path]) 
 
     _drive(app, steps)
     assert steps_seen == [(None, 0, 1)] * 3
-    assert "added gates" in views.legend().plain and "cursor" in views.legend().plain
+    assert views.legend().plain == "⊡ Gate  ◴ Measurement"
 
 
 def test_arrows_scroll_the_source_past_the_circuits_lines(runs: dict[str, Path]) -> None:

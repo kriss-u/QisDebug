@@ -302,6 +302,16 @@ def overview(path: Path) -> Overview:
     return summarize(path, runfile.read(path))
 
 
+def source_instruction_kinds(run: Run, file: str, lines: set[int]) -> dict[int, list[str]]:
+    """Return which source lines recorded measurements or other instructions."""
+    found: dict[int, set[str]] = {}
+    for op in run.ops:
+        if op.at is not None and op.at.file == file and op.at.line in lines:
+            kind = "measurement" if op.name == "measure" else "instruction"
+            found.setdefault(op.at.line, set()).add(kind)
+    return {line: sorted(kinds) for line, kinds in found.items()}
+
+
 def use_baseline(path: Path, baseline: Path) -> Overview:
     """Analyse the run at ``path`` again, compared with ``baseline`` (E2); return its overview.
 

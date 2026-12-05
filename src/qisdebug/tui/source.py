@@ -34,8 +34,8 @@ LIGHT_LINES = {
     "cursor": Style(color="#1c2027", bgcolor="#cde0fc", bold=True),
     "shown": Style(color="#1c2027", bgcolor="#d6dae1"),
 }
-CURSOR_MARK = "▶ "
-GUTTER = 7
+SOURCE_MARKERS = {"instruction": ("⊡", "Gate", "cyan"), "measurement": ("◴", "Measurement", "")}
+GUTTER = 8
 
 
 class Marks(BaseModel):
@@ -71,11 +71,16 @@ class SourceView(ScrollView):
         self.excerpt: SourceExcerpt | None = None
         self.highlighted: list[Text] = []
         self.marks = Marks()
+        self.instruction_kinds: dict[int, list[str]] = {}
         self.notice = "No source recorded."
 
-    def show(self, file: str | None, excerpt: SourceExcerpt | None, notice: str = "") -> None:
+    def show(
+        self, file: str | None, excerpt: SourceExcerpt | None, notice: str = "",
+        instruction_kinds: dict[int, list[str]] | None = None,
+    ) -> None:
         """Show ``excerpt`` of ``file``, or ``notice`` when there is nothing to show."""
         self.file, self.excerpt, self.notice = file, excerpt, notice
+        self.instruction_kinds = instruction_kinds or {}
         width = max((len(line.text) for line in excerpt.lines), default=0) if excerpt else 0
         self.virtual_size = Size(width + GUTTER + 1, len(excerpt.lines) if excerpt else 1)
         self._highlight()
@@ -105,9 +110,7 @@ class SourceView(ScrollView):
         """Colour every finding's line by severity, the selected one brighter, and mark the cursor.
 
         ``findings`` maps a line in this file to the worst severity reported
-        on it. The cursor's line gets ``▶`` in the gutter; it is shaded blue
-        only when no finding is on it, so a finding's colour always shows.
-        Then ``focus`` is scrolled into the middle.
+        on it. Then ``focus`` is scrolled into the middle.
         """
         self.marks = Marks(findings=findings, selected=selected, cursor=cursor_line)
         if focus is not None:
@@ -145,11 +148,12 @@ class SourceView(ScrollView):
         return strip.apply_style(base_style)
 
     def _gutter(self, line: SourceLine) -> Strip:
-        """Return the fixed gutter: the cursor mark or a dot, and the line number."""
-        if line.number == self.marks.cursor:
-            gutter = Text(CURSOR_MARK, style="bold cyan")
-        else:
-            gutter = Text("● " if line.marked else "  ", style="cyan")
+        """Return the instruction markers and line number in the fixed gutter."""
+        kinds = self.instruction_kinds.get(line.number, [])
+        gutter = Text()
+        for kind, (icon, _, style) in SOURCE_MARKERS.items():
+            gutter.append(icon if kind in kinds else " ", style=style)
+        gutter.append(" ")
         gutter.append(f"{line.number:>4} ", style="dim")
         return Strip(list(gutter.render(self.app.console))).extend_cell_length(GUTTER, Style.null())
 
@@ -180,7 +184,7 @@ class SourceView(ScrollView):
         self.refresh()
 
     def clickable(self) -> list[int]:
-        """Return the lines a click (or ↑ ↓) can go to: dotted lines and finding lines, in order."""
+        """Return the lines a click (or ↑ ↓) can go to, in order."""
         if self.excerpt is None:
             return []
         return [

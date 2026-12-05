@@ -580,18 +580,23 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Show ``file`` in the source pane (reading it once) and mark the lines."""
         source = self.query_one("#source", SourceView)
         if source.file != file and self.shown.run is not None:
-            head = Text(file, style="bold")
+            files = self.shown.overview.files if self.shown.overview else []
+            head = Text(f"Source  {Path(file).name}" if len(files) > 1 else "Source", style="bold")
             try:
                 excerpt = query.source_file(self.shown.run, file)
                 if excerpt.changed_since_run:
                     head.append("  changed since the run was recorded", style="yellow")
                 if excerpt.missing:
                     head.append("  not readable now", style="yellow")
-                source.show(file, excerpt)
+                kinds = viewer.source_instruction_kinds(
+                    self.shown.run, file, {line.number for line in excerpt.lines if line.marked}
+                )
+                source.show(file, excerpt, instruction_kinds=kinds)
+                if kinds:
+                    head.append("  ")
+                    head.append_text(views.legend())
             except QisDebugError as error:
                 source.show(file, None, str(error))
-            head.append("   ")
-            head.append_text(views.legend())
             self.query_one("#source-head", Static).update(head)
         self._mark_source(focus)
 

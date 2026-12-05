@@ -32,14 +32,15 @@ Button.toolbar-action:hover { border: solid $primary; background: $primary 30%; 
 #source { height: 1fr; pointer: text; }
 #circuit { height: auto; max-height: 60%; padding: 0 1 1 1; }
 /* z: the circuit over the whole terminal, the other panes hidden. */
-Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider, Screen.zoomed #state-box { display: none; }
+Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider,
+Screen.zoomed #state-toolbar, Screen.zoomed #state-box { display: none; }
 Screen.zoomed #right { width: 1fr; }
 Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #state-box { height: 1fr; padding: 0 1; }
-#state-toolbar { height: 1; background: $panel; }
+#state-toolbar { height: 1; padding: 0 1; background: $panel; }
 #state-title { width: 1fr; height: 1; }
-#tabs:focus-within Tabs, #middle:focus-within #source-head, #state-box:focus #state-toolbar { background: $primary 24%; }
-#circuit:focus { background: $primary 16%; }
+#tabs:focus-within Tabs, #middle:focus-within #source-head, #state-toolbar:focus-within { background: $primary 24%; }
+#circuit:focus, #state-box:focus { background: $primary 16%; }
 #status { width: 1fr; height: 1; padding: 0 1; }
 OptionList { border: none; }
 #tabs OptionList:focus { border: none; background-tint: $foreground 0%; }

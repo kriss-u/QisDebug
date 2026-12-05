@@ -196,10 +196,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 yield Static("No circuit selected", id="status")
                 yield SteppingCircuitView(widget_id="circuit")
                 yield panes.Divider("circuit")
+                with Horizontal(id="state-toolbar"):
+                    yield Static("State", id="state-title")
+                    yield panes.CopyAction("state")
                 with panes.StatePane(id="state-box"):
-                    with Horizontal(id="state-toolbar"):
-                        yield Static("State", id="state-title")
-                        yield panes.CopyAction("state")
                     yield Static("", id="state")
         yield QuickActions()
 

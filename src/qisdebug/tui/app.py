@@ -52,7 +52,7 @@ STATE_TOP_K = 16
 
 def tab_title(key: str, name: str) -> str:
     """Return a tab's title with its keyboard shortcut."""
-    return f"[bold $footer-key-foreground]{key}[/] {name}"
+    return f"[bold]{key}[/] {name}"
 
 
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}

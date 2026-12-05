@@ -12,7 +12,10 @@
 .divider:hover { background: $panel-lighten-3; }
 .divider.dragging { background: $accent; }
 #tabs { height: 1fr; }
-#tabs ContentTab.-active { background: $primary 26%; color: $foreground; text-style: bold; }
+#tabs ContentTab { background: $panel; color: $foreground 75%; }
+#tabs ContentTab:hover { background: $primary 16%; color: $foreground; }
+#tabs ContentTab.-active { background: $primary 36%; color: $foreground; text-style: bold; }
+#tabs Underline > .underline--bar { color: $primary; background: $panel; }
 #finding-list { height: 1fr; min-height: 4; }
 #detail-box { height: 1fr; padding: 0 1; }
 #run-list { height: 1fr; min-height: 4; }
@@ -31,7 +34,8 @@ Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #state-box { height: 1fr; padding: 0 1; }
 #status { width: 1fr; height: 1; padding: 0 1; }
 OptionList { border: none; }
-OptionList:focus { border: none; background-tint: $warning 12%; }
-OptionList:focus > .option-list--option-highlighted { background: $warning 45%; text-style: bold; }
+#tabs OptionList:focus { border: none; background-tint: $foreground 0%; }
+#tabs OptionList > .option-list--option-highlighted { background: $foreground 9%; color: $foreground; }
+#tabs OptionList:focus > .option-list--option-highlighted { background: $primary 32%; color: $foreground; text-style: bold; }
 /* Selected text keeps its colour, on a shade that leaves it readable. */
 Screen > .screen--selection { background: $primary 35%; color: $foreground; }

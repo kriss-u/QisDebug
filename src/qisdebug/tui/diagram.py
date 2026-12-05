@@ -481,27 +481,43 @@ def _draw_column(
     for item in placements:
         fill = step.fill(item.indices)
         if fill is not None:
-            _fill_gate(rows, column.width, item, drawn.marks, fill)
+            _fill_gate(rows, column.width, item, drawn, fill)
 
 
 def _fill_gate(
-    rows: list[Text], column_width: int, item: _Placement, marks: dict[int, str], fill: Style
+    rows: list[Text], column_width: int, item: _Placement, drawn: _ColumnCells, fill: Style
 ) -> None:
     """Fill the gate outlines and the strip that joins their wire marks."""
     wire_count = len(rows) // ROWS_PER_QUBIT
+    barrier = drawn.marks.get(item.rows.start) == "░"
     for wire in range(max(0, item.rows.start), min(wire_count, item.rows.stop)):
-        mark = marks.get(wire)
-        boxed = mark is not None and _boxed(mark)
-        barrier = mark == "░"
-        width = _drawn_width(mark) if boxed else 3
-        if mark and set(mark) == {FOLD}:
-            width = item.width
-        top, middle, bottom = rows[wire * ROWS_PER_QUBIT : (wire + 1) * ROWS_PER_QUBIT]
-        if boxed or barrier or wire > item.rows.start:
-            _fill_cells(top, column_width, width, fill)
-        _fill_cells(middle, column_width, width, fill)
-        if boxed or barrier or wire + 1 < item.rows.stop:
-            _fill_cells(bottom, column_width, width, fill)
+        mark = drawn.marks.get(wire, "")
+        start = wire * ROWS_PER_QUBIT
+        triplet = rows[start : start + ROWS_PER_QUBIT]
+        if barrier:
+            if mark == "░":
+                for row in triplet:
+                    _fill_cells(row, column_width, 1, fill)
+            continue
+        index = drawn.measurement[2] if drawn.measurement and wire == drawn.measurement[1] else None
+        _fill_gate_wire(triplet, column_width, item, (wire, mark, index), fill)
+
+
+def _fill_gate_wire(
+    rows: list[Text], column_width: int, item: _Placement, wire: tuple[int, str, int | None],
+    fill: Style,
+) -> None:
+    row, mark, destination = wire
+    boxed = bool(mark) and _boxed(mark)
+    width = _drawn_width(mark) if boxed else 3
+    if mark and set(mark) == {FOLD}:
+        width = item.width
+    if boxed or row > item.rows.start:
+        _fill_cells(rows[0], column_width, width, fill)
+    _fill_cells(rows[1], column_width, width, fill)
+    if boxed or row + 1 < item.rows.stop or destination is not None:
+        digits = len(str(destination)) if destination is not None else 0
+        _fill_cells(rows[2], column_width, max(width, digits), fill)
 
 
 def _fill_cells(row: Text, column_width: int, width: int, fill: Style) -> None:

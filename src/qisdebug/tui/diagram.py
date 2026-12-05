@@ -16,13 +16,13 @@ styles: box lines stay the colour of the wire.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from rich.text import Text
 
 from ..core.query import OpView, ProgramView
+from .notation import pi_multiple
 
 WIRE = "─"
 LABEL_WIDTH = 20
@@ -66,18 +66,7 @@ def _number(value: float | str) -> str:
     """Return a parameter as text, as a multiple of pi when it is one."""
     if isinstance(value, str):
         return value[:8]
-    if value == 0:
-        return "0"
-    ratio = value / math.pi
-    for denominator in (1, 2, 3, 4, 6, 8):
-        numerator = ratio * denominator
-        if abs(numerator - round(numerator)) < 1e-9:
-            top = round(numerator)
-            sign = "-" if top < 0 else ""
-            top = abs(top)
-            head = "π" if top == 1 else f"{top}π"
-            return sign + (head if denominator == 1 else f"{head}/{denominator}")
-    return f"{value:.3g}"
+    return pi_multiple(value) or f"{value:.3g}"
 
 
 def _parameter(value: float | str, bindings: Bindings) -> str:

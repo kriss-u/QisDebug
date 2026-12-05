@@ -18,6 +18,7 @@ from ..core.model import GROUP_TITLES, Coverage, Finding, SourceLoc
 from ..core.query import FindingDetail, OpView, RunDiff, RunSummary, StateView
 from ..core.catalogue import checked, info
 from ..core.viewer import CheckRow, Overview, ago_text, when_text
+from .notation import phase_label
 from .source import SOURCE_MARKERS
 
 BAR_WIDTH = 20
@@ -301,12 +302,12 @@ def state(view: StateView | None) -> Table | Text:
     for amplitude in view.top:
         filled = round(amplitude.probability * BAR_WIDTH)
         probability = Text("█" * filled, style="cyan")
-        probability.append("·" * (BAR_WIDTH - filled), style="dim")
+        probability.append("░" * (BAR_WIDTH - filled), style="dim")
         probability.append(f" {amplitude.probability:.3f}")
         table.add_row(
             f"|{amplitude.basis}⟩",
             probability,
-            f"{amplitude.magnitude:.3f} ∠ {amplitude.phase / 3.141592653589793:+.2f}π",
+            f"{amplitude.magnitude:.3f} ∠ {phase_label(amplitude.phase)}",
         )
     if view.bloch:
         table.add_row("", "", "")

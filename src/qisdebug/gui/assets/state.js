@@ -58,7 +58,7 @@ function Table({ state, labels, showBasis }) {
   return html`
     ${showBasis && html`<${BasisOrder} count=${state.num_qubits} labels=${labels} />`}
     <table class="amplitudes">
-      <thead><tr><th>basis</th><th>|a|</th><th>phase</th><th>p</th></tr></thead>
+      <thead><tr><th>basis</th><th>|a|</th><th>phase</th><th class="probability-heading" title="Probability">Pr</th></tr></thead>
       <tbody>
         ${state.top.map((a) => html`
           <tr>

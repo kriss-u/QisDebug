@@ -732,6 +732,7 @@ svg.circuit { display: block; }
 .marginal-fill { width: 100%; background: var(--accent); border-radius: 6px 6px 0 0; }
 .amplitudes { border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 60%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .amplitudes th { font-size: 10.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; background: var(--panel); }
+.amplitudes th.probability-heading { text-transform: none; }
 .amplitudes th, .amplitudes td { padding: 5px 12px; border-bottom: 1px solid var(--line); text-align: right; }
 .amplitudes tr:last-child td { border-bottom: none; }
 .amplitudes tbody tr:hover td { background: var(--hover); }

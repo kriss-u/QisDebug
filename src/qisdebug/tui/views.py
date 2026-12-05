@@ -445,8 +445,9 @@ def _amplitudes(view: StateSummary, width: int, abbreviate: bool) -> Table:
     table = Table(box=None, pad_edge=False, expand=False)
     table.add_column("basis", style="bold", no_wrap=True)
     if stacked:
-        table.add_column("p / amplitude")
-        room = width - max(value_width, 13) - 2
+        heading = "Pr / amplitude"
+        table.add_column(heading)
+        room = width - max(value_width, len(heading)) - 2
         for amplitude, value in zip(view.top, values):
             basis = _middle(amplitude.basis, max(room - 2, 1))
             table.add_row(f"|{basis}⟩", Text(f"{amplitude.probability:.3f}\n{value}"))

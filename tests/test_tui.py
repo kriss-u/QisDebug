@@ -210,6 +210,7 @@ def test_wide_state_abbreviates_basis_labels_and_preserves_copy() -> None:
         assert "flag₁₇" in lines[0] and "search₀" in lines[0] and "…" in lines[0]
         assert re.search(r"\|11[01]*…[01]*01⟩", output.getvalue())
         assert "1.000" in output.getvalue() and "∠ 0" in output.getvalue()
+        assert ("Pr / amplitude" if width == 24 else "probability") in output.getvalue()
     assert f"|{bits}⟩" in views.state_text(measured, program)
 
 

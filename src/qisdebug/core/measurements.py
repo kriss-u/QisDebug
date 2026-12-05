@@ -88,7 +88,7 @@ def at_cursor(
                 )
     if first is None or first > upto:
         return [], None
-    recorded = _recorded(analysis, program, first, upto, top_k)
+    recorded = recorded_at(analysis, program, first, upto, top_k)
     data = data or locate.circuit_source(index, adapter, program, upto)
     conditional = adapter.partial_measurement(
         data, upto, analysis.budget, min(top_k, MAX_CONDITIONAL_BRANCHES)
@@ -127,9 +127,10 @@ def _version(analysis: Analysis, item: ExecItem, program: str) -> int | None:
     return None
 
 
-def _recorded(
+def recorded_at(
     analysis: Analysis, program: str, first: int, upto: int, top_k: int
 ) -> list[MeasurementView]:
+    """Return the recorded histograms at the latest eligible execution position."""
     latest = first
     found: list[MeasurementView] = []
     for execution, _, item in analysis.index.submitted_items():

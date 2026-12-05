@@ -371,8 +371,15 @@ def comparison(diff: RunDiff, started_a: float, other: tuple[str | None, float])
     text.append("  →  ", style="dim")
     text.append(f"{script_b or 'other run'} ", style="bold")
     text.append(f"{when_text(started_b)}\n\n", style="cyan")
-    if not diff.programs:
-        text.append("No differences in the executed circuits.\n", style="dim")
+    if not (diff.programs or diff.only_in_a or diff.only_in_b):
+        summary = "No differences in the compared circuits." if diff.compared_circuits else (
+            "No recorded circuits to compare."
+        )
+        text.append(f"{summary}\n", style="dim")
+    for name in diff.only_in_a:
+        text.append(f"Only in this run: {name}\n")
+    for name in diff.only_in_b:
+        text.append(f"Only in the other run: {name}\n")
     for entry in diff.programs:
         text.append(
             f"{entry.name or entry.program_a}: size {entry.size_delta:+d}, "
@@ -384,8 +391,10 @@ def comparison(diff: RunDiff, started_a: float, other: tuple[str | None, float])
             text.append(f"  first different op {entry.first_divergent_op}: {before} → {after}\n")
         if entry.counts_total_variation is not None:
             text.append(
-                f"  counts total variation {entry.counts_total_variation:.4f}\n", style="dim"
+                f"  Outcome distance {entry.counts_total_variation:.1%}\n", style="dim"
             )
+            for bits, before, after in entry.outcome_deltas:
+                text.append(f"    {bits}  {before:.1%} → {after:.1%}\n")
     for key in diff.findings_only_in_a:
         text.append(f"Finding gone: {key}\n", style="green")
     for key in diff.findings_only_in_b:
@@ -503,12 +512,14 @@ class _StateOutput:
 class _MeasurementOutput:
     view: StateView
     labels: list[str]
+    show_outcomes: bool = True
 
     def __rich_console__(
         self, console: Console, options: ConsoleOptions
     ) -> Iterable[RenderableType]:
         del console
-        for position, result in enumerate(self.view.measurements):
+        reports = self.view.measurements if self.show_outcomes else ()
+        for position, result in enumerate(reports):
             if position:
                 yield Text()
             yield Text(result.heading(self.view.upto_op), style="bold")
@@ -521,7 +532,8 @@ class _MeasurementOutput:
             if result.omitted:
                 yield Text(f"{result.omitted:,} more outcomes", style="dim")
         remaining = self.view.remaining
-        yield Text()
+        if reports:
+            yield Text()
         if remaining is None:
             yield Text("All qubits have been measured", style="dim")
             return
@@ -587,14 +599,14 @@ def _compact_histogram(result: measurements.MeasurementView, width: int) -> Text
 
 
 def state(
-    view: StateView | None, program: Program | None = None
+    view: StateView | None, program: Program | None = None, *, show_outcomes: bool = True,
 ) -> _StateOutput | _MeasurementOutput | Text:
     """Return measurement outcomes or the state after the cursor as terminal text."""
     if view is None:
         return Text("Computing the state…", style="dim")
     if view.measurements:
         labels = qubit_labels(program.num_qubits, program.qregs) if program else []
-        return _MeasurementOutput(view, labels)
+        return _MeasurementOutput(view, labels, show_outcomes)
     if view.skipped:
         return Text(f"State not computed: {view.skipped}", style="dim")
     labels = qubit_labels(view.num_qubits or len(view.bloch), program.qregs if program else ())

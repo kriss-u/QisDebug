@@ -233,7 +233,7 @@ def finding_detail(detail: FindingDetail) -> str:
 
 
 def comparison_summary(compared: ComparisonSummary) -> str:
-    """Return a finding's two circuits in brief: each side's gate, outcomes and state there."""
+    """Return each side's gate, outcomes and state in brief."""
     head = f"  compared: {compared.before.title} vs {compared.after.title}"
     if compared.distance is not None:
         head += f"; outcomes differ by {compared.distance:.3f} (total variation)"
@@ -250,7 +250,11 @@ def comparison_summary(compared: ComparisonSummary) -> str:
             lines.append(f"    outcomes: skipped: {side.outcomes_skipped}")
         else:
             shown = ", ".join(f"{key} {p:.4f}" for key, p in side.outcomes)
-            lines.append(f"    outcomes: {shown}")
+            label = "Expected outcomes"
+            if side.shots is not None:
+                backend = f" on {side.backend}" if side.backend else ""
+                label = f"Recorded outcomes ({side.shots:,} shots{backend})"
+            lines.append(f"    {label}: {shown}")
         lines.extend(f"  {line}" for line in _state_lines(side.state))
     return "\n".join(lines)
 
@@ -321,7 +325,10 @@ def run_diff(diff: RunDiff) -> str:
     """Return how two runs differ, circuit by circuit."""
     lines = [f"comparing {diff.run_a} -> {diff.run_b}"]
     if not diff.programs and not diff.only_in_a and not diff.only_in_b:
-        lines.append("  no differences in the executed circuits")
+        lines.append(
+            "  no differences in the compared circuits" if diff.compared_circuits
+            else "  no recorded circuits to compare"
+        )
     for entry in diff.programs:
         lines.append(
             f"  circuit {entry.name or entry.program_a} (matched by {entry.matched_by}): "
@@ -333,6 +340,9 @@ def run_diff(diff: RunDiff) -> str:
             lines.append(f"    first different op {entry.first_divergent_op}: {left} -> {right}")
         if entry.counts_total_variation is not None:
             lines.append(f"    counts total variation: {entry.counts_total_variation:.4f}")
+            lines.extend(
+                f"      {bits}: {a:.2%} -> {b:.2%}" for bits, a, b in entry.outcome_deltas
+            )
     for name in diff.only_in_a:
         lines.append(f"  only in {diff.run_a}: {name}")
     for name in diff.only_in_b:

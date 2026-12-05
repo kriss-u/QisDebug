@@ -70,6 +70,8 @@ class Bridge:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         self._runner = runner
         self._latest = viewer.Latest()
         self._compared: comparison.Comparison | None = None
+        self._comparison_revision = 0
+        self._comparison_lock = Lock()
 
     def _run(self) -> Run:
         with self._baseline_scope():
@@ -179,18 +181,33 @@ class Bridge:  # pylint: disable=too-many-public-methods,too-many-instance-attri
         return view.model_dump(mode="json")
 
     @_reported
-    def comparison(self, finding_id: str) -> Payload:
+    def comparison(self, finding_id: str, revision: int = 0) -> Payload:
         """Return the two circuits an E2 or P5 finding compares, side by side."""
-        self._compared = comparison.comparison(self._path, self._run(), finding_id)
-        return self._compared.model_dump(mode="json")
+        found = comparison.comparison(self._path, self._run(), finding_id)
+        return self._set_comparison(found, revision)
 
     @_reported
-    def compared_state(self, before: int, after: int) -> Payload:
+    def compare_circuits(self, left: str, right: str, revision: int = 0) -> Payload:
+        """Open the comparison of two circuits in the current run."""
+        found = comparison.circuits(self._path, self._run(), left, right)
+        return self._set_comparison(found, revision)
+
+    def _set_comparison(self, found: comparison.Comparison, revision: int) -> Payload:
+        with self._comparison_lock:
+            if revision >= self._comparison_revision:
+                self._comparison_revision = revision
+                self._compared = found
+        return found.model_dump(mode="json")
+
+    @_reported
+    def compared_state(self, before: int, after: int, revision: int = 0) -> Payload:
         """Return the states at the cursors of the open comparison, and their fidelity."""
-        if self._compared is None:
-            raise QisDebugError("no comparison is open")
-        wanted = self._latest.want(f"compare:{int(before)}", int(after))
-        pair = comparison.pair_state(self._compared, (int(before), int(after)), still_wanted=wanted)
+        with self._comparison_lock:
+            compared = self._compared
+            if compared is None or self._comparison_revision != revision:
+                raise QisDebugError("no comparison is open at this revision")
+        wanted = self._latest.want(f"compare:{revision}:{int(before)}", int(after))
+        pair = comparison.pair_state(compared, (int(before), int(after)), still_wanted=wanted)
         return pair.model_dump(mode="json")
 
     @_reported

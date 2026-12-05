@@ -41,7 +41,8 @@ SHORTCUT_GROUPS = (
     ("Findings and runs", (
         ("n / N", "Next or previous finding"),
         ("r / o", "Rerun the script or open a newer run"),
-        ("c", "Compare the selected finding's circuits or runs"),
+        ("c", "Compare circuits or the highlighted run"),
+        ("Shift+C", "Choose a circuit to compare with the current one"),
         ("b", "Use the highlighted run as the baseline"),
         ("j", "Jump to the first difference between runs"),
     )),

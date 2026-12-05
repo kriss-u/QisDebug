@@ -831,10 +831,14 @@ svg.circuit { display: block; }
 
 /* The comparison overlay: two columns, each a circuit over its outcomes and state. */
 .overlay.compare { overflow: hidden; }
+.compare-choices { display: grid; gap: 8px; max-width: 420px; width: 100%; padding: 18px; }
+.compare-choices > button { justify-self: start; margin-top: 8px; }
 .compare-agreement { margin: 0; padding: 8px 14px; color: var(--muted); }
 .compare-body { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; flex: 1; min-height: 0; background: var(--line); }
 .compare-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; overflow: auto; padding: 10px 14px; background: var(--surface); }
 .compare-side h3 { margin: 0; font-size: 13px; }
+.compare-side-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.compare-step { display: flex; gap: 4px; }
 .compare-side h4 { margin: 8px 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .compare-circuit { display: flex; flex-direction: column; max-height: 45vh; min-height: 120px; }
 

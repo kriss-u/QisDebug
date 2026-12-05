@@ -9,7 +9,7 @@ from _helpers import chain, drop_cx, record_path
 from qiskit import QuantumCircuit
 from qiskit.providers.basic_provider import BasicSimulator
 
-from qisdebug.core import analyzer, comparison, runfile
+from qisdebug.core import analyzer, comparison, query, runfile
 from qisdebug.core.config import Config
 from qisdebug.core.errors import QisDebugError
 
@@ -97,3 +97,43 @@ def test_the_baseline_run_is_read_once() -> None:
     assert comparison.load(baseline) is comparison.load(baseline)
     assert runfile.read(baseline).manifest.started == comparison.load(baseline).manifest.started
     assert Path(compared.before.run) == baseline.resolve()
+
+
+def test_compare_circuits_uses_recorded_outcomes() -> None:
+    """Circuits with the same unmeasured state can have different sampled outcomes."""
+    def body() -> None:
+        left = QuantumCircuit(1, 1, name="first")
+        right = QuantumCircuit(1, 1, name="second")
+        right.x(0)
+        for circuit in (left, right):
+            circuit.measure(0, 0)
+            BasicSimulator().run(circuit, shots=12).result()
+        left.x(0)
+
+    path = record_path(body)
+    run = analyzer.analyze(path)
+    compared = comparison.circuits(path, run, "first", "second")
+    assert compared.start == (1, 2)
+    assert compared.before.shots == compared.after.shots == 12
+    assert compared.before.outcomes == [("0", 1.0)] and compared.after.outcomes == [("1", 1.0)]
+    assert compared.before.length == 2 and compared.distance == 1.0
+    reordered = run.model_copy(update={"executions": list(reversed(run.executions))})
+    diff = query.compare(run, reordered)
+    assert diff.compared_circuits == 2 and not diff.programs
+
+
+def test_run_diff_sees_parameter_edits_without_executions() -> None:
+    """A parameter-only change in a named circuit is a real difference."""
+    def body() -> None:
+        circuit = QuantumCircuit(1, name="rotation")
+        circuit.ry(0.2, 0)
+
+    run = runfile.read(record_path(body))
+    changed = run.model_copy(update={"ops": [run.ops[0].model_copy(update={"params": [0.4]})]})
+    diff = query.compare(run, changed)
+    assert len(diff.programs) == 1
+    first = diff.programs[0]
+    assert first.matched_by == "circuit name"
+    assert first.change is not None and first.change.kind == "replace"
+    assert first.op_a is not None and first.op_a.params == [0.2]
+    assert first.op_b is not None and first.op_b.params == [0.4]

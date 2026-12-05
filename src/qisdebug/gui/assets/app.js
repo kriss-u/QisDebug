@@ -6,7 +6,7 @@ import { h, render } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { Circuit } from "./circuit.js";
-import { CompareView } from "./compare.js";
+import { CircuitComparePicker, CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
 import { basename, compareRules, formatted, Location, Qubit, qubitLabels, SourceLink, sourceLocation } from "./format.js";
 import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
@@ -395,7 +395,7 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
             </div>
             ${!current && html`
               <div class="run-actions">
-                <button class="run-action" onClick=${() => api.compare(r.id).then((d) => onCompared({ ...d, other: r }))}>Compare</button>
+                <button class="run-action" onClick=${() => onCompared(r)}>Compare</button>
                 ${!isBaseline && html`<button class="run-action run-baseline" onClick=${() => onBaseline(r.id)}>Use as baseline</button>`}
               </div>`}
           </li>`;
@@ -404,14 +404,14 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
 }
 
 function Comparison({ diff, ov, circuitLabels, showFile, onJump, onClose }) {
-  if (diff.error) return html`<div class="comparison"><p class="muted">${diff.error}</p></div>`;
   const other = diff.other || {};
   const entryLocation = (entry) => {
     const [rule, ...position] = entry.split(" ");
     return html`${rule} <${Location} at=${position.join(" ")} showFile=${showFile} />`;
   };
   const instruction = (op, at) => op
-    ? html`<code class="inline">${op.name}</code> <${Location} at=${at} showFile=${showFile} />`
+    ? html`<code class="inline">${op.name}${op.params.length ? `(${op.params.join(", ")})` : ""}</code>
+        <${Location} at=${at} showFile=${showFile} />`
     : "No instruction";
   return html`
     <div class="comparison">
@@ -424,23 +424,38 @@ function Comparison({ diff, ov, circuitLabels, showFile, onJump, onClose }) {
         </div>
         <button class="small" onClick=${onClose}>Close</button>
       </div>
+      ${diff.loading || diff.error ? html`<p class="muted" role="status">${diff.error || "Comparing runs…"}</p>` : html`
       ${(diff.findings_only_in_a.length > 0 || diff.findings_only_in_b.length > 0) && html`
         <div class="comparison-findings">
           ${[...diff.findings_only_in_a].sort(compareRules).map((k) => html`<span class="pill good">Finding gone ${entryLocation(k)}</span>`)}
           ${[...diff.findings_only_in_b].sort(compareRules).map((k) => html`<span class="pill problem">New finding ${entryLocation(k)}</span>`)}
         </div>`}
-      ${diff.programs.length === 0 && html`<p class="muted">No differences in the circuits that ran.</p>`}
+      ${diff.programs.length === 0 && !diff.only_in_a.length && !diff.only_in_b.length
+          && html`<p class="muted">${diff.compared_circuits
+            ? "No differences in the compared circuits." : "No recorded circuits to compare."}</p>`}
+      ${diff.only_in_a.length > 0 && html`<p>Only in this run <code>${diff.only_in_a.join(", ")}</code></p>`}
+      ${diff.only_in_b.length > 0 && html`<p>Only in the other run <code>${diff.only_in_b.join(", ")}</code></p>`}
       ${diff.programs.map((p) => html`
         <div class="diff-entry">
           <div class="diff-name">
             <strong>${circuitLabels.get(p.program_a) || p.name || p.program_a}</strong>
           </div>
           ${p.first_divergent_op !== null && html`
-            <div class="diff-first">First difference
-              <button class="location-action" onClick=${() => onJump(p.program_a, p.first_divergent_op + 1)}>${instruction(p.op_a, p.at_a)}</button>
-              <span class="arrow">→</span> ${instruction(p.op_b, p.at_b)}</div>`}
-          ${p.counts_total_variation !== null && html`<div class="muted">Counts differ by ${(p.counts_total_variation * 100).toFixed(1)}% (total variation)</div>`}
-        </div>`)}
+            <div class="diff-first">
+              <div><span class="muted">This run</span> ${p.change?.kind === "insert" ? "Before " : ""}
+                ${p.op_a ? html`<button class="location-action" onClick=${() =>
+                  onJump(p.program_a, p.op_a.index + Number(p.change?.kind !== "insert"), p.at_a)
+                }>${instruction(p.op_a, p.at_a)}</button>` : instruction(null, null)}</div>
+              <div><span class="muted">Other run</span> ${p.change?.kind === "delete" ? "Before " : ""}
+                ${instruction(p.op_b, p.at_b)}</div>
+            </div>`}
+          ${p.counts_total_variation !== null && html`
+            <div class="muted">Outcome distance ${(p.counts_total_variation * 100).toFixed(1)}%</div>
+            ${p.outcome_deltas.map(([bits, a, b]) => html`<div class="num diff-outcome">
+              <code>${bits}</code> ${(a * 100).toFixed(1)}% → ${(b * 100).toFixed(1)}%
+            </div>`)}`}
+          </div>`)}
+      `}
     </div>`;
 }
 
@@ -865,6 +880,13 @@ function App({ api, preference }) {
 
   const openRun = (ref) => api.open_run(ref).then(start);
 
+  const compareRun = (other) => {
+    const request = Symbol();
+    setDiff({ other, loading: true, request });
+    const deliver = (reply) => setDiff((current) => current?.request === request ? { ...reply, other } : current);
+    api.compare(other.id).then(deliver).catch(() => deliver({ error: "Could not compare the runs." }));
+  };
+
   const runsTrashed = (result) => {
     if (result.error) { setMessage(result.error); return; }
     setDiff(null);
@@ -1014,7 +1036,7 @@ function App({ api, preference }) {
                                 onLocate=${(item) => selectFinding(item, false)} onSource=${goTo}
                                 onCompare=${setComparing} onCopy=${(id) => copied(api.copy("finding", id))} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} showFile=${showFile} onGo=${goTo} />`}
-          ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff} onTrashed=${runsTrashed}
+          ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${compareRun} onTrashed=${runsTrashed}
                                            onBaseline=${(ref) => api.use_baseline(ref).then((done) => (done.error ? setMessage(done.error) : start(done)))} />`}
         </div>
       </aside>
@@ -1035,6 +1057,9 @@ function App({ api, preference }) {
                      placeholder=${programs.length ? "Choose a circuit" : "No circuits recorded"}
                      onChange=${(id) => moveTo(id, programs.find((p) => p.id === id).ops)} />
           <${FoldAllButton} allFolded=${allFolded} disabled=${!groupCount} onClick=${toggleAllGroups} />
+          <button class="small compare-circuits" disabled=${programs.length < 2 || !cursor}
+                  title="Compare two circuits in this run" aria-label="Compare circuits"
+                  onClick=${() => setComparing({ choose: true })}>Compare</button>
           <${CopyButton} title="Copy the circuit up to the cursor as an image (Qiskit's drawing)" disabled=${!cursor}
                          onCopy=${() => copied(api.copy("circuit", cursor.program, cursor.upto))} />
           <button class="small enlarge" disabled=${!view || view.error} title="Show the circuit over the whole window (Esc closes)"
@@ -1069,8 +1094,13 @@ function App({ api, preference }) {
                     onPick=${(upto) => moveTo(cursor.program, upto)}
                     onToggle=${(group) => toggleGroup(cursor.program, group)} />
       </div>`}
-    ${comparing && html`<${CompareView} api=${api} findingId=${comparing}
-                              severity=${finding?.severity} onClose=${() => setComparing(null)} />`}`;
+    ${comparing?.choose ? html`<${CircuitComparePicker}
+          options=${programs.map((p) => ({ value: p.id, label: circuitLabels.get(p.id) }))}
+          program=${cursor.program} onPick=${setComparing} onClose=${() => setComparing(null)} />`
+        : comparing && html`<${CompareView} api=${api}
+            findingId=${typeof comparing === "string" ? comparing : undefined}
+            circuits=${Array.isArray(comparing) ? comparing : undefined}
+            severity=${finding?.severity} onClose=${() => setComparing(null)} />`}`;
 }
 
 whenReady().then(async (api) => {

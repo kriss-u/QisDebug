@@ -128,11 +128,10 @@ function StateDetail({ state, labels, tab, api, program, upto, dark, outcome }) 
                          api=${api} tab=${tab} program=${program} upto=${upto} dark=${dark} outcome=${outcome} />`;
 }
 
-function MeasuredState({ state, labels, ...detail }) {
+export function RemainingState({ state, labels, ...detail }) {
   const { remaining } = state;
   const wires = remaining?.qubits.map((q) => labels?.[q] ?? { name: "q", index: q });
   return html`
-    <${Measurements} results=${state.measurements} upto=${detail.upto} />
     <section class="conditional-state">
       ${!remaining ? html`<p class="muted">All qubits have been measured</p>`
         : remaining.skipped ? html`<p class="muted">Conditional state unavailable: ${remaining.skipped}</p>`
@@ -153,6 +152,12 @@ function MeasuredState({ state, labels, ...detail }) {
           ${remaining.omitted > 0 && html`<p class="muted">${remaining.omitted.toLocaleString()} more ideal branches</p>`}
         `}
     </section>`;
+}
+
+function MeasuredState({ state, labels, ...detail }) {
+  return html`
+    <${Measurements} results=${state.measurements} upto=${detail.upto} />
+    <${RemainingState} ...${detail} state=${state} labels=${labels} />`;
 }
 
 export function StatePane({ api, program, upto, state: received, labels, dark, onCopy }) {

@@ -39,7 +39,7 @@ from . import cursor as stepping
 from . import diagram, panes, views
 from .appearance import ColorModeScreen, restore_color_mode
 from .circuit import CircuitView, SteppingCircuitView
-from .compare import ComparisonScreen
+from .compare import CircuitComparePicker, ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
 from .help import QuickActions, ShortcutsScreen
@@ -48,7 +48,6 @@ from .source import SourceTabs, SourceView
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
-
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
 
 
@@ -136,7 +135,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             "shift+down", f"scroll_circuit(0, {QUBIT_ROWS})", "scroll circuit down", show=False
         ),
         Binding("d", "qiskit_drawing", "Qiskit drawing"),
-        Binding("c", "compare_sides", "compare sides"),
+        Binding("c", "compare_sides", "compare"),
+        Binding("C,shift+c", "compare_sides(True)", "compare circuits"),
         Binding("r", "rerun", "rerun"),
         Binding("o", "open_newer", "open newer", show=False),
         Binding("j", "jump", "jump to difference", show=False),
@@ -301,21 +301,22 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Disable (and hide) the main screen's keys while the comparison screen is open."""
-        if isinstance(self.screen, (ComparisonScreen, TrashRunsPrompt)):
+        if isinstance(self.screen, (ComparisonScreen, CircuitComparePicker, TrashRunsPrompt)):
             return action in ("quit", "command_palette", "focus_next", "focus_previous")
         if action == "enter_tab":
             return isinstance(self.focused, Tab)
         return True
 
-    def action_compare_sides(self) -> None:
-        """Show the selected finding's two circuits side by side (E2 and P5 findings)."""
+    def action_compare_sides(self, pick: bool = False) -> None:
+        """Open the finding's comparison or choose another circuit."""
+        run, overview, cursor = self.shown.run, self.shown.overview, self.shown.cursor
         finding = self.shown.selected
-        if self.shown.run is None or finding is None:
+        if not (run and overview and cursor):
             return
-        if finding.target is None or finding.target.compared_with is None:
-            self._say(f"{finding.id} does not compare two circuits; c works on E2 and P5 findings")
-            return
-        self.push_screen(ComparisonScreen(self.path, self.shown.run, finding.id))
+        if not pick and finding and finding.target and finding.target.compared_with:
+            self.push_screen(ComparisonScreen(self.path, run, finding.id))
+        else:
+            self.push_screen(CircuitComparePicker(self.path, run, cursor.program, overview))
 
     def on_text_selected(self, _: TextSelected) -> None:
         """Copy text as soon as a mouse selection ends."""
@@ -922,7 +923,6 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             return
         self.call_from_thread(self._say, None)
         self.call_from_thread(self._start, run, overview)
-        self._list_runs()
 
     @on(RunsList.Compare)
     def _compare_runs(self, event: RunsList.Compare) -> None:
@@ -957,10 +957,10 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Move the cursor to the first instruction that differs in the last comparison."""
         if self.shown.diff is None:
             return
-        diverged = [p for p in self.shown.diff.programs if p.first_divergent_op is not None]
-        entry = diverged[0] if diverged else None
-        if entry is not None and entry.first_divergent_op is not None:
-            self._move_to(entry.program_a, entry.first_divergent_op + 1)
+        entry = next((p for p in self.shown.diff.programs if p.change is not None), None)
+        if entry is not None and entry.change is not None:
+            upto = entry.change.a_start + int(entry.change.a_end > entry.change.a_start)
+            self._move_to(entry.program_a, upto, entry.at_a)
 
     @on(panes.Divider.Dragged)
     def _divider_dragged(self, event: panes.Divider.Dragged) -> None:

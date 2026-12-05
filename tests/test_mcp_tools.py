@@ -131,8 +131,8 @@ def test_run_with_baseline_includes_the_diff(workspace: tools.Workspace) -> None
     assert reply["baseline_diff"]["findings_only_in_a"] == ["S1 p01.py:16"]
 
 
-def test_server_registers_six_tools(workspace: tools.Workspace) -> None:
-    """The MCP server exposes exactly the six findings-first tools."""
+def test_server_registers_tools(workspace: tools.Workspace) -> None:
+    """The MCP server exposes the findings, replay and comparison tools."""
     pytest.importorskip("mcp")
     from qisdebug.mcp.server import build
 
@@ -140,6 +140,7 @@ def test_server_registers_six_tools(workspace: tools.Workspace) -> None:
     listed = asyncio.run(server.list_tools())
     assert sorted(tool.name for tool in listed) == [
         "check_expectation",
+        "compare_circuits",
         "diff_runs",
         "get_finding",
         "inspect",

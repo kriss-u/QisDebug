@@ -532,6 +532,72 @@ webview.start(drive, private_mode=True)
 """
 
 
+CIRCUIT_COMPARE_DRIVER = r"""
+import json
+import sys
+import time
+from pathlib import Path
+
+import webview
+from qisdebug.gui.bridge import Bridge
+from qisdebug.gui.window import ASSETS
+
+window = webview.create_window(
+    "QisDebug circuit picker", str(ASSETS / "index.html"),
+    js_api=Bridge(Path(sys.argv[1])), width=1280, height=850,
+)
+
+def wait(js):
+    for _ in range(100):
+        if window.evaluate_js(js):
+            return
+        time.sleep(0.08)
+    raise AssertionError(js)
+
+def choose(control, label):
+    trigger = f"document.getElementById({control!r})"
+    window.evaluate_js(f"{trigger}.click()")
+    wait(f"{trigger}.getAttribute('aria-expanded') === 'true'")
+    hit = window.evaluate_js(f'''(() => {{
+        const trigger = {trigger};
+        const list = document.getElementById(trigger.getAttribute("aria-controls"));
+        const option = [...list.querySelectorAll("[role=option]")].find(
+            element => element.querySelector(".choice-value").textContent.startsWith({label!r})
+        );
+        option.scrollIntoView({{block: "nearest"}});
+        const rect = option.getBoundingClientRect();
+        const target = document.elementFromPoint(rect.left + 10, rect.top + rect.height / 2);
+        if (!option.contains(target)) return false;
+        // A pointer can take focus off the trigger before the option click.
+        trigger.blur();
+        target.click();
+        return true;
+    }})()''')
+    assert hit, label
+    wait(f"{trigger}.querySelector('.choice-value').textContent.startsWith({label!r})")
+
+def drive():
+    try:
+        wait("!!document.querySelector('#circuit-select:enabled')")
+        choose("circuit-select", "GHZ (Aer noise)")
+        window.evaluate_js("document.querySelector('.compare-circuits').click()")
+        wait("!!document.querySelector('#compare-right')")
+        choose("compare-right", "GHZ (ideal)")
+        window.evaluate_js("document.querySelector('.compare-choices > button').click()")
+        wait("document.querySelectorAll('.compare-side .comparison-outcomes .bar').length >= 2")
+        result = window.evaluate_js('''({
+            titles: [...document.querySelectorAll(".compare-side h3")].map(heading => heading.textContent),
+            outcomes: [...document.querySelectorAll(".compare-side h4")].map(heading => heading.textContent),
+            distance: document.querySelector(".compare .overlay-head .muted").textContent.trim(),
+        })''')
+        print(json.dumps(result), flush=True)
+    finally:
+        window.destroy()
+
+webview.start(drive, private_mode=True)
+"""
+
+
 class Seen(BaseModel):
     """What the driver read off the page."""
 
@@ -682,6 +748,26 @@ def test_window_probability_bar_colors(tmp_path: Path) -> None:
     assert len(palettes) == 2
     for current, measured, remaining, marginal in palettes:
         assert len({current, measured, remaining}) == 3 and marginal == remaining
+
+
+def test_window_selects_circuits_and_compares_their_recorded_outcomes(tmp_path: Path) -> None:
+    """The menu accepts a pointer click and Compare shows the requested measured circuits."""
+    (tmp_path / "two.py").write_text(
+        "from qiskit import QuantumCircuit\n"
+        "from qiskit.providers.basic_provider import BasicSimulator\n"
+        "ideal = QuantumCircuit(1, 1, name='GHZ (ideal)')\n"
+        "sampled = QuantumCircuit(1, 1, name='GHZ (Aer noise)')\n"
+        "sampled.x(0)\n"
+        "for circuit in (ideal, sampled):\n"
+        "    circuit.measure(0, 0)\n"
+        "    BasicSimulator().run(circuit, shots=8).result()\n",
+        encoding="utf-8",
+    )
+    run = record_script("two.py", tmp_path, tmp_path / ".qisdebug" / "runs")
+    result = json.loads(_window_result(run, CIRCUIT_COMPARE_DRIVER))
+    assert result["titles"] == ["GHZ (Aer noise)", "GHZ (ideal)"]
+    assert result["outcomes"].count("Recorded outcomes") == 2
+    assert result["distance"] == "Outcome distance 100.0%"
 
 
 def test_window_file_tabs_scroll_and_follow_the_source(multi_file_run: Path) -> None:

@@ -8,13 +8,13 @@ import pytest
 from _helpers import CORPUS, record_script
 from test_tui import _drive, _settle
 from textual.pilot import Pilot
-from textual.widgets import Static
+from textual.widgets import OptionList, Static
 
 from qisdebug.core import analyzer
 from qisdebug.core.config import Config
 from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.circuit import CircuitView
-from qisdebug.tui.compare import ComparisonScreen
+from qisdebug.tui.compare import CircuitComparePicker, ComparisonScreen
 from qisdebug.tui.help import ShortcutsScreen
 
 
@@ -77,17 +77,24 @@ def test_c_opens_both_circuits_and_steps_them_together(edited: Path) -> None:
     assert seen["back"] is False
 
 
-def test_c_on_a_finding_that_compares_nothing_says_so(tmp_path: Path) -> None:
-    """``c`` on an S1 finding leaves the main screen and explains which findings it works on."""
+def test_c_picks_a_circuit_when_the_finding_has_no_comparison(tmp_path: Path) -> None:
+    """An ordinary finding lets the user choose another circuit from the same run."""
     app = QisDebugApp(record_script("buggy.py", CORPUS / "p01_compose_not_inplace", tmp_path))
-    seen: dict[str, object] = {}
 
     async def steps(pilot: Pilot[None]) -> None:
-        await _settle(app, pilot)
         await pilot.press("c")
+        picker = app.screen
+        assert isinstance(picker, CircuitComparePicker)
+        choices = picker.query_one(OptionList)
+        choices.highlighted = 0
+        peer = choices.get_option_at_index(0).id
+        await pilot.press("enter")
         await _settle(app, pilot)
-        seen["screen"] = isinstance(app.screen, ComparisonScreen)
-        seen["banner"] = str(app.query_one("#banner", Static).render())
+        screen = app.screen
+        assert isinstance(screen, ComparisonScreen) and screen.compared is not None
+        assert screen.compared.before.program.program.id == picker.current
+        assert screen.compared.after.program.program.id == peer
+        await pilot.press("escape")
+        assert not isinstance(app.screen, (CircuitComparePicker, ComparisonScreen))
 
     _drive(app, steps)
-    assert seen["screen"] is False and "E2 and P5" in str(seen["banner"])

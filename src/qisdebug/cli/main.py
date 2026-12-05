@@ -163,6 +163,8 @@ def _parser() -> argparse.ArgumentParser:
     diff.add_argument("run_b")
     diff.add_argument("--json", action="store_true")
 
+    _compare_arguments(commands.add_parser("compare", help="compare two circuits in one run"))
+
     analyze = commands.add_parser("analyze", help="run the checks on a run file")
     analyze.add_argument("run")
     analyze.add_argument(
@@ -211,6 +213,13 @@ def _tolerant_output() -> None:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
             stream.reconfigure(errors="replace")
+
+
+def _compare_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("run")
+    parser.add_argument("left")
+    parser.add_argument("right")
+    parser.add_argument("--json", action="store_true")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -536,6 +545,16 @@ def _diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compare(args: argparse.Namespace) -> int:
+    path, run = query.load(args.run)
+    result = comparison.summarize(comparison.circuits(path, run, args.left, args.right))
+    if args.json:
+        _print_json(result.model_dump(mode="json"))
+    else:
+        render.emit(render.comparison_summary(result))
+    return 0
+
+
 def _summary(run: Run, path: Path, exit_code: int | None) -> dict[str, object]:
     return {
         "run": str(path),
@@ -637,6 +656,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "check": _check,
     "runs": _runs,
     "diff": _diff,
+    "compare": _compare,
     "analyze": _analyze,
     "dump": _dump,
     "doctor": _doctor,

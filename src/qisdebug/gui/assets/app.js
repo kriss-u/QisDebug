@@ -3,12 +3,12 @@
 // source line that added the cursor's instruction, and the circuit with the
 // state after it. Run data and the saved color preference come from the bridge.
 import { h, render } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
-import { basename, compareRules, formatted, Location, Qubit, SourceLink, sourceLocation } from "./format.js";
+import { basename, compareRules, formatted, Location, Qubit, qubitLabels, SourceLink, sourceLocation } from "./format.js";
 import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
 import { StatePane } from "./state.js";
 
@@ -150,8 +150,8 @@ function Header({ ov, busy, onRerun, colorMode, onColorMode }) {
     </header>`;
 }
 
-function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource, onCompare, onCopy }) {
-  const navigation = { file: finding.at?.file, onGo: onSource };
+function FindingCard({ finding, selected, expanded, showFile, labels, onToggle, onSource, onCompare, onCopy }) {
+  const context = { file: finding.at?.file, onGo: onSource, qubits: labels };
   const evidence = Object.entries(finding.evidence)
     .filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0));
   return html`
@@ -161,7 +161,7 @@ function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource
                 onClick=${() => onToggle(finding)}>
           <span class="disclosure-chevron" aria-hidden="true"></span>
           <span class="finding-heading">
-            <span class="check-title">${formatted(finding.title, showFile)}</span>
+            <span class="check-title">${formatted(finding.title, showFile, { qubits: labels })}</span>
             <span class="finding-meta">
               <span class="finding-severity">${finding.severity === "warning" ? "Warning" : "Problem"}</span>
               <${Location} at=${finding.at} showFile=${showFile} />
@@ -170,17 +170,17 @@ function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource
         </button>
         <${CopyButton} title="Copy the finding as text" onCopy=${() => onCopy(finding.id)} />
       </div>
-      <p class="finding-message">${formatted(finding.message, showFile, navigation)}</p>
+      <p class="finding-message">${formatted(finding.message, showFile, context)}</p>
       <div class="finding-detail" id=${`detail-${finding.id}`} hidden=${!expanded}>
         ${expanded && html`
             <dl>
               <dt>Check</dt><dd><code class="check-id">${finding.rule}</code></dd>
               ${evidence.map(([k, v]) => html`<dt>${k.replaceAll("_", " ")}</dt><dd>${
               Number.isInteger(v) && ["qubit", "ancilla", "partner"].includes(k)
-                ? html`<${Qubit} index=${v} />` : formatted(short(v), showFile)
+                ? html`<${Qubit} index=${v} labels=${labels} />` : formatted(short(v), showFile, { qubits: labels })
               }</dd>`)}
             </dl>
-          ${finding.next_step && html`<p class="next-step">${formatted(finding.next_step, showFile, navigation)}</p>`}
+          ${finding.next_step && html`<p class="next-step">${formatted(finding.next_step, showFile, context)}</p>`}
           ${finding.target && finding.target.compared_with && html`
             <button class="small" onClick=${() => onCompare(finding.id)}>
               Compare with ${finding.target.compared_with.label} side by side</button>`}
@@ -448,6 +448,10 @@ function App({ api, preference }) {
   const dark = colorMode === "dark" || (colorMode === "system" && prefersDark);
   const colorRevision = useRef(preference.revision);
   const [ov, setOv] = useState(null);
+  const qubitsByProgram = useMemo(() => new Map((ov?.programs || []).flatMap((program) => {
+    const qregs = ov.qubit_registers?.[program.id];
+    return qregs ? [[program.id, qubitLabels({ ...program, qregs })]] : [];
+  })), [ov]);
   const [cursor, setCursor] = useState(null);
   const [views, setViews] = useState({});
   const [state, setState] = useState(null);
@@ -836,6 +840,7 @@ function App({ api, preference }) {
                 ${(i === 0 || ov.findings[i - 1].group !== f.group) && html`
                   <li class="group-heading">${ov.group_titles[f.group] || f.group}</li>`}
                 <${FindingCard} key=${f.id} finding=${f} selected=${f.id === selected} expanded=${f.id === expanded} showFile=${showFile}
+                                labels=${f.target?.compared_with ? undefined : qubitsByProgram.get(f.target?.program)}
                                 onToggle=${(item) => item.id === expanded ? setExpanded(null) : selectFinding(item)} onSource=${goTo}
                                 onCompare=${setComparing} onCopy=${(id) => copied(api.copy("finding", id))} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} showFile=${showFile} onGo=${goTo} />`}
@@ -879,7 +884,7 @@ function App({ api, preference }) {
         <${Splitter} rows onDrag=${(x, y) => dragCircuit(y)} onReset=${() => setSizes({ ...sizes, circuit: null })} />
         ${cursor && html`
           <${StatePane} program=${cursor.program} upto=${cursor.upto} state=${state}
-                        api=${api} dark=${dark}
+                        api=${api} dark=${dark} labels=${qubitsByProgram.get(cursor.program)}
                         onCopy=${() => copied(api.copy("state", cursor.program, cursor.upto))} />`}
       </section>
     </main>

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -20,7 +21,10 @@ import numpy as np
 if TYPE_CHECKING:
     from mpl_toolkits.mplot3d.axes3d import Axes3D
 
+    from ..core.model import Register
+
 MAX_SPHERES = 16
+SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 LIGHT = {"fg": "#1f2328", "grid": "#c5cad1", "arrow": "#0969da"}
 DARK = {"fg": "#e6edf3", "grid": "#3d444d", "arrow": "#4493f8"}
 
@@ -78,7 +82,7 @@ def _frame(axes: Axes3D, colours: dict[str, str]) -> None:
 
 
 def _sphere(
-    axes: Axes3D, qubit: int, vector: tuple[float, float, float], colours: dict[str, str]
+    axes: Axes3D, label: str, vector: tuple[float, float, float], colours: dict[str, str]
 ) -> None:
     """Draw one qubit's sphere outline, axes, poles and state arrow on 3D ``axes``.
 
@@ -91,19 +95,31 @@ def _sphere(
     length = float(np.linalg.norm(tip))
     if length < MIN_ARROW:
         axes.scatter([0], [0], 0, color=colours["arrow"], s=28, depthshade=False)
-        title = f"q{qubit}  |r|={length:.2f}\nentangled or mixed"
+        title = f"{label}  |r|={length:.2f}\nentangled or mixed"
     else:
         shaft_end = tip * max(length - HEAD_LENGTH, 0) / length
         shaft = np.stack([np.zeros(3), shaft_end], axis=1)
         axes.plot(*shaft, color=colours["arrow"], linewidth=2.6)
         _cone(axes, tip, tip, colours["arrow"])
-        title = f"q{qubit}  |r|={length:.2f}"
-    axes.set_title(title, color=colours["fg"], fontsize=9)
+        title = f"{label}  |r|={length:.2f}"
+    axes.set_title(title, color=colours["fg"], fontsize=9, parse_math=False)
     for limit in (axes.set_xlim, axes.set_ylim, axes.set_zlim):
         limit(-1, 1)
 
 
-def bloch(vectors: list[tuple[float, float, float]], dark: bool) -> bytes:
+def _qubit_labels(count: int, registers: Sequence[Register]) -> list[str]:
+    labels: dict[int, str] = {}
+    for register in registers:
+        if register.name:
+            for index, bit in enumerate(register.bits):
+                if 0 <= bit < count:
+                    labels.setdefault(bit, register.name + str(index).translate(SUBSCRIPTS))
+    return [labels.get(bit, f"q{bit}") for bit in range(count)]
+
+
+def bloch(
+    vectors: list[tuple[float, float, float]], dark: bool, registers: Sequence[Register] = ()
+) -> bytes:
     """Return one Bloch sphere per qubit (qubit 0 first) as PNG bytes."""
     from matplotlib.figure import Figure
 
@@ -111,9 +127,9 @@ def bloch(vectors: list[tuple[float, float, float]], dark: bool) -> bytes:
     columns = min(len(shown), 4) or 1
     rows = (len(shown) + columns - 1) // columns or 1
     figure = Figure(figsize=(2.4 * columns, 2.5 * rows))
-    for qubit, vector in enumerate(shown):
-        axes: Axes3D = figure.add_subplot(rows, columns, qubit + 1, projection="3d")
-        _sphere(axes, qubit, vector, DARK if dark else LIGHT)
+    for position, (vector, label) in enumerate(zip(shown, _qubit_labels(len(shown), registers)), 1):
+        axes: Axes3D = figure.add_subplot(rows, columns, position, projection="3d")
+        _sphere(axes, label, vector, DARK if dark else LIGHT)
     buffer = io.BytesIO()
     figure.savefig(buffer, format="png", dpi=110, bbox_inches="tight", transparent=True)
     return buffer.getvalue()

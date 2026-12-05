@@ -270,13 +270,15 @@ window = webview.create_window("QisDebug registers", str(ASSETS / "index.html"),
 
 def read():
     try:
-        for _ in range(100):
-            if window.evaluate_js(
-                "document.querySelectorAll('.measure-index').length === 3 && "
-                "!!document.querySelector('.state .icon-button:not(:disabled)')"
-            ):
-                break
-            time.sleep(0.1)
+        wait("document.querySelectorAll('.measure-index').length === 3")
+        window.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Home'}))")
+        wait("!!document.querySelector('.marginal')")
+        probabilities = window.evaluate_js(r'''({
+            basis: [...document.querySelectorAll('.basis-order .qubit-reference')].map(wire => wire.getAttribute('aria-label')),
+            marginals: [...document.querySelectorAll('.marginal')].map(wire => wire.title),
+        })''')
+        window.evaluate_js("[...document.querySelectorAll('.state .tabs button')].find(b => b.textContent === 'Amplitudes').click()")
+        wait("!!document.querySelector('.amplitudes')")
         print(json.dumps(window.evaluate_js(r'''({
             labels: [...document.querySelectorAll('.wire-label-q')].map(wire => [
                 wire.querySelector("title").textContent,
@@ -288,9 +290,17 @@ def read():
                 op.querySelector('title').textContent.split('\n')[0],
             ]),
             square_gates: [...document.querySelectorAll('rect.gate')].every(gate => !gate.hasAttribute('rx')),
-        })''')), flush=True)
+            amplitude_order: [...document.querySelectorAll('.basis-order .qubit-reference')].map(wire => wire.getAttribute('aria-label')),
+        })''') | probabilities), flush=True)
     finally:
         window.destroy()
+
+def wait(js):
+    for _ in range(100):
+        if window.evaluate_js(js):
+            return
+        time.sleep(0.1)
+    raise RuntimeError(js)
 
 webview.start(read, private_mode=True)
 """
@@ -385,10 +395,9 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     _check_circuit_names(buggy, seen.circuit_names)
     assert seen.next_step_weights == ["400", "400"]
     assert all(seen.source_markers)
-    assert seen.gutter_aligned
+    assert seen.gutter_aligned and seen.cursor_fills_rows
     assert seen.hovered_line == "17"
     assert seen.gate_progress.startswith("After 1 instruction")
-    assert seen.cursor_fills_rows
     before, dragged, reset = seen.resized
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2
@@ -447,3 +456,10 @@ def test_window_uses_local_register_indices(tmp_path: Path) -> None:
         ["1", "measure on flag_0 into other_1"],
     ]
     assert seen["square_gates"]
+    order = ["Qubit flag_0", "Qubit search_1", "Qubit search_0"]
+    assert seen["basis"] == seen["amplitude_order"] == order
+    assert seen["marginals"] == [
+        "P(search_0 = 1) = 0.0000",
+        "P(search_1 = 1) = 0.0000",
+        "P(flag_0 = 1) = 0.0000",
+    ]

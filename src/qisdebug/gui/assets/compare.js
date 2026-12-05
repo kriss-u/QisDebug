@@ -7,6 +7,7 @@ import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { Circuit } from "./circuit.js";
+import { qubitLabels } from "./format.js";
 import { Bars } from "./state.js";
 
 const html = htm.bind(h);
@@ -39,7 +40,7 @@ function Column({ side, upto, state, severity, onPick }) {
       <h4>State at the cursor</h4>
       ${!state ? html`<p class="muted">Computing…</p>`
         : state.skipped ? html`<p class="muted">${state.skipped}</p>`
-        : html`<${Bars} state=${state} />`}
+        : html`<${Bars} state=${state} labels=${qubitLabels(side.program.program)} />`}
     </section>`;
 }
 

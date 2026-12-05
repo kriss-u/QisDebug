@@ -31,6 +31,17 @@ Payload = dict[str, Any]
 COPY_WIDTH = 100_000
 
 
+def _overview_payload(overview: viewer.Overview, run: Run) -> Payload:
+    """Include recorded quantum registers for labeling findings and state."""
+    payload = overview.model_dump(mode="json")
+    payload["qubit_registers"] = {
+        program.id: [register.model_dump(mode="json") for register in program.qregs]
+        for program in run.programs
+        if program.qregs
+    }
+    return payload
+
+
 def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
     """Return ``method`` with qisdebug errors turned into an ``error`` payload."""
 
@@ -85,12 +96,15 @@ class Bridge:
     @_reported
     def overview(self) -> Payload:
         """Return the run's manifest, verdict, findings, coverage, circuits and source files."""
-        return viewer.overview(self._path).model_dump(mode="json")
+        path = self._path
+        run = runfile.read(path)
+        return _overview_payload(viewer.summarize(path, run), run)
 
     @_reported
     def analyse(self) -> Payload:
         """Wait for the run's analysis (doing it here if no one else is); return the overview."""
-        return viewer.analysed_overview(self._path).model_dump(mode="json")
+        path, run = query.load(self._path)
+        return _overview_payload(viewer.summarize(path, run), run)
 
     @_reported
     def finding(self, finding_id: str) -> Payload:
@@ -199,11 +213,13 @@ class Bridge:
     def bloch(self, program_id: str, upto: int, dark: bool = False) -> Payload:
         """Return one Bloch sphere per qubit after a circuit prefix, as base64 PNG."""
         wanted = self._latest.want(program_id, int(upto))
-        view = query.state(self._run(), program_id, int(upto), still_wanted=wanted)
+        run = self._run()
+        view = query.state(run, program_id, int(upto), still_wanted=wanted)
         missing = images.matplotlib_missing()
         if view.skipped or missing:
             return {"skipped": view.skipped or missing}
-        png = images.bloch(view.bloch, bool(dark))
+        registers = next((p.qregs for p in run.programs if p.id == view.program), [])
+        png = images.bloch(view.bloch, bool(dark), registers)
         return {"png_b64": base64.b64encode(png).decode("ascii")}
 
     @_reported
@@ -227,8 +243,10 @@ class Bridge:
     @_reported
     def use_baseline(self, other: str) -> Payload:
         """Analyse this run again, compared with ``other`` as its baseline; return the overview."""
-        other_path = query.resolve_run(other, self._path.parent)
-        return viewer.use_baseline(self._path, other_path).model_dump(mode="json")
+        path = self._path
+        other_path = query.resolve_run(other, path.parent)
+        overview = viewer.use_baseline(path, other_path)
+        return _overview_payload(overview, runfile.read(path))
 
     @_reported
     def compare(self, other: str) -> Payload:

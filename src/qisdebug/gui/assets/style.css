@@ -679,8 +679,8 @@ svg.circuit { display: block; }
 .state .tabs { border-top: 1px solid var(--line); }
 .state-body { overflow: auto; padding: 12px 16px; flex: 1; }
 .state-body > p.muted:first-child { margin: 0 0 12px; font-size: 12px; }
-.bar-axis { display: flex; align-items: center; gap: 7px; font: 12px var(--sans); color: var(--muted); margin-bottom: 8px; }
-.basis-order { display: inline-flex; align-items: center; gap: 3px; font: 12px var(--mono); }
+.bar-axis { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font: 12px var(--sans); color: var(--muted); margin-bottom: 8px; }
+.basis-order { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; font: 12px var(--mono); }
 .bars { display: flex; flex-direction: column; gap: 5px; }
 .bar-row { display: grid; grid-template-columns: max-content 1fr 64px; gap: 10px; align-items: center; }
 .bar-row .num { text-align: right; color: var(--muted); }

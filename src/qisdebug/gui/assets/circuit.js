@@ -4,7 +4,7 @@
 import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
-import { basename, piMultiple, sourceLocation } from "./format.js";
+import { basename, piMultiple, qubitLabels, registerBits, sourceLocation } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -30,21 +30,10 @@ function controlCount(op) {
   return CONTROLS[op.name] ?? 1;
 }
 
-function registerBits(count, registers) {
-  const bits = Array(count).fill(null);
-  for (const register of registers || []) {
-    if (!register.name) continue;
-    register.bits.forEach((bit, index) => {
-      if (bits[bit] === null) bits[bit] = { register, index };
-    });
-  }
-  return bits;
-}
-
 export function circuitWires({ program, ops }) {
-  const { num_qubits, num_clbits, qregs, cregs } = program;
-  const labels = registerBits(num_qubits, qregs).map((bit, index) => ({
-    kind: "q", name: bit?.register.name || "q", index: bit?.index ?? index,
+  const { num_clbits, cregs } = program;
+  const labels = qubitLabels(program).map((label, index) => ({
+    kind: "q", ...(label ?? { name: "q", index }),
   }));
 
   // As in Qiskit, operations other than measurements that use classical bits

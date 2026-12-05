@@ -5,7 +5,7 @@ import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import htm from "htm";
 import { CopyButton } from "./copy.js";
-import { ket, piMultiple, Qubit } from "./format.js";
+import { ket, piMultiple, Qubit, qubitName } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -27,15 +27,16 @@ function phaseColour(phase) {
   return `hsl(${((phase / Math.PI) * 180 + 360) % 360} 70% 50%)`;
 }
 
-function qubitOrder(n) {
-  const indices = Array.from({ length: Math.min(n, 7) }, (_, i) => n - 1 - i);
-  return (n > 6 ? [n - 1, "…", 0] : indices).map((index) =>
-    index === "…" ? index : html`<${Qubit} index=${index} />`);
+function BasisOrder({ count, labels }) {
+  const indices = count > 6 ? [count - 1, "…", 0] : Array.from({ length: count }, (_, i) => count - 1 - i);
+  return html`<div class="bar-axis">Basis order <span class="basis-order">|
+    ${indices.map((index) => index === "…" ? index : html`<${Qubit} index=${index} labels=${labels} />`)} ⟩
+  </span></div>`;
 }
 
-export function Bars({ state }) {
+export function Bars({ state, labels }) {
   return html`
-    <div class="bar-axis">Basis order <span class="basis-order">| ${qubitOrder(state.num_qubits)} ⟩</span></div>
+    <${BasisOrder} count=${state.num_qubits} labels=${labels} />
     <div class="bars">
       ${state.top.map((a) => html`
         <div class="bar-row">
@@ -47,15 +48,16 @@ export function Bars({ state }) {
     <h4>P(1) per qubit</h4>
     <div class="marginals">
       ${state.p1.map((p, q) => html`
-        <div class="marginal" title=${`P(q${q} = 1) = ${p.toFixed(4)}`}>
+        <div class="marginal" title=${`P(${qubitName(q, labels)} = 1) = ${p.toFixed(4)}`}>
           <div class="marginal-track"><div class="marginal-fill" style=${`height:${(p * 100).toFixed(1)}%`} /></div>
-          <${Qubit} index=${q} />
+          <${Qubit} index=${q} labels=${labels} />
         </div>`)}
     </div>`;
 }
 
-function Table({ state }) {
+function Table({ state, labels }) {
   return html`
+    <${BasisOrder} count=${state.num_qubits} labels=${labels} />
     <table class="amplitudes">
       <thead><tr><th>basis</th><th>|a|</th><th>phase</th><th>p</th></tr></thead>
       <tbody>
@@ -85,14 +87,14 @@ function Picture({ api, tab, program, upto, dark }) {
     <img class="picture" src=${`data:image/png;base64,${image.png_b64}`} alt="" />`;
 }
 
-export function StatePane({ api, program, upto, state, dark, onCopy }) {
+export function StatePane({ api, program, upto, state, labels, dark, onCopy }) {
   const [tab, setTab] = useState("bars");
   let body;
   if (state === null) body = html`<p class="muted">Computing the state…</p>`;
   else if (state.error) body = html`<p class="muted">${state.error}</p>`;
   else if (state.skipped && tab !== "drawing") body = html`<p class="muted">State not computed: ${state.skipped}</p>`;
-  else if (tab === "bars") body = html`<${Bars} state=${state} />`;
-  else if (tab === "table") body = html`<${Table} state=${state} />`;
+  else if (tab === "bars") body = html`<${Bars} state=${state} labels=${labels} />`;
+  else if (tab === "table") body = html`<${Table} state=${state} labels=${labels} />`;
   // Replace the previous picture immediately when switching tabs or palettes.
   else body = html`<${Picture} key=${`${tab}-${dark}`} api=${api} tab=${tab}
                              program=${program} upto=${upto} dark=${dark} />`;

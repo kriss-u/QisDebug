@@ -62,7 +62,7 @@ class RunsList(OptionList):
         Binding("c", "compare", "Compare"),
         Binding("b", "baseline", "Use as baseline"),
         Binding("space", "mark", "Select run"),
-        Binding("delete", "trash", "Move selected runs to trash"),
+        Binding("backspace,delete", "trash", "Move selected runs to trash"),
     ]
 
     class Trashed(Message):

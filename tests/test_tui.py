@@ -813,7 +813,7 @@ def test_b_in_the_runs_tab_makes_a_run_the_baseline(
     """Highlighting the known-good run and pressing b re-analyses the open run against it."""
     monkeypatch.setenv("QISDEBUG_BASELINE", "")
     directory = tmp_path / "runs"
-    record_script("baseline.py", P15, directory)
+    baseline = record_script("baseline.py", P15, directory)
     edited = record_script("buggy.py", P15, directory)
     app = QisDebugApp(edited)
     seen: dict[str, str] = {}
@@ -823,9 +823,7 @@ def test_b_in_the_runs_tab_makes_a_run_the_baseline(
         await pilot.press("tab", "tab", "tab", "enter")
         await _settle(app, pilot)
         runs = app.query_one("#run-list", OptionList)
-        runs.highlighted = next(
-            i for i, text in enumerate(_options(runs)) if text.startswith("baseline.py")
-        )
+        runs.highlighted = runs.get_option_index(query.run_id(baseline))
         await pilot.press("b")
         await _settle(app, pilot)
         seen["after"] = "\n".join(_options(app.query_one("#finding-list", OptionList)))
@@ -835,7 +833,7 @@ def test_b_in_the_runs_tab_makes_a_run_the_baseline(
     _drive(app, steps)
     assert "E2" not in seen["before"] and "E2" in seen["after"]
     assert "Findings compare with the baseline" in seen["hint"]
-    rows = seen["runs"].split("\n")
+    rows = [row.partition("] ")[2] for row in seen["runs"].splitlines()]
     assert any(line.startswith("baseline.py") and "baseline" in line[12:] for line in rows)
 
 

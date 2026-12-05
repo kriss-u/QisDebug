@@ -298,16 +298,26 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
   const [marked, setMarked] = useState(new Set());
   const [trashing, setTrashing] = useState(false);
   const dialog = useRef(null);
+  const selected = (list?.runs ?? []).filter((run) => marked.has(run.id));
+  const count = selected.length;
   // Listed again when the open run is analysed anew (a new baseline), not only when it changes.
   useEffect(() => {
     let live = true;
     api.runs().then((reply) => live && setList(reply));
     return () => { live = false; };
   }, [ov.path, ov.baseline, ov.problems, ov.warnings]);
+  useEffect(() => {
+    const trashKey = (event) => {
+      if (!["Backspace", "Delete"].includes(event.key) || !count || trashing || dialog.current?.open
+          || event.target.isContentEditable || event.target.closest?.('textarea, input:not([type="checkbox"])')) return;
+      event.preventDefault();
+      dialog.current?.showModal();
+    };
+    window.addEventListener("keydown", trashKey);
+    return () => window.removeEventListener("keydown", trashKey);
+  }, [count, trashing]);
   if (list === null) return html`<p class="muted">Listing runs…</p>`;
   if (list.error) return html`<p class="muted">${list.error}</p>`;
-  const selected = list.runs.filter((run) => marked.has(run.id));
-  const count = selected.length;
   const toggle = (id, checked) => setMarked((previous) => {
     const next = new Set(previous);
     if (checked) next.add(id);
@@ -337,6 +347,7 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
     <div class="run-tools">
       ${count > 0 && html`<span>${count} selected</span>`}
       <button type="button" class="small run-trash" disabled=${!count || trashing}
+              title="Move selected runs to trash (Backspace)" aria-keyshortcuts="Backspace Delete"
               onClick=${() => dialog.current.showModal()}>Move to trash</button>
     </div>
     <dialog class="run-trash-dialog" aria-labelledby="run-trash-title" ref=${dialog}

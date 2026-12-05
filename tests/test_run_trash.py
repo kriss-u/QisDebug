@@ -54,7 +54,7 @@ def test_analyzing_run_stays_in_place_when_other_marked_runs_move(
 def test_tui_marks_multiple_runs_and_asks_before_moving_them(
     recordings: tuple[Path, Path, Path],
 ) -> None:
-    """Space marks and Delete confirms without opening the highlighted recording."""
+    """Space marks and Backspace confirms without opening the highlighted recording."""
     first, second, third = recordings
     app = QisDebugApp(first)
 
@@ -65,9 +65,9 @@ def test_tui_marks_multiple_runs_and_asks_before_moving_them(
         for path in (first, second):
             listed.highlighted = listed.get_option_index(query.run_id(path))
             await pilot.press("space")
-        await pilot.press("delete", "escape")
+        await pilot.press("backspace", "escape")
         assert first.exists() and second.exists() and len(listed.marked) == 2
-        await pilot.press("delete")
+        await pilot.press("backspace")
         assert await pilot.click("#confirm-run-trash")
         await _settle(app, pilot)
         assert app.path == third and listed.option_count == 1

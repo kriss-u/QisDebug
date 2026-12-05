@@ -5,6 +5,7 @@ import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import htm from "htm";
 import { CopyButton } from "./copy.js";
+import { ket, Qubit } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -24,17 +25,18 @@ function phaseColour(phase) {
 }
 
 function qubitOrder(n) {
-  const labels = Array.from({ length: n }, (_, i) => `q${n - 1 - i}`);
-  return n > 6 ? `${labels[0]} … q0` : labels.join(" ");
+  const indices = Array.from({ length: Math.min(n, 7) }, (_, i) => n - 1 - i);
+  return (n > 6 ? [n - 1, "…", 0] : indices).map((index) =>
+    index === "…" ? index : html`<${Qubit} index=${index} />`);
 }
 
 export function Bars({ state }) {
   return html`
-    <div class="bar-axis">basis |${qubitOrder(state.num_qubits)}⟩, qubit 0 on the right</div>
+    <div class="bar-axis">Basis order <span class="basis-order">| ${qubitOrder(state.num_qubits)} ⟩</span></div>
     <div class="bars">
       ${state.top.map((a) => html`
         <div class="bar-row">
-          <code class="basis">|${a.basis}⟩</code>
+          <code class="basis">${ket(a.basis)}</code>
           <div class="bar-track"><div class="bar" style=${`width:${(a.probability * 100).toFixed(2)}%`} /></div>
           <span class="num">${a.probability.toFixed(4)}</span>
         </div>`)}
@@ -44,7 +46,7 @@ export function Bars({ state }) {
       ${state.p1.map((p, q) => html`
         <div class="marginal" title=${`P(q${q} = 1) = ${p.toFixed(4)}`}>
           <div class="marginal-track"><div class="marginal-fill" style=${`height:${(p * 100).toFixed(1)}%`} /></div>
-          <span>q${q}</span>
+          <${Qubit} index=${q} />
         </div>`)}
     </div>`;
 }
@@ -56,7 +58,7 @@ function Table({ state }) {
       <tbody>
         ${state.top.map((a) => html`
           <tr>
-            <td><code>|${a.basis}⟩</code></td>
+            <td><code>${ket(a.basis)}</code></td>
             <td class="num">${a.magnitude.toFixed(4)}</td>
             <td class="num"><span class="swatch" style=${`background:${phaseColour(a.phase)}`} />${phaseText(a.phase)}</td>
             <td class="num">${a.probability.toFixed(4)}</td>
@@ -95,8 +97,8 @@ export function StatePane({ api, program, upto, state, dark, onCopy }) {
     <section class="state">
       <div class="tabs">
         ${TABS.map(([key, label]) => html`
-          <button class=${tab === key ? "active" : ""} onClick=${() => setTab(key)}>${label}</button>`)}
-        <span class="bit-order">qubit 0 is the rightmost bit</span>
+          <button class=${tab === key ? "active" : ""} aria-pressed=${tab === key} onClick=${() => setTab(key)}>${label}</button>`)}
+        <span class="spacer" />
         <${CopyButton} title="Copy the state as text" disabled=${!state || state.error} onCopy=${onCopy} />
       </div>
       <div class="state-body">

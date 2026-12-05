@@ -25,13 +25,13 @@ function Outcomes({ side }) {
     </div>`;
 }
 
-function Column({ side, upto, state, onPick }) {
-  const target = side.target ? { start: side.target[0], end: side.target[1] } : null;
+function Column({ side, upto, state, severity, onPick }) {
+  const target = side.target ? { start: side.target[0], end: side.target[1], severity } : null;
   return html`
     <section class="compare-side">
-      <h3>${side.title} <span class="muted">· ${side.program.program.name || side.program.program.id} · after ${upto} of ${side.length}</span></h3>
+      <h3>${side.title}</h3>
       <div class="compare-circuit">
-        <${Circuit} view=${side.program} upto=${upto} target=${target} collapsed=${NONE}
+        <${Circuit} view=${side.program} name=${side.title} upto=${upto} target=${target} collapsed=${NONE}
                     onPick=${onPick} onToggle=${() => {}} />
       </div>
       <h4>Outcomes</h4>
@@ -50,7 +50,7 @@ function agreement(pair) {
   return `The states at the two cursors differ: fidelity ${pair.fidelity.toFixed(4)}.`;
 }
 
-export function CompareView({ api, findingId, onClose }) {
+export function CompareView({ api, findingId, severity, onClose }) {
   const [compared, setCompared] = useState(null);
   const [error, setError] = useState(null);
   const [uptos, setUptos] = useState(null);
@@ -109,16 +109,15 @@ export function CompareView({ api, findingId, onClose }) {
         ${compared && compared.distance !== null && html`
           <span class="muted">outcomes differ by ${compared.distance.toFixed(3)} (total variation)</span>`}
         <span class="spacer" />
-        <span class="muted">${together ? "← → step both sides together" : "← → step the transpiled side · click a gate to move that side"} · Home End</span>
         <button class="small" onClick=${onClose}>Close (Esc)</button>
       </div>
       ${error && html`<p class="banner warn">${error}</p>`}
       ${compared && uptos && html`
         <p class="compare-agreement">${agreement(pair)}</p>
         <div class="compare-body">
-          <${Column} side=${compared.before} upto=${uptos[0]} state=${pair && pair.before}
+          <${Column} side=${compared.before} upto=${uptos[0]} state=${pair && pair.before} severity=${severity}
                      onPick=${together ? () => {} : moveBefore} />
-          <${Column} side=${compared.after} upto=${uptos[1]} state=${pair && pair.after}
+          <${Column} side=${compared.after} upto=${uptos[1]} state=${pair && pair.after} severity=${severity}
                      onPick=${moveAfter} />
         </div>`}
     </div>`;

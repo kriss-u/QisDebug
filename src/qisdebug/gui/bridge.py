@@ -163,10 +163,21 @@ class Bridge:
 
     @_reported
     def source(self, file: str) -> Payload:
-        """Return a recorded source file, scrubbed, with highlighted HTML for each line."""
-        excerpt = query.source_file(self._run(), file)
+        """Return highlighted source and a preview of the instructions recorded at each line."""
+        run = self._run()
+        excerpt = query.source_file(run, file)
+        lines = {line.number for line in excerpt.lines if line.marked}
+        instructions: dict[int, Payload] = {}
+        for op in run.ops:
+            if op.at is None or op.at.file != file or op.at.line not in lines:
+                continue
+            preview = instructions.setdefault(op.at.line, {"count": 0, "sample": []})
+            preview["count"] += 1
+            if len(preview["sample"]) < 2:
+                preview["sample"].append({"name": op.name, "qubits": op.qubits})
         payload = excerpt.model_dump(mode="json")
         payload["html"] = highlight.highlight([line.text for line in excerpt.lines])
+        payload["instructions"] = instructions
         return payload
 
     @_reported

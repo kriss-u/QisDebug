@@ -1,14 +1,14 @@
 // The qisdebug window. One cursor (a circuit and how many of its
 // instructions have been applied) drives all three panes: the findings, the
 // source line that added the cursor's instruction, and the circuit with the
-// state after it. Every piece of data comes from the bridge, which only calls
-// core.query; this file holds view state and nothing else.
+// state after it. Run data and the saved color preference come from the bridge.
 import { h, render } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
+import { basename, circuitLabel, formatted, Location, qubit, Qubit, sourceKey, sourceLocation } from "./format.js";
 import { StatePane } from "./state.js";
 
 const html = htm.bind(h);
@@ -23,16 +23,6 @@ function whenReady() {
   });
 }
 
-const loc = (at) => (at ? `${at.file}:${at.line}` : "-");
-
-// Text from qisdebug marks code with backticks (`compose()`); draw those
-// parts as inline code and the rest as plain text.
-function withCode(text) {
-  if (!text) return text;
-  return text.split(/(`[^`]+`)/).map((part) => (part.length > 2 && part.startsWith("`") && part.endsWith("`")
-    ? html`<code class="inline">${part.slice(1, -1)}</code>`
-    : part));
-}
 const short = (value) => {
   const text = typeof value === "string" ? value : JSON.stringify(value);
   return text.length > 160 ? text.slice(0, 157) + "…" : text;
@@ -49,6 +39,32 @@ function severities(findings, file) {
 }
 
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+
+function Shortcuts() {
+  const dialog = useRef(null);
+  const shortcuts = [
+    [["←", "→"], "Step through instructions"],
+    [["↑", "↓"], "Jump between source lines"],
+    [["[", "]"], "Jump between functions"],
+    [["Home", "End"], "Start or end of the circuit"],
+    [["Page Up", "Page Down"], "Scroll the source"],
+  ];
+  return html`
+    <button class="shortcut-help" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
+            aria-haspopup="dialog" onClick=${() => dialog.current.showModal()}>?</button>
+    <dialog class="shortcut-dialog" ref=${dialog} aria-labelledby="shortcut-title"
+            onClick=${(event) => { if (event.target === event.currentTarget) dialog.current.close(); }}>
+      <div class="shortcut-content">
+        <div class="shortcut-heading">
+          <h2 id="shortcut-title">Keyboard shortcuts</h2>
+          <button class="shortcut-close" type="button" aria-label="Close keyboard shortcuts"
+                  onClick=${() => dialog.current.close()}>×</button>
+        </div>
+        <dl>${shortcuts.map(([keys, description]) => html`
+          <dt>${keys.map((key) => html`<kbd>${key}</kbd>`)}</dt><dd>${description}</dd>`)}</dl>
+      </div>
+    </dialog>`;
+}
 
 // A bar between two panes. Dragging it reports the pointer's position until
 // the button is released; double-clicking puts the panes back.
@@ -94,21 +110,20 @@ function stepFunction(groups, upto, direction) {
   return groups[g - 1].op_end + 1;
 }
 
-// The run's script and when it started on the left; its verdict and Rerun on
-// the right. The window's title bar carries the name QisDebug.
+// The title bar carries the QisDebug name. The header holds the run and its controls.
 function Header({ ov, busy, onRerun, colorMode, onColorMode }) {
   const analysing = ov.analysis.state === "pending" || ov.analysis.state === "running";
   return html`
     <header>
       <span class="run-title" title=${`${ov.run_id}\n${ov.path}`}>
-        <span class="run-script">${ov.script || "(no script)"}</span>
+        <span class="run-script" title=${ov.script}>${ov.script ? basename(ov.script) : "Untitled run"}</span>
         <span class="run-when">${whenText(ov.started)}</span>
       </span>
       <span class="spacer" />
       ${analysing
         ? html`<span class="pill">Analysing…</span>`
         : html`<span class="run-verdict"><${Verdict} analysis=${ov.analysis.state} problems=${ov.problems} warnings=${ov.warnings} ignored=${ov.ignored} /></span>`}
-      <button disabled=${busy || !ov.can_rerun} title=${ov.rerun_refused || "run the script again with qisdebug run"}
+      <button class="rerun" disabled=${busy || !ov.can_rerun} title=${ov.rerun_refused || "run the script again with qisdebug run"}
               onClick=${onRerun}>${busy ? "Running…" : "Rerun"}</button>
       <label class="color-mode">Color mode
         <select value=${colorMode} onChange=${(event) => onColorMode(event.currentTarget.value)}>
@@ -117,35 +132,46 @@ function Header({ ov, busy, onRerun, colorMode, onColorMode }) {
           <option value="dark">Dark</option>
         </select>
       </label>
+      <${Shortcuts} />
     </header>`;
 }
 
-function FindingCard({ finding, selected, detail, onSelect, onSource, onCompare, onCopy }) {
+function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource, onCompare, onCopy }) {
   const evidence = Object.entries(finding.evidence)
     .filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0));
   return html`
-    <li class=${`finding ${finding.severity} ${selected ? "selected" : ""}`} onClick=${() => onSelect(finding)}>
+    <li class=${`finding ${finding.severity} ${selected ? "selected" : ""}`}>
       <div class="finding-head">
-        <span class=${`badge ${finding.severity}`}>${finding.severity}</span>
-        <span class="rule">${finding.rule}</span>
-        <span class="check-title">${withCode(finding.title)}</span>
-        <span class="where">${loc(finding.at)}</span>
+        <button class="finding-toggle" aria-expanded=${expanded} aria-controls=${`detail-${finding.id}`}
+                onClick=${() => onToggle(finding)}>
+          <span class="disclosure-chevron" aria-hidden="true"></span>
+          <span class="finding-heading">
+            <span class="check-title"><span class="sr-only">${finding.severity} </span>${formatted(finding.title, showFile)}</span>
+            <${Location} at=${finding.at} showFile=${showFile} />
+          </span>
+        </button>
         <${CopyButton} title="Copy the finding as text" onCopy=${() => onCopy(finding.id)} />
       </div>
-      <p>${withCode(finding.message)}</p>
-      ${selected && detail && html`
-        <div class="finding-detail" onClick=${(e) => e.stopPropagation()}>
-          ${evidence.length > 0 && html`
-            <dl>${evidence.map(([k, v]) => html`<dt>${k}</dt><dd>${short(v)}</dd>`)}</dl>`}
-          ${finding.next_step && html`<p class="next-step">${withCode(finding.next_step)}</p>`}
+      <p class="finding-message">${formatted(finding.message, showFile)}</p>
+      <div class="finding-detail" id=${`detail-${finding.id}`} hidden=${!expanded}>
+        ${expanded && html`
+            <dl>
+              <dt>Check</dt><dd><code class="check-id">${finding.rule}</code></dd>
+              ${evidence.map(([k, v]) => html`<dt>${k.replaceAll("_", " ")}</dt><dd>${
+              Number.isInteger(v) && ["qubit", "ancilla", "partner"].includes(k)
+                ? html`<${Qubit} index=${v} />` : formatted(short(v), showFile)
+              }</dd>`)}
+            </dl>
+          ${finding.next_step && html`<p class="next-step">${formatted(finding.next_step, showFile)}</p>`}
           ${finding.target && finding.target.compared_with && html`
             <button class="small" onClick=${() => onCompare(finding.id)}>
               Compare with ${finding.target.compared_with.label} side by side</button>`}
           ${finding.related.length > 0 && html`
-            <p class="related">Related:
-              ${finding.related.map((r) => html` <a onClick=${() => onSource(r.file, r.line)}>${loc(r)}</a>`)}
-            </p>`}
-        </div>`}
+            <p class="related">Related lines
+              ${finding.related.map((r) => html`<button class="location-action" onClick=${() => onSource(sourceKey(r))}>
+                <${Location} at=${r} showFile=${showFile} /></button>`)}
+            </p>`}`}
+      </div>
     </li>`;
 }
 
@@ -161,7 +187,7 @@ const STATUS_MEANINGS = {
 const statusKind = (status) => status.split(":")[0].split(" ")[0];
 const statusDetail = (status) => (status.includes(":") ? status.slice(status.indexOf(":") + 1).trim() : "");
 
-function Coverage({ coverage, groups, onGo }) {
+function Coverage({ coverage, groups, showFile, onGo }) {
   const [opened, setOpened] = useState(new Set());
   const toggle = (rule) => setOpened((all) => {
     const next = new Set(all);
@@ -171,28 +197,29 @@ function Coverage({ coverage, groups, onGo }) {
   const gaps = Object.entries(coverage.hooks).filter(([, attached]) => !attached);
   return html`
     <div class="coverage">
-      <p class="muted coverage-hint">Every check, by group. Open one to see what it looks for and the lines it examined.</p>
       ${groups.map((group) => html`
         <h4 class="group-heading">${group.title}</h4>
         <ul class="checks">
           ${group.checks.map((row) => html`
             <li class=${`check ${statusKind(row.status)} ${opened.has(row.rule) ? "open" : ""}`}>
-              <div class="check-head" onClick=${() => toggle(row.rule)}>
-                <span class="chevron">${opened.has(row.rule) ? "▾" : "▸"}</span>
+              <button class="check-head" aria-expanded=${opened.has(row.rule)} onClick=${() => toggle(row.rule)}>
+                <span class="disclosure-chevron" aria-hidden="true"></span>
                 <span class="rule">${row.rule}</span>
                 <span class="check-name">
-                  <span class="check-title">${withCode(row.title)}</span>
-                  ${statusDetail(row.status) && html`<span class="status-detail">${withCode(statusDetail(row.status))}</span>`}
+                  <span class="check-title">${formatted(row.title, showFile)}</span>
+                  ${statusDetail(row.status) && html`<span class="status-detail">${formatted(statusDetail(row.status), showFile)}</span>`}
                 </span>
                 <span class="status">${statusKind(row.status)}</span>
-              </div>
+              </button>
               ${opened.has(row.rule) && html`
                 <div class="check-body">
-                  <p>${withCode(row.summary)}</p>
+                  <p>${formatted(row.summary, showFile)}</p>
                   <p class="muted">${STATUS_MEANINGS[statusKind(row.status)] || ""}</p>
                   ${row.places.length > 0
                     ? html`<div class="places">${row.places.map((at) => html`
-                        <a class="place" onClick=${() => onGo(at)}>${at}</a>`)}</div>`
+                        <button class="location-action" onClick=${() => onGo(at)}>
+                          <${Location} at=${at} showFile=${showFile} />
+                        </button>`)}</div>`
                     : html`<p class="muted">No lines to show.</p>`}
                 </div>`}
             </li>`)}
@@ -223,13 +250,6 @@ function whenText(seconds) {
   const year = date.getFullYear() === now.getFullYear() ? "" : ` ${date.getFullYear()}`;
   return `${month} ${date.getDate()}${year}, ${clock} ${meridiem}`;
 }
-function agoText(seconds) {
-  const gone = Math.max(0, Date.now() / 1000 - seconds);
-  if (gone < 45) return "just now";
-  if (gone < 3600) return `${Math.round(gone / 60)} min ago`;
-  if (gone < 86400) return `${Math.round(gone / 3600)} h ago`;
-  return `${Math.round(gone / 86400)} days ago`;
-}
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function Verdict({ analysis, problems, warnings, ignored = 0 }) {
@@ -249,40 +269,54 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline }) {
   useEffect(() => { api.runs().then(setList); }, [ov.path, ov.baseline, ov.problems, ov.warnings]);
   if (list === null) return html`<p class="muted">Listing runs…</p>`;
   if (list.error) return html`<p class="muted">${list.error}</p>`;
+  const externalBaseline = ov.baseline && !list.runs.some((run) => run.path === ov.baseline);
   return html`
-    <p class="muted runs-note">${ov.baseline
-      ? html`Findings compare with the baseline <code class="inline">${ov.baseline.split(/[\\/]/).pop()}</code> (E2).`
-      : "No baseline: pick a run below to compare every circuit's outcomes with it (E2)."}</p>
+    ${externalBaseline && html`<p class="baseline-note">Baseline <code class="inline">${basename(ov.baseline)}</code></p>`}
     <ul class="runs">
       ${list.runs.map((r) => {
         const current = r.path === list.current;
-        // By file name: the two paths may be spelled differently (relative, resolved).
         const isBaseline = Boolean(ov.baseline) && ov.baseline === r.path;
         return html`
-          <li class=${`run ${current ? "current" : ""}`} title=${r.id}>
+          <li key=${r.id} class=${`run ${current ? "current" : ""}`} title=${r.id}>
             <div class="run-top">
-              <span class="run-script">${r.script || "(no script)"}</span>
-              ${current && html`<span class="pill accent">Open</span>`}
-              ${isBaseline && html`<span class="pill">Baseline</span>`}
-              <span class="run-ago">${agoText(r.started)}</span>
+              <div class="run-identity">
+                <strong class="run-when">${whenText(r.started)}</strong>
+                ${r.script && r.script !== ov.script && html`
+                  <span class="run-script" title=${r.script}>${basename(r.script)}</span>`}
+              </div>
+              ${current
+                ? html`<span class="pill accent">Open</span>`
+                : html`<button class="run-open" onClick=${() => onOpen(r.id)}>Open</button>`}
             </div>
-            <div class="run-when">${whenText(r.started)}</div>
-            <div class="run-verdict"><${Verdict} ...${r} /></div>
+            <div class="run-verdict">
+              <${Verdict} ...${r} />
+              ${isBaseline && html`<span class="pill">Baseline</span>`}
+            </div>
             ${!current && html`
-              <div class="actions">
-                <button onClick=${() => onOpen(r.id)}>Open</button>
-                <button onClick=${() => api.compare(r.id).then((d) => onCompared({ ...d, other: r }))}>Compare with this run</button>
-                ${!isBaseline && html`<button title="Analyse the open run again, comparing each circuit's outcomes with this run (E2)" onClick=${() => onBaseline(r.id)}>Use as baseline</button>`}
+              <div class="run-actions">
+                <button class="run-compare" onClick=${() => api.compare(r.id).then((d) => onCompared({ ...d, other: r }))}>Compare</button>
+                ${!isBaseline && html`<details class="run-menu"><summary>More</summary>
+                  <button onClick=${(event) => {
+                    event.currentTarget.closest("details").open = false;
+                    onBaseline(r.id);
+                  }}>Use as baseline</button>
+                </details>`}
               </div>`}
           </li>`;
       })}
     </ul>`;
 }
 
-function Comparison({ diff, ov, onJump, onClose }) {
+function Comparison({ diff, ov, circuitLabels, showFile, onJump, onClose }) {
   if (diff.error) return html`<div class="comparison"><p class="muted">${diff.error}</p></div>`;
   const other = diff.other || {};
-  const change = (n) => `${n >= 0 ? "+" : ""}${n}`;
+  const entryLocation = (entry) => {
+    const [rule, ...position] = entry.split(" ");
+    return html`${rule} <${Location} at=${position.join(" ")} showFile=${showFile} />`;
+  };
+  const instruction = (op, at) => op
+    ? html`<code class="inline">${op.name}</code> <${Location} at=${at} showFile=${showFile} />`
+    : "No instruction";
   return html`
     <div class="comparison">
       <div class="comparison-head">
@@ -290,77 +324,103 @@ function Comparison({ diff, ov, onJump, onClose }) {
           <span class="muted">Comparing</span>
           <span><strong>this run</strong> <span class="muted">${whenText(ov.started)}</span></span>
           <span class="arrow">→</span>
-          <span><strong>${other.script || "other run"}</strong> <span class="muted">${whenText(other.started)}</span></span>
+          <span><strong>${other.script && other.script !== ov.script ? basename(other.script) : "other run"}</strong> <span class="muted">${whenText(other.started)}</span></span>
         </div>
         <button class="small" onClick=${onClose}>Close</button>
       </div>
       ${(diff.findings_only_in_a.length > 0 || diff.findings_only_in_b.length > 0) && html`
         <div class="comparison-findings">
-          ${diff.findings_only_in_a.map((k) => html`<span class="pill good">Finding gone: ${k}</span>`)}
-          ${diff.findings_only_in_b.map((k) => html`<span class="pill problem">New finding: ${k}</span>`)}
+          ${diff.findings_only_in_a.map((k) => html`<span class="pill good">Finding gone ${entryLocation(k)}</span>`)}
+          ${diff.findings_only_in_b.map((k) => html`<span class="pill problem">New finding ${entryLocation(k)}</span>`)}
         </div>`}
       ${diff.programs.length === 0 && html`<p class="muted">No differences in the circuits that ran.</p>`}
       ${diff.programs.map((p) => html`
         <div class="diff-entry">
           <div class="diff-name">
-            <strong>${p.name || p.program_a}</strong>
-            <span class="chip">size ${change(p.size_delta)}</span>
-            <span class="chip">depth ${change(p.depth_delta)}</span>
+            <strong>${circuitLabels.get(p.program_a) || circuitLabel(p.name)}</strong>
           </div>
           ${p.first_divergent_op !== null && html`
-            <div class="diff-first">First different instruction (#${p.first_divergent_op}):
-              <a onClick=${() => onJump(p.program_a, p.first_divergent_op + 1)}>${p.op_a ? `${p.op_a.name} at ${p.at_a}` : "(nothing)"}</a>
-              <span class="arrow">→</span> ${p.op_b ? `${p.op_b.name} at ${p.at_b}` : "(nothing)"}</div>`}
+            <div class="diff-first">First difference
+              <button class="location-action" onClick=${() => onJump(p.program_a, p.first_divergent_op + 1)}>${instruction(p.op_a, p.at_a)}</button>
+              <span class="arrow">→</span> ${instruction(p.op_b, p.at_b)}</div>`}
           ${p.counts_total_variation !== null && html`<div class="muted">Counts differ by ${(p.counts_total_variation * 100).toFixed(1)}% (total variation)</div>`}
         </div>`)}
     </div>`;
 }
 
-function Source({ api, file, focus, findingLine, findingLines, cursorLine, shownLine, onLine, onHover, onMarked }) {
+function GatePreview({ preview, line, onInspect }) {
+  const { sample, count } = preview;
+  const more = count - sample.length;
+  const names = sample.map((op) => [op.name, ...op.qubits.map(qubit)].join(" "));
+  const label = `Show line ${line} in the circuit: ${names.join(", ")}${more > 0 ? `, plus ${more} more` : ""}`;
+  return html`<button class="gate-preview" title=${label} aria-label=${label} onClick=${(event) => {
+    event.stopPropagation();
+    onInspect(line);
+  }}>
+    ${sample.map((op) => html`<span class="gate-chip">
+      <code>${op.name}</code>
+      ${op.qubits.slice(0, 3).map((index) => html`<${Qubit} index=${index} />`)}
+      ${op.qubits.length > 3 && "…"}
+    </span>`)}
+    ${more > 0 && html`<span class="gate-more">+${more}</span>`}
+  </button>`;
+}
+
+function Source({ api, run, files, file, focus, findingLine, findingLines, cursorLine, shownLine, hoveredLine, onLine, onInspect, onHover, onMarked, onFile }) {
   const [text, setText] = useState(null);
   const body = useRef(null);
   useEffect(() => {
-    if (!file) return;
     setText(null);
+    onMarked([]);
+    if (!file) return;
+    let live = true;
     api.source(file).then((reply) => {
+      if (!live) return;
       setText(reply);
       onMarked(reply.error ? [] : reply.lines.filter((l) => l.marked).map((l) => l.number));
     });
-  }, [file]);
+    return () => { live = false; };
+  }, [file, run]);
   useEffect(() => {
     const row = body.current && body.current.querySelector(`[data-line="${focus}"]`);
     if (row) row.scrollIntoView({ block: "center" });
   }, [text, focus]);
-  if (!file) return html`<section class="source"><p class="muted">No source recorded.</p></section>`;
-  if (text === null) return html`<section class="source"><p class="muted">Reading ${file}…</p></section>`;
-  if (text.error) return html`<section class="source"><p class="muted">${text.error}</p></section>`;
+  const reading = file && text === null;
   return html`
-    <section class="source">
-      <div class="source-head"><code>${file}</code>
-        <span class="legend">
-          <span class="dot">●</span> added gates
-          <span class="swatch problem" /> problem
-          <span class="swatch warning" /> warning
-          <span class="swatch cursor" /> cursor
-        </span>
-        ${text.changed_since_run && html`<span class="warn">changed since the run was recorded</span>`}
-        ${text.missing && html`<span class="warn">not readable now</span>`}
+    <section class="source" aria-label="Source">
+      <div class="source-head">
+        <strong>Source</strong>
+        ${files.length > 1 && html`
+          <select aria-label="Source file" value=${file || ""} title=${file} onChange=${(event) => onFile(event.currentTarget.value)}>
+            ${files.map((path) => html`
+              <option value=${path}>${files.some((other) => other !== path && basename(other) === basename(path)) ? path : basename(path)}</option>`)}
+          </select>`}
+        ${text?.changed_since_run && html`<span class="warn">Changed since recording</span>`}
+        ${text?.missing && html`<span class="warn">Source unavailable</span>`}
       </div>
+      ${(!file || reading || text?.error) && html`<p class="source-status muted">${text?.error || (reading ? "Reading source…" : "No source recorded.")}</p>`}
+      ${file && text && !text.error && html`
       <div class="code" ref=${body}>
-        ${text.lines.map((line, i) => html`
-          <div data-line=${line.number}
-               class=${["line", line.marked ? "active" : "", line.number === cursorLine ? "cursor" : "",
-                        findingLines[line.number] ? `finding-${findingLines[line.number]}` : "",
-                        line.number === findingLine ? "finding-line" : "",
-                        line.number === shownLine ? "shown-line" : ""].join(" ")}
-               onClick=${line.marked || findingLines[line.number] ? () => onLine(line.number) : undefined}
-               onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
-               onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
-            <span class="gutter">${line.marked ? "●" : ""}</span>
-            <span class="number">${line.number}</span>
-            <span class="text" dangerouslySetInnerHTML=${{ __html: text.html[i] || "" }} />
-          </div>`)}
-      </div>
+        ${text.lines.map((line, i) => {
+          const active = line.marked || findingLines[line.number];
+          const preview = text.instructions?.[line.number];
+          return html`<div data-line=${line.number}
+                 class=${["line", active ? "active" : "", line.number === cursorLine ? "cursor" : "",
+                          findingLines[line.number] ? `finding-${findingLines[line.number]}` : "",
+                          line.number === findingLine ? "finding-line" : "",
+                          line.number === shownLine ? "shown-line" : "",
+                          line.number === hoveredLine ? "gate-hover" : ""].join(" ")}
+                 onClick=${active ? () => onLine(line.number) : undefined}
+                 onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
+                 onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
+              ${active
+                ? html`<button class="number" aria-label=${`Go to line ${line.number}`}>${line.number}</button>`
+                : html`<span class="number">${line.number}</span>`}
+              <span class="text" dangerouslySetInnerHTML=${{ __html: text.html[i] || "" }} />
+              ${preview && html`<${GatePreview} preview=${preview} line=${line.number} onInspect=${onInspect} />`}
+            </div>`;
+        })}
+      </div>`}
     </section>`;
 }
 
@@ -374,11 +434,12 @@ function App({ api, preference }) {
   const [views, setViews] = useState({});
   const [state, setState] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [detail, setDetail] = useState(null);
+  const [expanded, setExpanded] = useState(null);
   const [tab, setTab] = useState("findings");
   const [file, setFile] = useState(null);
   const [focus, setFocus] = useState(null);
   const [hoverLine, setHoverLine] = useState(null);
+  const [hoveredGate, setHoveredGate] = useState(null);
   // A line shown from the Coverage tab that the cursor cannot stand on (it
   // added no gates and has no finding): scrolled to and shaded until the
   // cursor moves.
@@ -395,6 +456,7 @@ function App({ api, preference }) {
   const [newer, setNewer] = useState([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+
   useLayoutEffect(() => {
     document.documentElement.dataset.color = dark ? "dark" : "light";
   }, [dark]);
@@ -421,7 +483,7 @@ function App({ api, preference }) {
   const generation = useRef(0);
   const mainRef = useRef(null);
   const [sizes, setSizes] = useState({});
-  // Lines in the open file that added instructions (the dotted ones), and
+  // Lines in the open file that added instructions, and
   // the line ↑ ↓ last went to while its cursor move is still on its way.
   const [marked, setMarked] = useState([]);
   const pending = useRef(null);
@@ -440,10 +502,13 @@ function App({ api, preference }) {
     }
     loaded.current = new Map();
     setViews({});
+    setCursor(null);
     setSelected(null);
-    setDetail(null);
+    setExpanded(null);
     setDiff(null);
     setNewer([]);
+    setHoverLine(null);
+    setHoveredGate(null);
     setCollapsed({});
     const first = overview.findings.find((f) => f.target) || null;
     const program = first ? first.target.program : (overview.programs.find((p) => p.ops > 0) || {}).id;
@@ -513,7 +578,7 @@ function App({ api, preference }) {
     const cache = loaded.current;
     if (!cache.has(program)) {
       cache.set(program, api.program(program).then((v) => {
-        setViews((all) => ({ ...all, [program]: v }));
+        if (loaded.current === cache) setViews((all) => ({ ...all, [program]: v }));
         return v;
       }));
     }
@@ -548,8 +613,7 @@ function App({ api, preference }) {
 
   const selectFinding = (finding) => {
     setSelected(finding.id);
-    setDetail(null);
-    api.finding(finding.id).then(setDetail);
+    setExpanded(finding.id);
     if (finding.target) {
       ensureView(finding.target.program).then((v) => {
         const stop = !v.error && v.stops.find((s) => s.finding === finding.id);
@@ -562,8 +626,9 @@ function App({ api, preference }) {
   // Go to a line a check examined: as a click in the source when the cursor
   // can stand there (a finding, or a line that built gates), else show it.
   const goTo = (at) => {
-    const path = at.slice(0, at.lastIndexOf(":"));
-    const line = lineNumber(at);
+    const location = sourceLocation(at);
+    if (!location) return;
+    const { file: path, line } = location;
     setFile(path);
     setFocus(line);
     const here = ov.findings.find((f) => f.at && f.at.file === path && f.at.line === line);
@@ -574,14 +639,33 @@ function App({ api, preference }) {
     });
   };
 
-  const onLine = (line) => {
-    const here = ov.findings.find((f) => f.at && f.at.file === file && f.at.line === line);
-    if (here) { selectFinding(here); return; }
+  const inspectLine = (line) => {
     api.ops_at(`${file}:${line}`).then((reply) => {
       if (reply.error) { setMessage(reply.error); return; }
-      if (reply.chosen) moveTo(reply.chosen.program, reply.chosen.op_end + 1);
+      if (reply.chosen) {
+        const { program, op_end } = reply.chosen;
+        // Reveal a destination inside a folded function before moving to it.
+        ensureView(program).then((found) => {
+          if (found.error) { setMessage(found.error); return; }
+          const group = found.groups.findIndex((entry) => op_end >= entry.op_start && op_end <= entry.op_end);
+          if (group >= 0) toggleGroup(program, group, false);
+          moveTo(program, op_end + 1);
+        });
+      }
     });
   };
+
+  const onLine = (line) => {
+    const here = ov.findings.find((f) => f.at && f.at.file === file && f.at.line === line);
+    if (here) selectFinding(here);
+    else inspectLine(line);
+  };
+
+  const toggleGroup = (program, group, fold) => setCollapsed((all) => {
+    const next = new Set(all[program] || []);
+    if (fold ?? !next.has(group)) next.add(group); else next.delete(group);
+    return { ...all, [program]: next };
+  });
 
   const rerun = () => {
     setBusy(true);
@@ -593,12 +677,13 @@ function App({ api, preference }) {
 
   useEffect(() => {
     const onKey = (event) => {
-      if (comparing || !cursor || !view || view.error || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+      if (comparing || document.querySelector(".shortcut-dialog[open]") || !cursor || !view || view.error
+          || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
       if (event.key === "Escape" && full) { setFull(false); return; }
       const n = ops.length;
       const code = document.querySelector(".source .code");
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        // ↑ ↓ go to the next clickable line in the file (dotted, or with a
+        // ↑ ↓ go to the next clickable line in the file (with gates or a
         // finding), as a click would, whichever circuit it built; with none
         // left that way, the source scrolls so the rest stays in reach.
         event.preventDefault();
@@ -670,14 +755,24 @@ function App({ api, preference }) {
 
   const finding = ov.findings.find((f) => f.id === selected);
   const target = finding && finding.target && cursor && finding.target.program === cursor.program
-    && finding.target.op_start !== null ? { start: finding.target.op_start, end: finding.target.op_end } : null;
+    && finding.target.op_start !== null
+      ? { start: finding.target.op_start, end: finding.target.op_end, severity: finding.severity } : null;
   const programs = ov.programs.filter((p) => p.ops > 0);
+  const names = programs.map((p, i) => circuitLabel(p.name, i));
+  const circuitLabels = new Map(programs.map((p, i) => {
+    const name = names[i];
+    const label = names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (circuit ${i + 1})`;
+    return [p.id, label];
+  }));
   const toggles = cursor ? (collapsed[cursor.program] || new Set()) : new Set();
-  const cursorAt = (cursor && cursor.line) || (currentOp && currentOp.at);
-  const cursorLine = cursorAt && cursorAt.startsWith(file + ":") ? lineNumber(cursorAt) : null;
+  const cursorAt = sourceLocation((cursor && cursor.line) || (currentOp && currentOp.at));
+  const hoveredAt = sourceLocation(hoveredGate);
+  const showFile = ov.files.length > 1;
+  const circuitName = cursor && circuitLabels.get(cursor.program);
 
   return html`
-    <${Header} ov=${ov} busy=${busy} onRerun=${rerun} colorMode=${colorMode} onColorMode=${changeColorMode} />
+    <${Header} ov=${ov} busy=${busy} onRerun=${rerun}
+               colorMode=${colorMode} onColorMode=${changeColorMode} />
     ${newer.length > 0 && html`
       <div class="banner">A newer run of this script was recorded (${whenText(newer[0].started)}).
         <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
@@ -690,10 +785,12 @@ function App({ api, preference }) {
       <aside class="left">
         <div class="tabs">
           ${[["findings", `Findings (${ov.findings.length})`], ["coverage", "Coverage"], ["runs", "Runs"]].map(([key, label]) => html`
-            <button class=${tab === key ? "active" : ""} onClick=${() => setTab(key)}>${label}</button>`)}
+            <button class=${tab === key ? "active" : ""} aria-pressed=${tab === key} onClick=${() => setTab(key)}>${label}</button>`)}
         </div>
         <div class="left-body">
-          ${diff && html`<${Comparison} diff=${diff} ov=${ov} onJump=${moveTo} onClose=${() => setDiff(null)} />`}
+          ${diff && tab === "runs" && html`<${Comparison} diff=${diff} ov=${ov} circuitLabels=${circuitLabels}
+            showFile=${showFile || Boolean(diff.other?.script && diff.other.script !== ov.script)}
+            onJump=${moveTo} onClose=${() => setDiff(null)} />`}
           ${tab === "findings" && (ov.findings.length === 0
             ? html`<p class="muted">${ov.analysis.state === "pending" || ov.analysis.state === "running"
                 ? "Running the checks…"
@@ -703,45 +800,46 @@ function App({ api, preference }) {
             : html`<ul class="findings">${ov.findings.map((f, i) => html`
                 ${(i === 0 || ov.findings[i - 1].group !== f.group) && html`
                   <li class="group-heading">${ov.group_titles[f.group] || f.group}</li>`}
-                <${FindingCard} finding=${f} selected=${f.id === selected} detail=${f.id === selected ? detail : null}
-                                onSelect=${selectFinding} onSource=${(path, line) => { setFile(path); setFocus(line); }}
+                <${FindingCard} key=${f.id} finding=${f} selected=${f.id === selected} expanded=${f.id === expanded} showFile=${showFile}
+                                onToggle=${(item) => item.id === expanded ? setExpanded(null) : selectFinding(item)} onSource=${goTo}
                                 onCompare=${setComparing} onCopy=${(id) => copied(api.copy("finding", id))} />`)}</ul>`)}
-          ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} onGo=${goTo} />`}
+          ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} showFile=${showFile} onGo=${goTo} />`}
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff}
                                            onBaseline=${(ref) => api.use_baseline(ref).then((done) => (done.error ? setMessage(done.error) : start(done)))} />`}
         </div>
       </aside>
       <${Splitter} onDrag=${dragLeft} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
-      <${Source} api=${api} file=${file} focus=${focus} cursorLine=${cursorLine}
+      <${Source} api=${api} run=${ov.path} files=${ov.files} file=${file} focus=${focus}
+                 cursorLine=${cursorAt?.file === file ? cursorAt.line : null}
+                 hoveredLine=${hoveredAt?.file === file ? hoveredAt.line : null}
                  findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}
                  findingLines=${severities(ov.findings, file)}
                  shownLine=${shown && shown.file === file ? shown.line : null}
-                 onLine=${onLine} onHover=${setHoverLine} onMarked=${setMarked} />
+                 onLine=${onLine} onInspect=${inspectLine} onHover=${setHoverLine} onMarked=${setMarked}
+                 onFile=${(path) => { setFile(path); setFocus(null); setHoverLine(null); }} />
       <${Splitter} onDrag=${dragRight} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <section class="right">
         <div class="circuit-head">
-          <select onChange=${(e) => {
+          <select aria-label="Circuit" disabled=${programs.length === 0} value=${cursor?.program || ""} onChange=${(e) => {
                     moveTo(e.target.value, programs.find((p) => p.id === e.target.value).ops);
                     e.target.blur();
                   }}>
-            ${programs.map((p) => html`<option value=${p.id} selected=${cursor !== null && p.id === cursor.program}>${p.name || p.id} (${p.num_qubits} qubits, ${p.ops} ops${p.transpiled ? ", transpiled" : ""}${p.executed ? ", executed" : ""})</option>`)}
+            ${programs.length === 0 && html`<option value="">No circuits recorded</option>`}
+            ${programs.map((p) => html`<option value=${p.id}>${circuitLabels.get(p.id)}</option>`)}
           </select>
           <${CopyButton} title="Copy the circuit up to the cursor as an image (Qiskit's drawing)" disabled=${!cursor}
                          onCopy=${() => copied(api.copy("circuit", cursor.program, cursor.upto))} />
-          <button class="small enlarge" title="Show the circuit over the whole window (Esc closes)"
+          <button class="small enlarge" disabled=${!view || view.error} title="Show the circuit over the whole window (Esc closes)"
                   onClick=${() => setFull(true)}>Enlarge</button>
         </div>
         <div class=${`circuit-box ${sizes.circuit ? "sized" : ""}`}
              style=${sizes.circuit ? { height: `${sizes.circuit}px` } : {}}>
         ${view && !view.error && !full && html`
-          <${Circuit} view=${view} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
+          <${Circuit} view=${view} name=${circuitName} showFile=${showFile} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
                       collapsed=${toggles}
+                      onHover=${setHoveredGate}
                       onPick=${(upto) => moveTo(cursor.program, upto)}
-                      onToggle=${(gi) => setCollapsed((all) => {
-                        const next = new Set(all[cursor.program] || []);
-                        if (next.has(gi)) next.delete(gi); else next.add(gi);
-                        return { ...all, [cursor.program]: next };
-                      })} />`}
+                      onToggle=${(group) => toggleGroup(cursor.program, group)} />`}
         </div>
         <${Splitter} rows onDrag=${(x, y) => dragCircuit(y)} onReset=${() => setSizes({ ...sizes, circuit: null })} />
         ${cursor && html`
@@ -753,28 +851,17 @@ function App({ api, preference }) {
     ${full && view && !view.error && html`
       <div class="overlay">
         <div class="overlay-head">
-          <strong>${view.program.name || view.program.id}</strong>
-          <span class="muted">after ${cursor.upto} of ${ops.length} instructions · ← → ↑ ↓ step · click a gate to move there</span>
+          <strong>${circuitName}</strong>
           <span class="spacer" />
           <button class="small" onClick=${() => setFull(false)}>Close (Esc)</button>
         </div>
-        <${Circuit} view=${view} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
+        <${Circuit} view=${view} name=${circuitName} showFile=${showFile} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
                     collapsed=${toggles}
                     onPick=${(upto) => moveTo(cursor.program, upto)}
-                    onToggle=${(gi) => setCollapsed((all) => {
-                      const next = new Set(all[cursor.program] || []);
-                      if (next.has(gi)) next.delete(gi); else next.add(gi);
-                      return { ...all, [cursor.program]: next };
-                    })} />
+                    onToggle=${(group) => toggleGroup(cursor.program, group)} />
       </div>`}
-    ${comparing && html`<${CompareView} api=${api} findingId=${comparing} onClose=${() => setComparing(null)} />`}
-    <footer>
-      ${cursor && view && !view.error
-        ? html`<span>${view.program.name || view.program.id}: after ${cursor.upto} of ${ops.length} instructions${cursor.line ? ` · at ${cursor.line}, which added nothing to this circuit` : currentOp ? ` · last: ${currentOp.name} ${currentOp.at ? `at ${currentOp.at}` : "(made by the transpiler)"}` : ""}</span>`
-        : html`<span>No circuit selected</span>`}
-      <span class="spacer" />
-      <span class="keys">← → instruction · ↑ ↓ line · [ ] skip a function's gates · Home End · drag the bars between panes to resize</span>
-    </footer>`;
+    ${comparing && html`<${CompareView} api=${api} findingId=${comparing}
+                              severity=${finding?.severity} onClose=${() => setComparing(null)} />`}`;
 }
 
 whenReady().then(async (api) => {

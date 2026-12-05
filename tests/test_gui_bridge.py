@@ -84,6 +84,7 @@ def test_source_is_scrubbed_escaped_and_limited_to_recorded_files(tmp_path: Path
     assert FAKE_TOKEN not in str(source)
     assert [line["marked"] for line in source["lines"]] == [False, False, True]
     assert "&lt;b&gt;" in source["html"][2] and "<b>" not in source["html"][2]
+    assert source["instructions"] == {3: {"count": 1, "sample": [{"name": "x", "qubits": [0]}]}}
     assert "nothing recorded" in api.source("/etc/hosts")["error"]
 
 

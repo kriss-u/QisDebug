@@ -91,22 +91,22 @@ instruction and the state there.
 The window has three panes that follow one **cursor**: a circuit and how
 many of its instructions have been applied.
 
-- **Findings** (left): click a finding to move the cursor to it. The
+- **Findings** (left): open a finding to see its evidence and move to its line. The
   Coverage tab lists every check by name and group with its status (`ok: N
   checked`, `problem`, `n/a` when there was nothing to check, or `skipped:
   reason`); open one to see what it looks for and click the lines it examined.
-  The Runs tab opens or compares other runs in the same directory.
-- **Source** (middle): your file. A dot beside a line means the line added
-  instructions (gates or measurements) to a circuit while the script ran;
-  it is recorded, not guessed, so a line inside a loop has one and a line
-  that only creates a circuit does not. Click such a line to move the cursor
-  to it; hover over it to highlight its gates. Lines with a finding are
-  shaded red (problem) or amber (warning), the selected one more strongly;
-  a legend in the pane's header says so.
+  The Runs tab opens or compares other runs in the same directory. **More**
+  holds **Use as baseline**.
+- **Source** (middle): labels beside the code preview the gates and
+  measurements recorded at each line and identify their qubits. Hover over a
+  line to highlight its gates in the circuit, or click a gate label to jump
+  to the corresponding instructions. The source uses the same red and amber
+  as the findings and circuit.
 - **Circuit and state** (right): the circuit as recorded, drawn from the
   run, with gates after the cursor faded and the finding's gates shaded. A
   named parameter shows the value the run bound it to (`zeta=π/2`).
-  Click a gate to move the cursor after it. When a circuit was built by
+  Hover over a gate to highlight its visible source line, or click it to move
+  the cursor after it. When a circuit was built by
   several functions, the bar above it names them; click a name to collapse
   that function's gates into one box. The qubit names stay on the left while
   the circuit scrolls sideways or down. **Enlarge** shows the circuit over
@@ -116,12 +116,9 @@ many of its instructions have been applied.
   Qiskit's drawing shows the 40 instructions before the cursor and says
   which.
 
-Keys (wherever you last clicked): left and right step one instruction; up
-and down go to the previous or next clickable line in the file (one with a
-dot, or a finding's line), just as clicking it would, switching to the
-circuit that line built, and scroll the file past the first or last one; `[`
-and `]` skip a whole function's gates at once (the function names are on
-the bar above the circuit), Home and End go to either end. **Rerun** runs the script
+Open **?** in the header for the keyboard shortcuts. Left and right step one
+instruction. Up and down jump between lines with recorded instructions or
+findings, switching circuits when needed. **Rerun** runs the script
 again with `qisdebug run` and switches to the new run; when a newer run of
 the same script appears in the directory, a banner offers to open it. The
 window opens before the checks finish ("Analysing the run…") and fills in

@@ -4,6 +4,7 @@
 import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
+import { basename, circuitLabel, qubit, sourceLocation } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -133,7 +134,9 @@ function opClass(op, props) {
   if (op.index >= props.upto) classes.push("future");
   if (op.index === props.upto - 1) classes.push("current");
   const t = props.target;
-  if (t && op.index >= t.start && op.index <= t.end) classes.push("target");
+  if (t && op.index >= t.start && op.index <= t.end) {
+    classes.push("target", t.severity === "warning" ? "target-warning" : "target-problem");
+  }
   if (props.hoverLine && op.at === props.hoverLine) classes.push("hover");
   return classes.join(" ");
 }
@@ -195,7 +198,7 @@ function drawOp(op, cx, y, bindings) {
 }
 
 export function Circuit(props) {
-  const { view, collapsed, onPick, onToggle } = props;
+  const { view, name, showFile, collapsed, onPick, onToggle, onHover } = props;
   const scroller = useRef(null);
   const [viewport, setViewport] = useState([0, 60]);
   const placed = layout(view, collapsed);
@@ -252,17 +255,25 @@ export function Circuit(props) {
   const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : LEFT;
 
   const labels = [
-    ...Array.from({ length: nq }, (_, q) => [`q${q}`, y(q)]),
-    ...Array.from({ length: nc }, (_, c) => [`c${c}`, y(null, c)]),
+    ...Array.from({ length: nq }, (_, q) => ({ kind: "q", index: q, at: y(q) })),
+    ...Array.from({ length: nc }, (_, c) => ({ kind: "c", index: c, at: y(null, c) })),
   ];
+  const instructionTitle = (op) => {
+    const where = sourceLocation(op.at);
+    const location = where
+      ? `\n${showFile ? `${basename(where.file)}, line` : "Line"} ${where.line}` : "";
+    const label = op.name + (op.params.length ? `(${paramsOf(op, bindings)})` : "");
+    const wires = op.qubits.length ? ` on ${op.qubits.map(qubit).join(", ")}` : "";
+    return `${label}${wires}${location}`;
+  };
   return html`
     <div class="circuit-frame">
     <div class="circuit-scroll" ref=${scroller} onScroll=${measure}>
       <svg class="circuit" width=${width} height=${height} role="img"
-           aria-label=${`circuit ${view.program.name || view.program.id}`}>
+           aria-label=${name || circuitLabel(view.program.name)}>
         ${showBar && placed.spans.filter((s) => s.end >= first && s.start <= last).map((s) => html`
           <g class="group-bar ${collapsed.has(s.gi) ? "collapsed" : ""}" onClick=${() => onToggle(s.gi)}>
-            <title>${s.group.function} (${s.group.file || "?"}), ops ${s.group.op_start}-${s.group.op_end}: click to ${collapsed.has(s.gi) ? "expand" : "collapse"}</title>
+            <title>${collapsed.has(s.gi) ? "Expand" : "Collapse"} ${s.group.function}${showFile && s.group.file ? ` (${basename(s.group.file)})` : ""}</title>
             <rect x=${spanX(s.start, s.end)[0] + 2} y="3" width=${spanX(s.start, s.end)[1] - 4} height=${BAR - 8} rx="3" />
             <text x=${spanX(s.start, s.end)[0] + 6} y=${BAR - 9}>${fit(s.group.function.split(".").pop(), spanX(s.start, s.end)[1] - 12)}</text>
           </g>`)}
@@ -273,15 +284,17 @@ export function Circuit(props) {
         ${visible.map((item) => item.kind === "group"
           ? html`<g class=${`collapsed-group op ${item.group.op_end >= props.upto ? "future" : ""}`}
                     onClick=${() => onPick(item.group.op_end + 1)}>
-              <title>${item.group.function}: ops ${item.group.op_start}-${item.group.op_end}</title>
+              <title>${item.group.function}</title>
               <rect x=${geo.starts[item.col] + 3} y=${y(item.lo) - BOX / 2} width=${geo.widths[item.col] - 6}
                     height=${(item.hi - item.lo) * ROW + BOX} rx="4" />
               <text class="gate-label" x=${x(item.col)} y=${(y(item.lo) + y(item.hi)) / 2 + 4}>
                 ${item.group.function.split(".").pop().slice(0, 5)}
               </text>
             </g>`
-          : html`<g class=${opClass(item.op, props)} onClick=${() => onPick(item.op.index + 1)}>
-              <title>#${item.op.index} ${item.op.name}${item.op.params.length ? `(${paramsOf(item.op, bindings)})` : ""} on ${item.op.qubits.map((q) => "q" + q).join(", ")}${item.op.at ? "\n" + item.op.at : ""}</title>
+          : html`<g class=${opClass(item.op, props)} onClick=${() => onPick(item.op.index + 1)}
+                    onMouseEnter=${onHover ? () => onHover(item.op.at) : undefined}
+                    onMouseLeave=${onHover ? () => onHover(null) : undefined}>
+              <title>${instructionTitle(item.op)}</title>
               ${drawOp(item.op, x(item.col), y, bindings)}
             </g>`)}
         <line class="cursor-line" x1=${cursorX} x2=${cursorX} y1=${top - 2} y2=${height - 4} />
@@ -289,7 +302,8 @@ export function Circuit(props) {
     </div>
     <svg class="circuit-labels" width=${LEFT - 8} height=${height} aria-hidden="true"
          style=${{ transform: `translateY(${-scrollTop}px)` }}>
-      ${labels.map(([text, at]) => html`<text class="wire-label" x="8" y=${at + 5}>${text}</text>`)}
+      ${labels.map(({ kind, index, at }) => html`
+        <text class=${`wire-label wire-label-${kind}`} x="8" y=${at + 3}>${kind}<tspan dy="3" font-size="9">${index}</tspan></text>`)}
     </svg>
     </div>`;
 }

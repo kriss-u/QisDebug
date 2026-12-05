@@ -404,10 +404,11 @@ class _WireCell(NamedTuple):
     double: bool
 
 
-def _box_edges(text: str, up: bool, down: bool, double: bool = False) -> tuple[str, str]:
+def _box_edges(text: str, width: int, up: bool, down: bool, double: bool) -> tuple[str, str]:
     """Return a box's top and bottom around ``text``, with ``┴``/``┬`` where a link meets it."""
     inner = len(text) + 2
-    middle = inner // 2
+    left = (width - inner - 2) // 2
+    middle = (width - 1) // 2 - left - 1
 
     def edge(left: str, right: str, joined: bool, joint: str) -> str:
         line = "─" * middle + (joint if joined else "─") + "─" * (inner - middle - 1)
@@ -421,7 +422,7 @@ def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: st
     mark, up, down, double = cell
     top, wire, bottom = rows[3 * q : 3 * q + 3]
     if mark is not None and _boxed(mark):
-        edges = _box_edges(mark, up, down, double)
+        edges = _box_edges(mark, width, up, down, double)
         _put(top, edges[0], width, " ", (style, ""))
         left = (width - len(mark) - 4) // 2
         wire.append(

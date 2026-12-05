@@ -1,10 +1,23 @@
-"""Terminal gate highlights, checked at the cell boundaries of the drawing."""
+"""Terminal gate outlines, connectors and highlights as drawn in terminal cells."""
 
+import pytest
 from rich.console import Console
 from test_tui import _op, _view
 
 from qisdebug.core.model import Register
+from qisdebug.core.query import OpGroup
 from qisdebug.tui import diagram
+
+
+@pytest.mark.parametrize("name", ["prep", "phase"])
+def test_folded_function_connects_in_one_column(name: str) -> None:
+    """Both even- and odd-width function boxes join the same cell on every row below."""
+    groups = [OpGroup(function=name, op_start=0, op_end=0)]
+    view = _view([_op(0, "cx", [0, 2], "")], groups)
+    rows = diagram.draw(view, 1, 60, folded={0})
+    connector = rows[4].plain.index("┬")
+    for row in (5, 7, 8):
+        assert rows[row].plain.index("│") == connector
 
 
 def test_cursor_fills_only_the_gate_at_the_current_instruction() -> None:

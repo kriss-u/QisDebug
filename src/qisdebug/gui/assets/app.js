@@ -9,6 +9,7 @@ import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
 import { basename, circuitLabel, formatted, Location, qubit, Qubit, sourceKey, sourceLocation } from "./format.js";
+import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
 import { StatePane } from "./state.js";
 
 const html = htm.bind(h);
@@ -385,6 +386,9 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
     const row = body.current && body.current.querySelector(`[data-line="${focus}"]`);
     if (row) row.scrollIntoView({ block: "center" });
   }, [text, focus]);
+  useEffect(() => {
+    if (body.current) return paintSourceSelection(body.current);
+  }, [text]);
   const reading = file && text === null;
   return html`
     <section class="source" aria-label="Source">
@@ -543,14 +547,28 @@ function App({ api, preference }) {
   useEffect(() => {
     let down = null;
     let swallow = false;
-    const onDown = (event) => { down = [event.clientX, event.clientY]; swallow = false; };
+    const onDown = (event) => {
+      down = event.button === 0 ? { x: event.clientX, y: event.clientY, code: sourceCodeFor(event.target) } : null;
+      swallow = false;
+    };
     const onUp = (event) => {
-      const dragged = down && Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 3;
+      if (event.button !== 0) return;
+      const start = down;
       down = null;
-      const text = dragged ? window.getSelection().toString() : "";
-      if (!text.trim()) return;
+      if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 3) return;
+      const selection = window.getSelection();
+      const text = start.code ? sourceSelectionText(selection, start.code) : selection?.toString();
+      if (!text || (!start.code && !text.trim())) return;
       swallow = true;
       copied(api.copy("selection", text));
+    };
+    const onCopy = (event) => {
+      const selection = window.getSelection();
+      const code = sourceCodeFor(selection?.anchorNode);
+      const text = sourceSelectionText(selection, code);
+      if (!text || !event.clipboardData) return;
+      event.clipboardData.setData("text/plain", text);
+      event.preventDefault();
     };
     const onClick = (event) => {
       if (!swallow) return;
@@ -561,10 +579,12 @@ function App({ api, preference }) {
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("mouseup", onUp, true);
     window.addEventListener("click", onClick, true);
+    window.addEventListener("copy", onCopy);
     return () => {
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("mouseup", onUp, true);
       window.removeEventListener("click", onClick, true);
+      window.removeEventListener("copy", onCopy);
     };
   }, []);
 

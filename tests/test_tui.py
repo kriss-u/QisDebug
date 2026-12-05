@@ -22,7 +22,7 @@ from textual.worker import WorkerCancelled
 
 from qisdebug import tui
 from qisdebug.core import drawings, query, viewer
-from qisdebug.core.model import Program
+from qisdebug.core.model import Program, Register
 from qisdebug.core.query import OpGroup, OpView, ProgramView
 from qisdebug.gui.bridge import Bridge
 from qisdebug.tui import app as app_module
@@ -131,6 +131,24 @@ def test_a_scrolled_window_keeps_the_qubit_names_on_the_left() -> None:
     assert around.start > 3 and scrolled.start == 3 and scrolled.total == around.total
     assert [row.plain.split()[0] for row in scrolled.rows[3::3]] == ["q0", "q1", "q2"]
     assert "▼" not in scrolled.rows[1].plain
+
+
+def test_named_circuit_draws_classical_registers_and_local_measurement_indices() -> None:
+    """The flat destination is drawn on its named bus with the register-local index."""
+    measured = [_op(i, "measure", [i], "", clbits=[bit]) for i, bit in enumerate((2, 0, 4))]
+    view = _view(measured, [])
+    view.program.num_clbits = 5
+    view.program.qregs = [Register(name="search", bits=[0, 1]), Register(name="flag", bits=[2])]
+    view.program.cregs = [
+        Register(name="result", bits=[0, 1, 2]), Register(name="other", bits=[3, 4])
+    ]
+    rows = [row.plain for row in diagram.draw(view, 3, 100)]
+    names = ["search₀", "search₁", "flag₀", "result", "other"]
+    assert [row.split()[0] for row in rows[3::3]] == names
+    assert rows[12].count("╩") == 2 and rows[15].count("╩") == 1
+    assert [cell for cell in rows[13].split() if cell.isdigit()] == ["2", "0"]
+    assert rows[16].split() == ["1"]
+    assert all("═" in rows[i] for i in (12, 15))
 
 
 @pytest.fixture(scope="module", name="runs")
@@ -283,7 +301,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     assert [(s.finding, s.at, s.upto) for s in stops] == [("S1-1", "buggy.py:16", 0)]
     assert "after 2 of 2 instructions" in seen["end"]
     assert "measures or resets" in seen["state"]
-    assert "M0" in seen["circuit"] and "M1" in seen["circuit"]
+    assert seen["circuit"].count("╩") == 2 and "c /2" in seen["circuit"]
 
 
 def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
@@ -576,7 +594,7 @@ def test_d_shows_qiskits_own_text_drawing(runs: dict[str, Path]) -> None:
     _drive(app, steps)
     assert "q_0:" in seen["qiskit"] and "M" in seen["qiskit"]
     assert "Qiskit's drawing" in seen["head"]
-    assert "q_0:" not in seen["ours"] and "M0" in seen["ours"]
+    assert "q₀" in seen["ours"] and "╩" in seen["ours"]
 
 
 WIDE_CIRCUIT = """
@@ -832,4 +850,4 @@ def test_over_ssh_the_circuit_is_copied_as_text(
         seen["copied"] = app.clipboard
 
     _drive(app, steps)
-    assert "q0   ┤ M0 ├─" in seen["copied"].splitlines()
+    assert "q₀" in seen["copied"] and "┤ M ├" in seen["copied"] and "╩" in seen["copied"]

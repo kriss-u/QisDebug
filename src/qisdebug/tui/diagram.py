@@ -23,9 +23,10 @@ from rich.cells import cell_len
 from rich.text import Text
 
 from ..core.query import OpView, ProgramView
-from .notation import pi_multiple, qubit_labels
+from .notation import indexed_name, pi_multiple, qubit_labels, register_positions
 
 WIRE = "─"
+CLASSICAL_WIRE = "═"
 LABEL_WIDTH = 20
 SHOWN_VALUES = 3
 Bindings = dict[str, list[float]]
@@ -165,15 +166,51 @@ def segments(view: ProgramView) -> list[Segment]:
     return found
 
 
-def _span(op: OpView, num_qubits: int) -> range:
-    """Return the rows ``op`` covers, from its lowest to its highest qubit."""
-    if not op.qubits:
-        return range(num_qubits)
-    return range(min(op.qubits), max(op.qubits) + 1)
+class Wires(NamedTuple):
+    """Wire labels and the destination row and local index of each classical bit."""
+
+    labels: list[str]
+    destinations: dict[int, tuple[int, int]]
+
+
+def _wire_layout(view: ProgramView) -> Wires:
+    program = view.program
+    labels = qubit_labels(program.num_qubits, program.qregs)
+    positions = register_positions(program.num_clbits, program.cregs)
+    bundled = not any(op.name != "measure" and op.clbits for op in view.ops)
+    buses: dict[int, int] = {}
+    destinations: dict[int, tuple[int, int]] = {}
+    for bit in range(program.num_clbits):
+        position = positions.get(bit)
+        if position is None:
+            destinations[bit] = len(labels), bit
+            labels.append(f"c{bit}")
+            continue
+        register, index = position
+        if bundled:
+            key = id(register)
+            if key not in buses:
+                buses[key] = len(labels)
+                labels.append(f"{register.name} /{len(register.bits)}")
+            destinations[bit] = buses[key], index
+        else:
+            destinations[bit] = len(labels), index
+            labels.append(indexed_name(register.name, index))
+    return Wires(labels, destinations)
+
+
+def _span(op: OpView, wires: Wires) -> range:
+    """Return the wire rows an instruction and its links cover."""
+    rows = op.qubits + [wires.destinations[c][0] for c in op.clbits if c in wires.destinations]
+    return range(min(rows), max(rows) + 1) if rows else range(len(wires.labels))
 
 
 def layout(view: ProgramView, folded: set[int] | None = None) -> list[Column]:
     """Return the columns of ``view``, with the segments numbered in ``folded`` drawn as one."""
+    return _layout(view, _wire_layout(view), folded)
+
+
+def _layout(view: ProgramView, wires: Wires, folded: set[int] | None) -> list[Column]:
     columns: list[Column] = []
     for number, segment in enumerate(segments(view)):
         indices = list(range(segment.op_start, segment.op_end + 1))
@@ -182,17 +219,16 @@ def layout(view: ProgramView, folded: set[int] | None = None) -> list[Column]:
             label = name if len(name) <= LABEL_WIDTH else name[: LABEL_WIDTH - 1] + "…"
             columns.append(Column(indices, label, number, len(label) + 4))
             continue
-        columns.extend(_pack(view, indices, number))
+        columns.extend(_pack(view, wires, indices, number))
     return columns
 
 
-def _pack(view: ProgramView, indices: list[int], segment: int) -> list[Column]:
+def _pack(view: ProgramView, wires: Wires, indices: list[int], segment: int) -> list[Column]:
     """Return instructions ``indices`` packed into columns, each as early as its rows allow."""
-    num_qubits = view.program.num_qubits
-    level = [0] * max(num_qubits, 1)
+    level = [0] * max(len(wires.labels), 1)
     packed: list[Column] = []
     for index in indices:
-        rows = [r for r in _span(view.ops[index], num_qubits) if r < len(level)]
+        rows = [r for r in _span(view.ops[index], wires) if r < len(level)]
         at = max((level[r] for r in rows), default=0)
         while len(packed) <= at:
             packed.append(Column(segment=segment))
@@ -291,7 +327,13 @@ def _put(row: Text, glyph: str, width: int, pad: str, styles: tuple[str, str]) -
     row.append(pad * (width - len(glyph) - left), style=styles[1])
 
 
-def _column_cells(view: ProgramView, column: Column) -> tuple[dict[int, str], set[int]]:
+class _ColumnCells(NamedTuple):
+    marks: dict[int, str]
+    links: set[int]
+    measurement: tuple[int, int, int] | None = None
+
+
+def _column_cells(view: ProgramView, wires: Wires, column: Column) -> _ColumnCells:
     """Return what ``column`` draws per qubit, and the qubits whose link goes on to the next.
 
     ``q`` in the links means a vertical line joins qubit ``q`` to ``q + 1``.
@@ -303,13 +345,19 @@ def _column_cells(view: ProgramView, column: Column) -> tuple[dict[int, str], se
         for q in range(touched[0], touched[-1] + 1):
             marks[q] = column.folded if q == touched[0] else FOLD * (column.width - 4)
         links.update(range(touched[0], touched[-1]))
-        return marks, links
+        return _ColumnCells(marks, links)
+    measurement = None
     for index in column.ops:
         op = view.ops[index]
         marks.update(cells(op, view.bindings))
+        if op.name == "measure" and op.qubits and op.clbits:
+            destination = wires.destinations.get(op.clbits[0])
+            if destination is not None:
+                marks[op.qubits[0]] = "M"
+                measurement = (op.qubits[0], *destination)
         if len(op.qubits) > 1 and op.name != "barrier":
             links.update(range(min(op.qubits), max(op.qubits)))
-    return marks, links
+    return _ColumnCells(marks, links, measurement)
 
 
 class _Look(NamedTuple):
@@ -320,7 +368,14 @@ class _Look(NamedTuple):
     link: str
 
 
-def _box_edges(text: str, up: bool, down: bool) -> tuple[str, str]:
+class _WireCell(NamedTuple):
+    mark: str | None
+    up: bool
+    down: bool
+    double: bool
+
+
+def _box_edges(text: str, up: bool, down: bool, double: bool = False) -> tuple[str, str]:
     """Return a box's top and bottom around ``text``, with ``┴``/``┬`` where a link meets it."""
     inner = len(text) + 2
     middle = inner // 2
@@ -329,31 +384,29 @@ def _box_edges(text: str, up: bool, down: bool) -> tuple[str, str]:
         line = "─" * middle + (joint if joined else "─") + "─" * (inner - middle - 1)
         return left + line + right
 
-    return edge("┌", "┐", up, "┴"), edge("└", "┘", down, "┬")
+    return edge("┌", "┐", up, "┴"), edge("└", "┘", down, "╥" if double else "┬")
 
 
-def _draw_qubit(
-    rows: list[Text], q: int, width: int, cell: tuple[str | None, bool, bool], look: _Look
-) -> None:
+def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, look: _Look) -> None:
     """Append one column's three rows for qubit ``q``: what is on it, and links above and below."""
-    mark, up, down = cell
+    mark, up, down, double = cell
     top, wire, bottom = rows[3 * q : 3 * q + 3]
     if mark is not None and _boxed(mark):
-        upper, lower = _box_edges(mark, up, down)
-        _put(top, upper, width, " ", (look.wire, ""))
+        edges = _box_edges(mark, up, down, double)
+        _put(top, edges[0], width, " ", (look.wire, ""))
         left = (width - len(mark) - 4) // 2
         wire.append(WIRE * left + "┤", style=look.wire)
         wire.append(f" {mark} ", style=look.label)
         wire.append("├" + WIRE * (width - len(mark) - 4 - left), style=look.wire)
-        _put(bottom, lower, width, " ", (look.wire, ""))
+        _put(bottom, edges[1], width, " ", (look.wire, ""))
     else:
         if mark is not None:
             _put(wire, mark, width, WIRE, (look.label, look.wire))
         elif up and down:
-            _put(wire, "┼", width, WIRE, (look.link, look.wire))
+            _put(wire, "╫" if double else "┼", width, WIRE, (look.link, look.wire))
         else:
             wire.append(WIRE * width, style=look.wire)
-        through = "░" if mark == "░" else "│"
+        through = "░" if mark == "░" else ("║" if double else "│")
         _put(top, through if up or mark == "░" else " ", width, " ", (look.link, ""))
         _put(bottom, through if down or mark == "░" else " ", width, " ", (look.link, ""))
     wire.append(WIRE, style=look.wire)
@@ -361,14 +414,39 @@ def _draw_qubit(
     bottom.append(" ")
 
 
-def _draw_column(view: ProgramView, column: Column, rows: list[Text], style: str) -> None:
-    """Append ``column`` to every qubit's three rows."""
-    marks, links = _column_cells(view, column)
+def _draw_classical(
+    rows: list[Text], row: int, width: int, measurement: tuple[int, int, int] | None, look: _Look
+) -> None:
+    top, wire, bottom = rows[3 * row : 3 * row + 3]
+    destination = measurement[1] if measurement else -1
+    _put(top, "║" if row <= destination else " ", width, " ", (look.link, ""))
+    glyph = "╩" if row == destination else ("╬" if row < destination else CLASSICAL_WIRE)
+    _put(wire, glyph, width, CLASSICAL_WIRE, (look.link, look.wire))
+    if measurement is not None and row == destination:
+        tail = str(measurement[2])
+    else:
+        tail = "║" if row < destination else " "
+    _put(bottom, tail, width, " ", (look.label, ""))
+    top.append(" ")
+    wire.append(CLASSICAL_WIRE, style=look.wire)
+    bottom.append(" ")
+
+
+def _draw_column(
+    view: ProgramView, wires: Wires, column: Column, rows: list[Text], style: str
+) -> None:
+    """Append ``column`` to the quantum and classical wires."""
+    marks, links, measurement = _column_cells(view, wires, column)
     wire = STYLE_LATER if style == STYLE_LATER else ""
     look = _Look(style, wire, style.replace("reverse", "").strip())
+    source = measurement[0] if measurement else view.program.num_qubits
     for q in range(view.program.num_qubits):
-        cell = (marks.get(q), q - 1 in links, q in links)
+        cell = _WireCell(
+            marks.get(q), q - 1 in links or q > source, q in links or q >= source, q >= source
+        )
         _draw_qubit(rows, q, column.width, cell, look)
+    for row in range(view.program.num_qubits, len(wires.labels)):
+        _draw_classical(rows, row, column.width, measurement, look)
 
 
 def _segment_spans(columns: list[Column]) -> list[tuple[int, int]]:
@@ -422,17 +500,17 @@ def draw_window(view: ProgramView, upto: int, width: int, options: Options = Opt
     its boxes, its wire, and their bottoms. Every wire row starts with the
     qubit's name, so the names stay on the left wherever the window is.
     """
-    columns = layout(view, options.folded)
-    labels = qubit_labels(view.program.num_qubits, view.program.qregs)
-    prefix = max((cell_len(label) for label in labels), default=2) + 1
+    wires = _wire_layout(view)
+    columns = _layout(view, wires, options.folded)
+    prefix = max((cell_len(label) for label in wires.labels), default=2) + 1
     focus = _cursor_column(columns, upto)
     start, end = _window(columns, max(focus, 0), max(width - prefix - 4, 8), options.first)
-    rows = _wires(labels, prefix)
+    rows = _wires(wires.labels, prefix)
     marker = Text(" " * (prefix + 2), style="bold")
     for position in range(start, end):
         column = columns[position]
         marker.append(_centre("▼" if position == focus else " ", column.width, " ") + " ")
-        _draw_column(view, column, rows, _style(column.ops, upto, options.target))
+        _draw_column(view, wires, column, rows, _style(column.ops, upto, options.target))
     head = _titles(segments(view), columns, (start, end), prefix, width)
     return Drawn([head, marker, *rows], start, end, len(columns))
 

@@ -10,7 +10,9 @@ from ..core.model import Register
 SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 
 
-def register_positions(count: int, registers: Sequence[Register]) -> dict[int, tuple[Register, int]]:
+def register_positions(
+    count: int, registers: Sequence[Register]
+) -> dict[int, tuple[Register, int]]:
     """Map each flat bit index to its first named register and local index."""
     positions: dict[int, tuple[Register, int]] = {}
     for register in registers:

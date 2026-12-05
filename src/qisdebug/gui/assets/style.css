@@ -521,16 +521,21 @@ button.small { min-height: 24px; padding: 2px 10px; font-size: 12px; }
 /* Source */
 .source { display: flex; flex-direction: column; background: var(--surface); }
 .source-head {
-  padding: 0 12px;
+  padding: 5px 12px;
   min-height: 40px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   display: flex;
-  gap: 10px;
+  gap: 4px 10px;
   align-items: center;
+  flex-wrap: wrap;
 }
 .source-head select { min-width: 0; max-width: 60%; }
 .source-head .warn { margin-left: auto; font-size: 12px; }
+.source-key { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-left: auto; color: var(--muted); font-size: 11px; }
+.source-key > span { display: inline-flex; align-items: center; gap: 3px; }
+.source-marker { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; flex: none; }
+.source-marker.instruction { color: var(--accent); }
 .source-status { padding: 0 12px; }
 .code { --source-line-height: 23px; overflow: auto; flex: 1; font-family: var(--mono); font-size: 12.5px; line-height: var(--source-line-height); padding: 6px 0; }
 .line { position: relative; isolation: isolate; display: flex; width: max-content; min-width: 100%; height: var(--source-line-height); white-space: pre; padding-right: 10px; align-items: stretch; }
@@ -562,7 +567,7 @@ button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; 
   z-index: 1;
   display: grid;
   place-items: center end;
-  flex: 0 0 51px;
+  flex: 0 0 76px;
   padding: 0 9px 0 4px;
   min-height: 0;
   border: 0;
@@ -576,6 +581,7 @@ button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; 
   cursor: default;
 }
 .number > span { cursor: inherit; }
+.number .source-markers { position: absolute; left: 4px; display: flex; gap: 2px; }
 .number-action {
   position: absolute;
   inset: 0;
@@ -593,26 +599,6 @@ button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; 
 .line.finding-problem .number { color: var(--problem); background: var(--problem-soft); font-weight: 700; }
 .line.cursor .number, .line.gate-hover .number { text-decoration: underline; text-underline-offset: 3px; }
 .number-action:focus-visible { outline-offset: -2px; }
-.gate-preview {
-  display: flex;
-  flex: none;
-  align-self: center;
-  align-items: center;
-  gap: 5px;
-  min-height: 21px;
-  padding: 0 2px;
-  margin: 0 0 0 14px;
-  color: var(--accent);
-  background: none;
-  border: 0;
-  box-shadow: none;
-  font: 600 11px var(--mono);
-}
-.gate-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 4px; background: var(--accent-soft); }
-.gate-chip code { font-size: 11px; }
-.gate-chip .qubit-reference { padding: 0 1px; color: var(--fg); background: none; }
-.gate-more { color: var(--muted); padding-right: 2px; }
-.gate-preview:hover .gate-chip, .gate-hover .gate-chip { background: var(--select); }
 .text .k { color: var(--code-k); }
 .text .s { color: var(--code-s); }
 .text .n { color: var(--code-n); }

@@ -9,7 +9,6 @@ export function compareRules(left, right) {
   return numeric.compare(left, right);
 }
 export const basename = (path) => path.split(/[\\/]/).pop();
-export const qubit = (index) => `q${index}`;
 export const ket = (basis) => `|${basis}⟩`;
 export const sourceKey = (at) => at ? `${at.file}:${at.line}` : "";
 

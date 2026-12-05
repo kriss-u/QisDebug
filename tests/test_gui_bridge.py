@@ -75,8 +75,8 @@ def test_source_is_scrubbed_escaped_and_limited_to_recorded_files(tmp_path: Path
     script = tmp_path / "leaky.py"
     script.write_text(
         "from qiskit import QuantumCircuit\n"
-        "qc = QuantumCircuit(1)\n"
-        f"qc.x(0)  # <b>{FAKE_TOKEN}</b>\n",
+        "qc = QuantumCircuit(1, 1)\n"
+        f"(qc.x(0), qc.measure(0, 0))  # <b>{FAKE_TOKEN}</b>\n",
         encoding="utf-8",
     )
     api = Bridge(record_script("leaky.py", tmp_path, tmp_path / "runs"))
@@ -84,7 +84,7 @@ def test_source_is_scrubbed_escaped_and_limited_to_recorded_files(tmp_path: Path
     assert FAKE_TOKEN not in str(source)
     assert [line["marked"] for line in source["lines"]] == [False, False, True]
     assert "&lt;b&gt;" in source["html"][2] and "<b>" not in source["html"][2]
-    assert source["instructions"] == {3: {"count": 1, "sample": [{"name": "x", "qubits": [0]}]}}
+    assert source["instruction_kinds"] == {3: ["instruction", "measurement"]}
     assert "nothing recorded" in api.source("/etc/hosts")["error"]
 
 

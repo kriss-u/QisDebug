@@ -99,7 +99,7 @@ def drive(window):
     progress = "document.querySelector('.state-body > p').innerText"
     out["findings"] = window.evaluate_js("[...document.querySelectorAll('.finding .check-id')].map(e => e.innerText)")
     out["finding_line"] = window.evaluate_js("document.querySelector('.line.finding-line')?.dataset.line")
-    out["source_header"] = window.evaluate_js("document.querySelector('.source-head').innerText")
+    out["source_header"] = window.evaluate_js("document.querySelector('.source-head strong').innerText")
     out["finding_location"] = window.evaluate_js("document.querySelector('.finding .line-reference').innerText.trim()")
     out["finding_severity"] = window.evaluate_js("document.querySelector('.finding-severity').innerText")
     out["next_step_weights"] = window.evaluate_js(
@@ -107,12 +107,17 @@ def drive(window):
     )
     out["has_footer"] = window.evaluate_js("!!document.querySelector('footer')")
     out["circuit_names"] = window.evaluate_js("[...document.querySelectorAll('.circuit-head option')].map(o => o.text)")
-    out["gate_preview"] = window.evaluate_js("document.querySelector('[data-line=\"10\"] .gate-preview').getAttribute('aria-label')")
+    out["source_markers"] = window.evaluate_js(r'''[
+        !!document.querySelector('[data-line="10"] .number .source-marker.instruction'),
+        !!document.querySelector('[data-line="17"] .number .source-marker.measurement'),
+        !document.querySelector('.source .gate-preview'),
+        document.querySelector('.source-key').textContent.includes('Measurement')
+    ]''')
     out["gutter_aligned"] = window.evaluate_js('''(() => {
         const offsets = (number) => {
             const cell = document.querySelector(`[data-line="${number}"] .number`);
             const gutter = cell.getBoundingClientRect();
-            const digit = cell.querySelector("span").getBoundingClientRect();
+            const digit = cell.querySelector("span:last-of-type").getBoundingClientRect();
             return [digit.top - gutter.top, gutter.right - digit.right, gutter.height];
         };
         const active = offsets(10);
@@ -129,7 +134,7 @@ def drive(window):
     out["hovered_line"] = window.evaluate_js("document.querySelector('.line.gate-hover')?.dataset.line")
     window.evaluate_js("document.querySelector('svg.circuit g.op').dispatchEvent(new MouseEvent('mouseleave'))")
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
-    window.evaluate_js("document.querySelector('[data-line=\"10\"] .gate-preview').click()")
+    window.evaluate_js("document.querySelector('[data-line=\"10\"] .number-action').click()")
     wait(window, f"{progress}.startsWith('After 1 instruction')")
     out["gate_progress"] = window.evaluate_js(progress)
     out["shaded"] = window.evaluate_js("[...document.querySelectorAll('.line.finding-problem')].map(e => e.dataset.line)")
@@ -296,7 +301,7 @@ class Seen(BaseModel):
     next_step_weights: list[str]
     has_footer: bool
     circuit_names: list[str]
-    gate_preview: str
+    source_markers: list[bool]
     gutter_aligned: bool
     finding_collapsed: bool
     shortcuts: str
@@ -370,7 +375,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert "Keyboard shortcuts" in seen.shortcuts and "Step through instructions" in seen.shortcuts
     _check_circuit_names(buggy, seen.circuit_names)
     assert seen.next_step_weights == ["400", "400"]
-    assert "h" in seen.gate_preview and "q0" in seen.gate_preview
+    assert all(seen.source_markers)
     assert seen.gutter_aligned
     assert seen.hovered_line == "17"
     assert seen.gate_progress.startswith("After 1 instruction")

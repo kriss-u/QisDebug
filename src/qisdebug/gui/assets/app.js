@@ -8,7 +8,7 @@ import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
-import { basename, compareRules, formatted, Location, qubit, Qubit, SourceLink, sourceLocation } from "./format.js";
+import { basename, compareRules, formatted, Location, Qubit, SourceLink, sourceLocation } from "./format.js";
 import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
 import { StatePane } from "./state.js";
 
@@ -358,25 +358,20 @@ function Comparison({ diff, ov, circuitLabels, showFile, onJump, onClose }) {
     </div>`;
 }
 
-function GatePreview({ preview, line, onInspect }) {
-  const { sample, count } = preview;
-  const more = count - sample.length;
-  const names = sample.map((op) => [op.name, ...op.qubits.map(qubit)].join(" "));
-  const label = `Show line ${line} in the circuit: ${names.join(", ")}${more > 0 ? `, plus ${more} more` : ""}`;
-  return html`<button class="gate-preview" title=${label} aria-label=${label} onClick=${(event) => {
-    event.stopPropagation();
-    onInspect(line);
-  }}>
-    ${sample.map((op) => html`<span class="gate-chip">
-      <code>${op.name}</code>
-      ${op.qubits.slice(0, 3).map((index) => html`<${Qubit} index=${index} />`)}
-      ${op.qubits.length > 3 && "…"}
-    </span>`)}
-    ${more > 0 && html`<span class="gate-more">+${more}</span>`}
-  </button>`;
+const SOURCE_MARKERS = {
+  instruction: "Gate or instruction",
+  measurement: "Measurement",
+};
+
+function SourceMarker({ kind }) {
+  return html`<svg class=${`source-marker ${kind}`} viewBox="0 0 16 16" aria-hidden="true">
+    ${kind === "measurement"
+      ? html`<rect x="2" y="2" width="12" height="12" /><path d="M 4.5 10.5 A 3.5 3.5 0 0 1 11.5 10.5 M 8 10.5 L 10.75 6.75" />`
+      : html`<path d="M 1 8 H 4 M 12 8 H 15" /><rect x="4" y="3" width="8" height="10" />`}
+  </svg>`;
 }
 
-function Source({ api, run, files, file, focus, findingLine, findingLines, cursorLine, shownLine, hoveredLine, onLine, onInspect, onHover, onMarked, onFile }) {
+function Source({ api, run, files, file, focus, findingLine, findingLines, cursorLine, shownLine, hoveredLine, onLine, onHover, onMarked, onFile }) {
   const [text, setText] = useState(null);
   const body = useRef(null);
   useEffect(() => {
@@ -410,13 +405,20 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
           </select>`}
         ${text?.changed_since_run && html`<span class="warn">Changed since recording</span>`}
         ${text?.missing && html`<span class="warn">Source unavailable</span>`}
+        ${text?.instruction_kinds && Object.keys(text.instruction_kinds).length > 0 && html`
+          <div class="source-key" aria-label="Source markers">
+            ${Object.entries(SOURCE_MARKERS).map(([kind, label]) => html`
+              <span><${SourceMarker} kind=${kind} />${label}</span>`)}
+          </div>`}
       </div>
       ${(!file || reading || text?.error) && html`<p class="source-status muted">${text?.error || (reading ? "Reading source…" : "No source recorded.")}</p>`}
       ${file && text && !text.error && html`
       <div class="code" ref=${body}>
         ${text.lines.map((line, i) => {
           const active = line.marked || findingLines[line.number];
-          const preview = text.instructions?.[line.number];
+          const kinds = text.instruction_kinds?.[line.number] || [];
+          const markerLabel = kinds.map((kind) => SOURCE_MARKERS[kind]).join(", ");
+          const lineLabel = `Go to line ${line.number}${markerLabel ? ` (${markerLabel})` : ""}`;
           return html`<div id=${`source-line-${line.number}`} data-line=${line.number}
                  class=${["line", active ? "active" : "", line.number === cursorLine ? "cursor" : "",
                           findingLines[line.number] ? `finding-${findingLines[line.number]}` : "",
@@ -427,11 +429,13 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
                  onMouseEnter=${line.marked ? () => onHover(`${file}:${line.number}`) : undefined}
                  onMouseLeave=${line.marked ? () => onHover(null) : undefined}>
               <span class="number">
+                ${kinds.length > 0 && html`<span class="source-markers" aria-hidden="true">
+                  ${kinds.map((kind) => html`<${SourceMarker} kind=${kind} />`)}
+                </span>`}
                 <span aria-hidden=${active ? "true" : undefined}>${line.number}</span>
-                ${active && html`<button class="number-action" aria-label=${`Go to line ${line.number}`}></button>`}
+                ${active && html`<button class="number-action" aria-label=${lineLabel} title=${markerLabel || undefined}></button>`}
               </span>
               <span class="text" dangerouslySetInnerHTML=${{ __html: text.html[i] || "" }} />
-              ${preview && html`<${GatePreview} preview=${preview} line=${line.number} onInspect=${onInspect} />`}
             </div>`;
         })}
       </div>`}
@@ -846,7 +850,7 @@ function App({ api, preference }) {
                  findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}
                  findingLines=${severities(ov.findings, file)}
                  shownLine=${shown && shown.file === file ? shown.line : null}
-                 onLine=${onLine} onInspect=${inspectLine} onHover=${setHoverLine} onMarked=${setMarked}
+                 onLine=${onLine} onHover=${setHoverLine} onMarked=${setMarked}
                  onFile=${(path) => { setFile(path); setFocus(null); setHoverLine(null); }} />
       <${Splitter} onDrag=${dragRight} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <section class="right">

@@ -649,7 +649,7 @@ def test_circuit_scrolls_and_goes_full_screen(tmp_path: Path) -> None:
         await _settle(app, pilot)
         seen["scrolled"] = app.pane.window.start if app.pane.window else -1
         seen["top"] = pane.top
-        seen["first row"] = int(pane.render_line(3).text.split()[0].removeprefix("q"))
+        seen["first row"] = pane.render_line(3).text.split()[0] == "q₁"
         await pilot.press("left")
         await _settle(app, pilot)
         seen["back"] = app.pane.window.start if app.pane.window else -1
@@ -668,9 +668,9 @@ def test_circuit_scrolls_and_goes_full_screen(tmp_path: Path) -> None:
     _drive(app, steps)
     # Near the end the window fills spare room by moving further left.
     assert seen["start"] > 8 and seen["scrolled"] <= seen["start"] - 8
-    assert seen["top"] == 3 and seen["first row"] == 1
+    assert seen["top"] == 3 and seen["first row"]
     assert seen["back"] == seen["start"]
-    assert seen["zoomed"] == 160 and "z or Esc: back" in heads[0]
+    assert seen["zoomed"] == 160 and "⧉ copy" in heads[0]
     assert seen["restored"] == seen["width"]
     assert seen["pane"] - 6 <= seen["drawn"] <= seen["pane"]
 

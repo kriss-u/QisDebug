@@ -87,7 +87,9 @@ def rule_key(rule: str) -> tuple[str, int, str]:
 def order_findings(findings: list[Finding]) -> list[Finding]:
     """Group findings and order each severity by check number."""
     groups = {group: index for index, group in enumerate(dict.fromkeys(f.group for f in findings))}
-    return sorted(findings, key=lambda f: (groups[f.group], f.severity != "problem", rule_key(f.rule)))
+    return sorted(
+        findings, key=lambda f: (groups[f.group], f.severity != "problem", rule_key(f.rule))
+    )
 
 
 def finding_qubits(finding: Finding, programs: Sequence[Program]) -> list[str]:
@@ -188,7 +190,11 @@ def finding_detail(
         if value is None or value == []:
             continue
         text.append(f"{key.replace('_', ' ')}: ", style="dim")
-        if type(value) is int and key in {"ancilla", "partner", "qubit"}:
+        if (
+            key in {"ancilla", "partner", "qubit"}
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+        ):
             text.append(_qubit(value, labels), style=QUBIT_STYLE)
         else:
             text.append_text(inline(_short(value), labels=labels))

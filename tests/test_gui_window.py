@@ -125,7 +125,9 @@ def drive(window):
         !!document.querySelector('[data-line="10"] .number .source-marker.instruction'),
         !!document.querySelector('[data-line="17"] .number .source-marker.measurement'),
         !document.querySelector('.source .gate-preview'),
-        document.querySelector('.source-content + .source-key')?.textContent.includes('Measurement') === true
+        document.querySelector('.source-content + .source-key')?.textContent.includes('Measurement') === true,
+        [...document.querySelectorAll('.source-marker.measurement')].every(marker =>
+            getComputedStyle(marker).paddingLeft === '0px' && marker.getBoundingClientRect().width === 14)
     ]''')
     out["gutter_aligned"] = window.evaluate_js('''(() => {
         const offsets = (number) => {

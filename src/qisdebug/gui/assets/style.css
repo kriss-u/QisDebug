@@ -786,10 +786,10 @@ svg.circuit { display: block; }
 .state-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; }
 .state-section-head h4 { margin: 0; font-size: 13px; color: var(--fg); text-transform: none; }
 .state-section-meta { font-size: 11px; color: var(--muted); }
-.measurement { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-.measurement + .measurement { margin-top: 8px; }
-.measurement p { margin: 0 0 8px; font-size: 12px; }
-.measurement .bar-track { background: var(--surface); }
+.measurement-result { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.measurement-result + .measurement-result { margin-top: 8px; }
+.measurement-result p { margin: 0 0 8px; font-size: 12px; }
+.measurement-result .bar-track { background: var(--surface); }
 .measurement-histogram .bar-row {
   grid-template-columns: minmax(5ch, 1fr) minmax(1rem, 1.5fr) 8ch;
 }

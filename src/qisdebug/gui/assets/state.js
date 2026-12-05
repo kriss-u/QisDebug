@@ -76,7 +76,7 @@ function Measurements({ results, upto }) {
     const recorded = result.shots !== null;
     const title = recorded ? (result.upto_op === upto ? "Recorded outcomes" : "Earlier recorded outcomes")
       : "Expected outcomes";
-    return html`<section class="measurement">
+    return html`<section class="measurement-result">
       <div class="state-section-head">
         <h4>${title}</h4>
         <span class="state-section-meta">${recorded ? `After instruction ${result.upto_op}` : "Ideal simulation"}</span>

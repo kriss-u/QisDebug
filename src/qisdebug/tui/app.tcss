@@ -1,5 +1,7 @@
-/* The terminal view's layout: a top bar, an optional banner, three panes, a status line. */
-#top { height: 1; padding: 0 1; background: $panel; }
+/* The terminal view's toolbar, optional banner and three panes. */
+#toolbar { height: 1; background: $panel; }
+#top { width: 1fr; height: 1; padding: 0 1; }
+#toolbar Button { min-width: 3; height: 1; padding: 0 1; border: none; margin: 0 1 0 0; }
 #banner { height: auto; padding: 0 1; background: $warning 20%; display: none; }
 #main { height: 1fr; }
 #left { width: 34%; min-width: 24; }
@@ -9,6 +11,7 @@
 .divider.horizontal { width: 1fr; height: 1; pointer: ns-resize; }
 .divider:hover { background: $panel-lighten-3; }
 #tabs { height: 1fr; }
+#tabs ContentTab.-active { background: $primary 26%; color: $foreground; text-style: bold; }
 #finding-list { height: 1fr; min-height: 4; }
 #detail-box { height: 1fr; padding: 0 1; }
 #run-list { height: 1fr; min-height: 4; }
@@ -25,9 +28,7 @@ Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider, Screen.zoome
 Screen.zoomed #right { width: 1fr; }
 Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #state-box { height: 1fr; padding: 0 1; }
-#statusbar { height: 1; background: $panel; }
 #status { width: 1fr; height: 1; padding: 0 1; }
-#keys { width: auto; height: 1; padding: 0 1; }
 OptionList { border: none; }
 OptionList:focus { border: none; background-tint: $warning 12%; }
 OptionList:focus > .option-list--option-highlighted { background: $warning 45%; text-style: bold; }

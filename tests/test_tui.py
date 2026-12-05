@@ -31,6 +31,7 @@ from qisdebug.tui import source as source_module
 from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.appearance import ColorModeScreen
 from qisdebug.tui.circuit import CircuitView
+from qisdebug.tui.help import ShortcutsScreen
 from qisdebug.tui.source import SourceView
 
 Steps = Callable[[Pilot[None]], Awaitable[None]]
@@ -304,6 +305,24 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     assert seen["circuit"].count("╩") == 2 and "c /2" in seen["circuit"]
 
 
+def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> None:
+    """The help control opens the shortcut list without displacing the circuit cursor."""
+    app = QisDebugApp(runs["buggy"])
+
+    async def steps(pilot: Pilot[None]) -> None:
+        before = app.shown.cursor
+        await pilot.click("#shortcuts-button")
+        assert isinstance(app.screen, ShortcutsScreen)
+        await pilot.press("escape")
+        assert not isinstance(app.screen, ShortcutsScreen)
+        await pilot.press("question_mark")
+        assert isinstance(app.screen, ShortcutsScreen)
+        await pilot.click("#shortcuts-close")
+        assert not isinstance(app.screen, ShortcutsScreen) and app.shown.cursor == before
+
+    _drive(app, steps)
+
+
 def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
     """In the runs tab, c compares the highlighted run and Enter opens it."""
     app = QisDebugApp(runs["buggy"])
@@ -528,13 +547,13 @@ def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path])
     """Clicks and picks hand the arrows back to the cursor; Tab enters the lists, then cycles tabs.
 
     Clicking a finding, a tab header, or picking a coverage line must leave
-    the arrow keys stepping the cursor, and the key line says who has them.
+    the arrow keys stepping the cursor.
     """
     app = QisDebugApp(runs["buggy"])
-    seen: list[tuple[str | None, str]] = []
+    focus: list[str | None] = []
 
     def note() -> None:
-        seen.append((app.focused.id if app.focused else None, _text(app, "#keys")))
+        focus.append(app.focused.id if app.focused else None)
 
     async def steps(pilot: Pilot[None]) -> None:
         await pilot.click("#finding-list", offset=(5, 2))
@@ -567,10 +586,8 @@ def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path])
         note()
 
     _drive(app, steps)
-    focus = [owner for owner, _ in seen]
     lists = ["finding-list", "coverage-list", "finding-list"]
     assert focus == [None, None, "coverage-list", None, *lists, None]
-    assert " cursor " in seen[0][1] and " Coverage list " in seen[2][1]
 
 
 def test_d_shows_qiskits_own_text_drawing(runs: dict[str, Path]) -> None:

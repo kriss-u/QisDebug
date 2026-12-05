@@ -29,8 +29,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Resize, TextSelected
 from textual.css.scalar import Scalar
 from textual.message import Message
-from textual.widget import Widget
-from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane, Tabs
+from textual.widgets import Button, OptionList, Static, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
 from ..core import clipboard, drawings, query, runfile, viewer
@@ -44,6 +43,7 @@ from .circuit import CircuitView
 from .compare import ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
+from .help import ShortcutsScreen
 from .source import SourceView
 
 WATCH_SECONDS = 3.0
@@ -51,11 +51,10 @@ STATE_TOP_K = 16
 
 
 def tab_title(key: str, name: str) -> str:
-    """Return a tab's title with its key drawn the way the footer draws keys."""
+    """Return a tab's title with its keyboard shortcut."""
     return f"[bold $footer-key-foreground]{key}[/] {name}"
 
 
-KEY_OWNERS = {"finding-list": "Findings", "coverage-list": "Coverage", "run-list": "Runs"}
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
 
 
@@ -201,6 +200,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         Binding("plus,equals_sign", "resize('right', 4)", "wider right pane", show=False),
         Binding("0", "reset_panes", "reset pane sizes", show=False),
         Binding("t", "change_theme", "color mode"),
+        Binding("question_mark", "show_shortcuts", "Keyboard shortcuts"),
         Binding("tab", "tab_key(1)", "lists / next tab", key_display="Tab", priority=True),
         Binding("shift+tab", "tab_key(-1)", "previous tab", show=False, priority=True),
         Binding("escape", "release", "cursor keys", show=False),
@@ -218,8 +218,11 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.latest = viewer.Latest()
 
     def compose(self) -> ComposeResult:
-        """Lay out the top bar, the banner, the three panes and the footer."""
-        yield Static("QisDebug: reading the run…", id="top")
+        """Lay out the toolbar, banner and three panes."""
+        with Horizontal(id="toolbar"):
+            yield Static("QisDebug: reading the run…", id="top")
+            yield Button("Color mode", id="color-mode-button")
+            yield Button("?", id="shortcuts-button", tooltip="Keyboard shortcuts")
         yield Static("", id="banner")
         with Horizontal(id="main"):
             with Vertical(id="left"):
@@ -241,38 +244,41 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             yield panes.Divider("right")
             with Vertical(id="right"):
                 yield Static("", id="circuit-head")
+                yield Static("No circuit selected", id="status")
                 yield CircuitView(widget_id="circuit")
                 yield panes.Divider("circuit")
                 with Pane(id="state-box"):
                     yield Static("", id="state-head")
                     yield Static("", id="state")
-        with Horizontal(id="statusbar"):
-            yield Static("No circuit selected", id="status")
-            yield Static("", id="keys")
-        yield Footer()
 
     def on_mount(self) -> None:
         """Read the run, then keep an eye out for newer runs of the same script.
 
         The tab bars never take the keyboard (their ← → would switch tabs
-        instead of stepping); tabs switch with 1 2 3 or a click. The key line
-        in the status bar follows whichever list, if any, has the keyboard.
+        instead of stepping); tabs switch with 1 2 3 or a click.
         """
         restore_color_mode(self, self.path)
         for tabs in self.query(Tabs):
             tabs.can_focus = False
-        self.watch(self.screen, "focused", self._keys_moved)
         self._load()
         self.set_interval(WATCH_SECONDS, self._poll_runs)
 
     def action_change_theme(self) -> None:
-        """Open the color mode picker from the footer or command palette."""
+        """Open the color mode picker."""
         self.push_screen(ColorModeScreen(self.path))
 
-    def _keys_moved(self, focused: Widget | None) -> None:
-        """Say in the status bar where the arrow keys go now."""
-        owner = KEY_OWNERS.get(focused.id or "") if focused is not None else None
-        self.query_one("#keys", Static).update(views.keys_line(owner))
+    def action_show_shortcuts(self) -> None:
+        """Open the keyboard shortcuts popup."""
+        if not isinstance(self.screen, ShortcutsScreen):
+            self.push_screen(ShortcutsScreen())
+
+    @on(Button.Pressed, "#shortcuts-button, #color-mode-button")
+    def _toolbar_pressed(self, event: Button.Pressed) -> None:
+        self.set_focus(None)
+        if event.button.id == "shortcuts-button":
+            self.action_show_shortcuts()
+        else:
+            self.action_change_theme()
 
     @work(thread=True, exclusive=True, group="load")
     def _load(self) -> None:

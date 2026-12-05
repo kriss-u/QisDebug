@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
+import subprocess
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
 
 import pytest
-from _helpers import record_script
+from _helpers import CorpusRecorder, record_script, run_pattern
 
 from qisdebug.core import session
 
@@ -30,6 +34,23 @@ def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]
 def run_dir(tmp_path: Path) -> Path:
     """Return the directory sessions in this test write run files to."""
     return tmp_path / "runs"
+
+
+@pytest.fixture(scope="session")
+def corpus_recording(tmp_path_factory: pytest.TempPathFactory) -> CorpusRecorder:
+    """Record each corpus script once per worker and share its CLI result."""
+    runs = tmp_path_factory.mktemp("corpus-runs")
+
+    @cache
+    def record_case(directory: Path, script: str) -> subprocess.CompletedProcess[str]:
+        expected = json.loads((directory / "expected.json").read_text(encoding="utf-8"))
+        if "aer" in expected.get("requires", []) and importlib.util.find_spec("qiskit_aer") is None:
+            pytest.skip("needs qiskit-aer")
+        result = run_pattern(directory, script, runs / directory.name / script)
+        assert result.returncode == 0, result.stderr
+        return result
+
+    return record_case
 
 
 @pytest.fixture

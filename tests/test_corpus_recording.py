@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import importlib.util
-import json
 from pathlib import Path
 
 import pytest
 
-from _helpers import latest_run, run_cli
+from _helpers import CORPUS, CorpusRecorder, corpus_case, run_summary
 
-CORPUS = Path(__file__).resolve().parent.parent / "bench" / "patterns"
+from qisdebug import load_run
+
 CASES = sorted(
     (directory, script)
     for directory in CORPUS.iterdir()
@@ -21,21 +20,14 @@ CASES = sorted(
 
 
 @pytest.mark.parametrize(
-    ("directory", "script"), CASES, ids=lambda value: getattr(value, "name", value)
+    ("directory", "script"), [corpus_case(*case) for case in CASES]
 )
-def test_corpus_script_records_completely(directory: Path, script: str, tmp_path: Path) -> None:
+def test_corpus_script_records_completely(
+    directory: Path, script: str, corpus_recording: CorpusRecorder
+) -> None:
     """Every layer attaches, no hook errors, op counts match, and ops sit on real lines."""
-    expected = json.loads((directory / "expected.json").read_text(encoding="utf-8"))
-    if "aer" in expected.get("requires", []) and importlib.util.find_spec("qiskit_aer") is None:
-        pytest.skip("needs qiskit-aer")
-    run_dir = tmp_path / "runs"
-    result = run_cli(
-        ["run", "--dir", str(run_dir), script, *expected.get("argv", [])],
-        cwd=directory,
-        env=expected.get("env"),
-    )
-    assert result.returncode == 0, result.stderr
-    run = latest_run(run_dir)
+    result = corpus_recording(directory, script)
+    run = load_run(Path(run_summary(result.stdout)["run"]))
 
     assert all(run.coverage.hooks.values()), run.coverage.hooks
     assert run.coverage.missing_targets == []

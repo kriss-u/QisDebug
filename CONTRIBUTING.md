@@ -80,7 +80,7 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
 
 ## Development workflow
 
-1. Create a branch off `main`.
+1. Create a branch off `development`.
 2. Make your change.
 3. Add or update tests. Hooks are tested in isolation, one test module per
    hook, since they are the parts most likely to break across Qiskit
@@ -96,8 +96,13 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
 
 5. If you touched the public API, a hook's behavior or a check, update
    `README.md` and the docs.
-6. Open a pull request describing what changed and why. Reference the Qiskit
-   version(s) you tested against, especially if you touched a hook.
+6. Open a pull request into `development` describing what changed and why.
+   Reference the Qiskit version(s) you tested against, especially if you
+   touched a hook.
+7. A reviewer opens the **Test** run in **Actions** and uses
+   **Review deployments** to approve the checks. Each new commit needs its own
+   approval. Once the checks pass, squash-merge the pull request to keep
+   `development` linear.
 
 ## Commit messages and releases
 

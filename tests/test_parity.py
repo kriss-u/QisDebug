@@ -10,14 +10,13 @@ check's status must appear in the terminal view's Coverage tab.
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import pytest
-from _helpers import CORPUS, run_pattern
+from _helpers import CORPUS, CorpusRecorder, corpus_case, run_summary
 from textual.widgets import OptionList
 
 from qisdebug.cli import main as cli
@@ -38,22 +37,6 @@ PATTERNS = [
 
 def _expected(directory: Path) -> dict[str, Any]:
     return json.loads((directory / "expected.json").read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="module", name="recorded")
-def _recorded(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    """Record every buggy corpus script that has expected findings."""
-    runs = tmp_path_factory.mktemp("parity-runs")
-    paths = {}
-    for directory in PATTERNS:
-        expected = _expected(directory)
-        if "aer" in expected["requires"] and importlib.util.find_spec("qiskit_aer") is None:
-            continue
-        result = run_pattern(directory, expected["buggy"]["script"], runs / directory.name)
-        assert result.returncode == 0, result.stderr
-        summary = json.loads(result.stdout[result.stdout.index('{\n  "run"') :])
-        paths[directory.name] = Path(summary["run"])
-    return paths
 
 
 def _key(finding: dict[str, Any]) -> tuple[str, str, str, str | None, int | None]:
@@ -136,14 +119,13 @@ def _terminal_label(finding: dict[str, Any], show_file: bool) -> str:
     return label
 
 
-@pytest.mark.parametrize("directory", PATTERNS, ids=lambda p: p.name)
+@pytest.mark.parametrize("directory", [corpus_case(directory) for directory in PATTERNS])
 def test_findings_read_the_same_everywhere(
-    directory: Path, recorded: dict[str, Path], capsys: pytest.CaptureFixture[str]
+    directory: Path, corpus_recording: CorpusRecorder, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Each finding has the same id, rule, severity and location in all four surfaces."""
-    if directory.name not in recorded:
-        pytest.skip("needs qiskit-aer")
-    path = recorded[directory.name]
+    recorded = corpus_recording(directory, _expected(directory)["buggy"]["script"])
+    path = Path(run_summary(recorded.stdout)["run"])
     summary = json.loads(_cli(capsys, "show", str(path), "--json"))
     overview = Bridge(path).overview()
     assert overview["coverage"] == summary["coverage"]

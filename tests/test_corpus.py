@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
 import pytest
-from _helpers import run_cli, run_pattern
+from _helpers import CORPUS, CorpusRecorder, corpus_case, run_cli, run_summary
 
-CORPUS = Path(__file__).resolve().parent.parent / "bench" / "patterns"
 CASES = [
     (directory, role)
     for directory in sorted(p for p in CORPUS.iterdir() if p.is_dir())
@@ -18,20 +16,13 @@ CASES = [
 ]
 
 
-def _summary(stdout: str) -> dict[str, object]:
-    return json.loads(stdout[stdout.index('{\n  "run"') :])
-
-
-@pytest.mark.parametrize(("directory", "role"), CASES, ids=lambda v: getattr(v, "name", v))
-def test_pattern_findings(directory: Path, role: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize(("directory", "role"), [corpus_case(*case) for case in CASES])
+def test_pattern_findings(directory: Path, role: str, corpus_recording: CorpusRecorder) -> None:
     """Expected findings appear at their lines, nothing unexpected, required skips reported."""
     expected = json.loads((directory / "expected.json").read_text(encoding="utf-8"))
-    if "aer" in expected["requires"] and importlib.util.find_spec("qiskit_aer") is None:
-        pytest.skip("needs qiskit-aer")
     spec = expected[role]
-    result = run_pattern(directory, spec["script"], tmp_path / "runs")
-    assert result.returncode == 0, result.stderr
-    summary = _summary(result.stdout)
+    result = corpus_recording(directory, spec["script"])
+    summary = run_summary(result.stdout)
     findings = summary["findings"]
     assert isinstance(findings, list)
     found = [(f["rule"], f["severity"], f["at"]["line"] if f["at"] else None) for f in findings]
@@ -74,15 +65,15 @@ def _expectations_for(directory: Path, role: str, script: str) -> dict[str, obje
 
 
 @pytest.mark.parametrize(
-    ("directory", "role"), EXPECTATIONS_PATTERNS, ids=lambda v: getattr(v, "name", v)
+    ("directory", "role"), [corpus_case(*case) for case in EXPECTATIONS_PATTERNS]
 )
-def test_expectations_localize_the_bug(directory: Path, role: str, tmp_path: Path) -> None:
+def test_expectations_localize_the_bug(
+    directory: Path, role: str, tmp_path: Path, corpus_recording: CorpusRecorder
+) -> None:
     """``qisdebug check`` names the expected first failing line; the fixed script passes."""
     spec = json.loads((directory / "expected.json").read_text(encoding="utf-8"))[role]
-    runs = tmp_path / "runs"
-    recorded = run_cli(["run", "--json", "--dir", str(runs), spec["script"]], cwd=directory)
-    assert recorded.returncode == 0, recorded.stderr
-    run_path = _summary(recorded.stdout)["run"]
+    recorded = corpus_recording(directory, spec["script"])
+    run_path = run_summary(recorded.stdout)["run"]
     expect_file = tmp_path / "expectations.json"
     expect_file.write_text(
         json.dumps(_expectations_for(directory, role, spec["script"])), encoding="utf-8"

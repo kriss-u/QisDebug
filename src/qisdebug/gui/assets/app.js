@@ -300,13 +300,8 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline }) {
             </div>
             ${!current && html`
               <div class="run-actions">
-                <button class="run-compare" onClick=${() => api.compare(r.id).then((d) => onCompared({ ...d, other: r }))}>Compare</button>
-                ${!isBaseline && html`<details class="run-menu"><summary>More</summary>
-                  <button onClick=${(event) => {
-                    event.currentTarget.closest("details").open = false;
-                    onBaseline(r.id);
-                  }}>Use as baseline</button>
-                </details>`}
+                <button class="run-action" onClick=${() => api.compare(r.id).then((d) => onCompared({ ...d, other: r }))}>Compare</button>
+                ${!isBaseline && html`<button class="run-action run-baseline" onClick=${() => onBaseline(r.id)}>Use as baseline</button>`}
               </div>`}
           </li>`;
       })}

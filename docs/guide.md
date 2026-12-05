@@ -95,8 +95,8 @@ many of its instructions have been applied.
   Coverage tab lists every check by name and group with its status (`ok: N
   checked`, `problem`, `n/a` when there was nothing to check, or `skipped:
   reason`); open one to see what it looks for and click the lines it examined.
-  The Runs tab opens or compares other runs in the same directory. **More**
-  holds **Use as baseline**.
+  The Runs tab lets you open or compare other runs in the same directory
+  and choose one as a baseline.
 - **Source** (middle): labels beside the code preview the gates and
   measurements recorded at each line and identify their qubits. Hover over a
   line to highlight its gates in the circuit, or click a gate label to jump

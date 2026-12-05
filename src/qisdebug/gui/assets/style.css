@@ -481,11 +481,18 @@ button.small { min-height: 24px; padding: 2px 10px; font-size: 12px; }
   padding-top: 6px;
   border-top: 1px solid var(--line);
 }
-.run-compare { background: none; color: var(--accent); border: 0; box-shadow: none; padding: 3px 5px; font-weight: 650; }
-.run-menu { text-align: right; }
-.run-menu > summary { color: var(--muted); cursor: pointer; padding: 4px; }
-.run-menu > summary:hover { color: var(--fg); }
-.run-menu button { font-size: 12px; margin: 4px 0; }
+.run-action {
+  background: none;
+  color: var(--accent);
+  border: 0;
+  box-shadow: none;
+  padding: 3px 5px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.run-action:hover:not(:disabled) { background: none; color: var(--fg); }
 .comparison {
   border: 1px solid var(--line);
   border-radius: var(--radius);

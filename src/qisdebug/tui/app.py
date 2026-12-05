@@ -256,6 +256,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Show ``overview`` and put the cursor on its first finding, or a circuit's end."""
         overview = overview.model_copy(update={"findings": views.order_findings(overview.findings)})
         self.shown = Shown(run=run, overview=overview)
+        self.query_one("#source", SourceView).show(None, None)
+        self.query_one("#source-head", Static).update("Source")
         self.query_one("#top", Static).update(views.header(overview))
         self._fill_findings(run, overview)
         self.query_one(CoveragePane).show(

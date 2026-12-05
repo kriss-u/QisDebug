@@ -13,7 +13,7 @@ QisDebug does the recording and analysis.
 ## Choose one interface
 
 - **MCP tools available** (`run`, `list_runs`, `get_finding`, `inspect`,
-  `check_expectation`, `diff_runs` from a `qisdebug` server): use them.
+  `check_expectation`, `diff_runs`, `compare_circuits` from a `qisdebug` server): use them.
   See [references/mcp.md](references/mcp.md) for arguments and reply fields.
 - **No MCP, but a shell**: use the `qisdebug` CLI, always with `--json`, run
   from the project root (runs are kept in `.qisdebug/runs/` under the current
@@ -31,6 +31,7 @@ you need. For example, only the CLI's `show --at` takes `--program`.
 | What a point built, and the state after it | `inspect(run_id, at)` | `qisdebug show RUN --at POINT --json` |
 | Check intended behaviour | `check_expectation(run_id, expectations or expect_file)` | `qisdebug check RUN --expect FILE --json` |
 | Compare two runs | `diff_runs(run_a, run_b)` | `qisdebug diff A B --json` |
+| Compare circuits in one run | `compare_circuits(run_id, left, right)` | `qisdebug compare RUN LEFT RIGHT --json` |
 | Compare with a reference run | `run(..., baseline=RUN)` | `qisdebug run --json --baseline-run RUN script.py` |
 
 Run ids are as returned, `latest` (the newest run), or a unique prefix.

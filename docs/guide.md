@@ -152,6 +152,10 @@ gate the finding points at. For E2 the gates are aligned, so left and right
 step both sides together (inside an edit the baseline side waits); for P5
 they step the transpiled side, and a click on a gate moves that side. Esc
 closes it.
+To compare circuits in the same run, click **Compare** beside the circuit
+selector and choose the two circuits. The comparison shows recorded shot
+counts when available and labels ideal distributions. Each side has its own
+instruction controls.
 `qisdebug show RUN --finding ID` prints the same comparison in brief: each
 side's circuit, the gate the finding points at there, its outcomes and the
 state just after it, and the two states' fidelity (`--json` has it as
@@ -191,6 +195,8 @@ Press `t` to open **Color mode**. Use the arrow keys and Enter to choose
   states agree. Left and right step this run's side (for E2 the baseline
   follows); for P5, Shift+left and right step the circuit as built. Esc
   goes back.
+- `C` chooses a circuit to compare with the current one. In the comparison,
+  ← → step the right side and Shift+← → step the left side.
 - The state shows the largest amplitudes as bars with the qubit order
   labelled, then each qubit's probability of reading 1. There are no Bloch
   spheres or Qiskit drawing.
@@ -203,7 +209,7 @@ Press `t` to open **Color mode**. Use the arrow keys and Enter to choose
   (the left pane) and `-` `+` (the right pane); `0` resets them.
 - Selecting text with the mouse copies it, as in Claude Code or Codex: a
   finding's detail, the source (without line numbers) or the state. The
-  circuit is not selectable; a **⧉ copy** link copies a whole pane: in the
+  circuit accepts gate clicks. A **⧉ copy** link copies a whole pane: in the
   circuit's header, the same picture the window copies (or, over SSH or
   without matplotlib, the text drawing); above the finding's detail and
   above the state, their text. A local session uses the system clipboard
@@ -363,8 +369,16 @@ A run is named by its path, its id (the file name without `.qdrun`) or a
 unique prefix of the id. In the window, the Runs tab's **Compare** shows the
 same comparison; click the first different instruction to move the cursor
 there. In the terminal view, Tab into the runs list, highlight the other run
-and press `c`, then `j`. `qisdebug diff` pairs executions in the order
-they ran; E2 matches circuits by name or creation line.
+and press `c`, then `j`. The run diff pairs named circuits by name and
+unnamed circuits by execution order. It includes changes to gate parameters
+and the largest changes in sampled outcome probabilities.
+
+```sh
+qisdebug compare RUN LEFT_CIRCUIT RIGHT_CIRCUIT --json
+```
+
+Use circuit IDs for duplicate SDK names. Both `diff` and `compare` also run
+inside a Pyodide host using the `wasm` extra.
 
 ## Assertions left in shipped code
 

@@ -33,6 +33,10 @@ Commands in this release:
 * ``qisdebug dump [RUN]`` -- print a run file as indented JSON.
 * ``qisdebug doctor`` -- report versions, extras, the startup hook and which
   hook layers attach on the installed Qiskit.
+* ``qisdebug skill install --agent AGENT [--global] [--link] [--force]`` --
+  copy the coding-agent skill shipped with qisdebug to where Claude Code,
+  Codex or Antigravity looks for skills, in this project or (``--global``)
+  for all projects. ``qisdebug skill path`` prints the shipped folder.
 
 ``RUN`` is a path, a run id (the file name without ``.qdrun``) or a unique
 prefix of one, and defaults to the newest run in the run directory. Every
@@ -61,7 +65,7 @@ from ..core.config import Config
 from ..core.redact import Redactor
 from ..core.errors import QisDebugError
 from ..core.model import Run
-from . import render
+from . import render, skill
 from .render import verdict
 
 EXIT_FINDINGS = 3
@@ -172,6 +176,28 @@ def _parser() -> argparse.ArgumentParser:
 
     doctor = commands.add_parser("doctor", help="check the installation")
     doctor.add_argument("--json", action="store_true")
+
+    skill_parser = commands.add_parser("skill", help="install the skill for a coding agent")
+    actions = skill_parser.add_subparsers(dest="skill_command", required=True)
+    path = actions.add_parser("path", help="print the folder holding the shipped skill")
+    path.add_argument("--json", action="store_true")
+    install = actions.add_parser(
+        "install", help="copy the skill to where a coding agent looks for skills"
+    )
+    install.add_argument("--agent", required=True, choices=list(skill.AGENTS))
+    install.add_argument(
+        "--global",
+        dest="everywhere",
+        action="store_true",
+        help="install for all projects, under your home folder",
+    )
+    install.add_argument(
+        "--link", action="store_true", help="symlink to the shipped folder instead of copying"
+    )
+    install.add_argument(
+        "--force", action="store_true", help="replace an earlier install of the skill"
+    )
+    install.add_argument("--json", action="store_true")
     return parser
 
 
@@ -550,6 +576,27 @@ def _doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _skill(args: argparse.Namespace) -> int:
+    if args.skill_command == "path":
+        folder = skill.source()
+        if args.json:
+            _print_json({"path": str(folder)})
+        else:
+            print(folder)
+        return 0
+    done = skill.install(
+        skill.InstallRequest(
+            agent=args.agent, everywhere=args.everywhere, link=args.link, force=args.force
+        )
+    )
+    if args.json:
+        _print_json(done.model_dump(mode="json"))
+    else:
+        how = "linked" if done.linked else "installed"
+        print(f"qisdebug: {how} the skill for {done.agent} in {done.path}")
+    return 0
+
+
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "run": _run,
     "show": _show,
@@ -559,4 +606,5 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "analyze": _analyze,
     "dump": _dump,
     "doctor": _doctor,
+    "skill": _skill,
 }

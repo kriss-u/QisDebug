@@ -177,9 +177,10 @@ your code. `#1` names the first turn of the loop on that line.
 `qisdebug-mcp --root PROJECT` (the `mcp` extra) serves six findings-first
 tools: `run`, `list_runs`, `get_finding`, `inspect`, `check_expectation` and
 `diff_runs`. Replies stay under about 8 KB, never include full statevectors,
-and scripts outside the root are refused. Agents with a shell can use
-[`skills/qisdebug/SKILL.md`](https://github.com/kriss-u/QisDebug/blob/main/skills/qisdebug/SKILL.md),
-which teaches the same workflow through the CLI. See the
+and scripts outside the root are refused. The skill that ships with the package teaches an agent the workflow: it
+uses these tools when they are connected, and `qisdebug ... --json` from a
+shell otherwise. `qisdebug skill install --agent claude` (or `codex`,
+`antigravity`; `--global` for all projects) puts it where the agent looks. See the
 [agents guide](https://qisdebug.readthedocs.io/en/latest/agents.html).
 
 ## Secrets

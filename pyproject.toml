@@ -89,6 +89,7 @@ packages = ["src/qisdebug"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "src/qisdebug.pth" = "qisdebug.pth"
+"skills/qisdebug" = "qisdebug/skill"
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "bench", "docs", "skills", "README.md", "INSTALL.md", "CONTRIBUTING.md", "CHANGELOG.md", "CITATION.cff", "LICENSE"]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "QisDebug"
+  short_description: "Find bugs in Qiskit programs from QisDebug's recorded findings"
+  default_prompt: "Use QisDebug to find why this Qiskit script gives the wrong result."

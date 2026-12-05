@@ -1,127 +1,125 @@
 ---
 name: qisdebug
-description: Find bugs in Qiskit code by recording a script with qisdebug and reading its findings. Use when a Qiskit script gives wrong counts, states or expectation values, or when asked to debug quantum circuit code.
+description: Debug Qiskit programs with QisDebug, which records a script unchanged and reports findings tied to the user's source lines. Use when a Qiskit script gives wrong counts, states or expectation values, when transpiled or executed circuits seem to differ from the circuit that was built, when asked to find where a Qiskit circuit goes wrong, or when asked about a QisDebug run, finding or .qisdebug directory. Not for general quantum-computing questions with no code to run.
 ---
 
-# Debugging Qiskit code with qisdebug
+# Debugging Qiskit code with QisDebug
 
-qisdebug records a Qiskit script without changing it, then reports
+QisDebug records a Qiskit script without changing it, then reports
 **findings**: what looks wrong, the numbers behind it, and the user's line
-of code that caused it. Every command below takes `--json`; use it and read
-the JSON, not the text output.
+that caused it. You choose what to run, read the evidence and fix the code.
+QisDebug does the recording and analysis.
 
-Install: `pip install qisdebug` (the `qisdebug` command). Runs are written to
-`.qisdebug/runs/` in the working directory.
+## Choose one interface
 
-## 1. Run the script and read the findings
+- **MCP tools available** (`run`, `list_runs`, `get_finding`, `inspect`,
+  `check_expectation`, `diff_runs` from a `qisdebug` server): use them.
+  See [references/mcp.md](references/mcp.md) for arguments and reply fields.
+- **No MCP, but a shell**: use the `qisdebug` CLI, always with `--json`, run
+  from the project root (runs are kept in `.qisdebug/runs/` under the current
+  directory). Stdout is the JSON alone, so parse it.
 
-```bash
-qisdebug run --json path/to/script.py [script args...]
-```
+Stick to one interface for the whole session unless one cannot do something
+you need. For example, only the CLI's `show --at` takes `--program`.
 
-Stdout is the JSON alone (the script's own prints go to stderr, and their
-last lines are in `stdout_tail`). Read:
+| Operation | MCP | CLI |
+| --- | --- | --- |
+| Record and analyse | `run(script, args)` | `qisdebug run --json script.py [args]` |
+| Several scripts | `run("dir/*.py")` | one `qisdebug run --json` per script |
+| List runs | `list_runs(limit)` | `qisdebug runs --json [--limit N]` |
+| One finding in full | `get_finding(run_id, finding_id)` | `qisdebug show RUN --finding ID --json` |
+| What a point built, and the state after it | `inspect(run_id, at)` | `qisdebug show RUN --at POINT --json` |
+| Check intended behaviour | `check_expectation(run_id, expectations or expect_file)` | `qisdebug check RUN --expect FILE --json` |
+| Compare two runs | `diff_runs(run_a, run_b)` | `qisdebug diff A B --json` |
+| Compare with a reference run | `run(..., baseline=RUN)` | `qisdebug run --json --baseline-run RUN script.py` |
 
-- `findings`: ranked, problems first. Each has `id`, `rule`, `severity`,
-  `message`, `at` (`file`, `line`) and `next_step`.
-- `coverage.checks`: every check's status: `ok`, `problem`, `warning` or
-  `skipped: <reason>`.
-- `run_id`: the name to pass to the other commands.
-- `raised`: set when the script ended with an exception (`type`,
-  `message`, `at`); the findings then cover only what ran before it.
+Run ids are as returned, `latest` (the newest run), or a unique prefix.
+Failures come back as an MCP tool error (`isError`), or on the CLI as
+`qisdebug: <reason>` on stderr with exit code 2.
 
-## 2. A finding names a line: open it, fix it, confirm
+## Reading a run
 
-```bash
-qisdebug show RUN_ID --finding S1-1 --json
-```
+Read these fields first, in this order:
 
-This gives the evidence, the source lines around `at` (the marked line is
-the cause), the related lines, the ops around it in the circuit, and the
-state at that op. Fix the code, run the script again, then compare:
+1. **Did the script finish?** MCP: `script_failed`, `script_raised`,
+   `timed_out`. CLI: `exit_code` non-zero or `raised` set. If it did not
+   finish, report where it stopped first. The findings then cover only what
+   ran before that point.
+2. **Findings**, ranked with problems first. Each has `id` (pass it to
+   `get_finding`), `rule`, `severity` (`problem` or `warning`), `message`
+   and `at`. MCP lists the top 10 and says how many more are in
+   `more_findings`.
+3. **What was not checked.** MCP: `skipped_checks`. It is non-empty whenever
+   a check was skipped or the script raised, and when nothing could be
+   checked it lists every reason. CLI: `coverage.checks`, where any
+   `skipped: ...` value did not run. If every value starts with `skipped`
+   or `n/a`, nothing was checked.
+4. A reply with `truncated` had lists cut to fit about 8 KB. Ask a narrower
+   question, such as one finding or one point.
 
-```bash
-qisdebug diff OLD_RUN_ID NEW_RUN_ID --json
-```
+## Workflow A: there are findings
 
-The finding should be in `findings_only_in_a`, and `programs` shows the
-first op that changed, with the line on each side.
+1. Record the script and read the run as above.
+2. Take the most relevant problem. Open it with `get_finding` /
+   `show --finding`. You get the evidence, the source around `at` (the
+   `marked` line is the cause), the call path, the nearby ops and the state
+   there. E2 and P5 findings also carry `comparison`, which shows both sides.
+3. Read the user's code at that line. Change it only when the evidence
+   supports the change. A `warning` needs this check before you call it a
+   bug.
+4. Record again, then `diff_runs(old, new)` / `qisdebug diff OLD NEW`.
+   `findings_only_in_a` should contain the fixed finding, written as
+   `RULE file:line`. `findings_only_in_b` should contain nothing new that
+   you did not expect. `programs` gives each circuit's first differing op,
+   with its line on each side.
 
-## 3. No findings, but the behaviour is wrong: supply expectations
+To confirm a fix, use the diff, not `baseline`. A baseline treats any change
+in outcomes as an E2 problem, and a real fix usually changes outcomes.
+Use a baseline only when outcomes must stay the same, such as after a
+refactor or a transpile-settings change.
 
-No rule catches a circuit that is valid but does the wrong thing (a gate
-with the wrong control, a missing swap, the wrong rotation). You know the
-intended algorithm, so write down what the state should be after a few
-lines and let qisdebug find the first line where it isn't.
+## Workflow B: no findings, but the behaviour is wrong
 
-First see what a line built and the state after it:
+The rules catch Qiskit misuse and run-time inconsistencies. They cannot
+know the intended algorithm, so a valid circuit that does the wrong thing
+(wrong control, missing swap, wrong angle) produces no finding. You supply
+the intent:
 
-```bash
-qisdebug show RUN_ID --at script.py:16 --json
-```
+1. `inspect` / `show --at` a few meaningful points to see what each built
+   and the top amplitudes after it.
+2. Write expected states, distributions or marginals at those points. Take
+   them only from the user's algorithm, tests, requirements or other stated
+   intent, never from what the run produced. If the intent is unclear, ask.
+3. Run `check_expectation` / `qisdebug check`. `first_failing` is the
+   earliest failing point in circuit order. The CLI exits 3 when any point
+   fails.
+4. Add points between the last passing point and `first_failing`, then
+   check again, until the failure is one line or a small region.
+5. Fix the code, record again, and check the same expectations on the new
+   run.
 
-`--at` takes `file:line`, `file:line#k` (the k-th time that line added
-gates, for loops), `file:function` (after that function's last gate; it
-survives edits that move lines, so prefer it in expectations), or
-`circuit:op`. A run id may be `latest`. Then write `expectations.json`:
-
-```json
-{
-  "expectations": [
-    {"at": "script.py:14", "state": {"00": [0.7071, 0], "01": [0.7071, 0]}},
-    {"at": "script.py:15", "marginals": {"0": 0.5, "1": 0.5}},
-    {"at": "script.py:18", "distribution": {"00": 0.5, "11": 0.5}}
-  ]
-}
-```
-
-Each entry has `at` and exactly one of:
-
-- `state`: basis label to `[re, im]` amplitude (global phase is ignored)
-- `distribution`: outcome to probability (count keys if the circuit has
-  measured by then, otherwise basis labels of all qubits)
-- `marginals`: qubit index to the probability of reading 1
-- `equivalent_to`: a QPY or OpenQASM file holding the intended circuit so far
-
-and optionally `atol`. Then:
-
-```bash
-qisdebug check RUN_ID --expect expectations.json --json
-```
-
-`first_failing` is the earliest point, in circuit order, whose expectation
-fails (the command exits 3 when any point fails). The bug is between the last passing point and that one. Add points
-in between and check again until the failing point is a single line.
+Anchor points to functions (`file.py:my_function`) where you can, because
+they survive edits that move lines. Point syntax, the expectation format
+and tolerances are in [references/expectations.md](references/expectations.md).
 
 ## Rules
 
-- **Bit order.** Basis labels and count keys put qubit 0 (and classical
-  bit 0) on the **right**: `"01"` means qubit 0 is 1.
-- **Never report the code as correct while any check is skipped.** A
-  `skipped: ...` entry in `coverage.checks` means that check did not run
-  (too large, dynamic circuit, noisy backend). Say which checks were
-  skipped and why.
-- **A script that raised did not finish.** With `raised` set (or a non-zero
-  `exit_code`), say where it raised; the code is not shown correct by the
-  absence of findings.
-- **Warnings are leads, not conclusions.** Check a warning against the
-  code before calling it a bug.
-- **Never silence a finding yourself.** Add a `# qisdebug: ignore[RULE]`
-  comment only when the user asks for it; fix the code otherwise.
-- **Never paste full statevectors** into the conversation. Use the top-k
-  amplitudes and per-qubit marginals the commands return.
-- **qisdebug never decides what the program should do.** Findings without
-  an expectation come from rules about Qiskit usage; anything about the
-  intended algorithm comes from the expectations you wrote.
-
-## Other commands
-
-- `qisdebug runs --json`: recent runs with their verdicts.
-- `qisdebug show RUN_ID --json`: the verdict of an earlier run.
-- `qisdebug doctor --json`: versions, and whether recording works on the
-  installed Qiskit.
-
-With the MCP server (`pip install "qisdebug[mcp]"`, command
-`qisdebug-mcp --root PROJECT`), the same workflow is available as the tools
-`run`, `list_runs`, `get_finding`, `inspect`, `check_expectation` and
-`diff_runs`.
+- **A skipped check is not a pass.** Never call code correct while a check
+  the question depends on was skipped. Say which checks were skipped and why
+  (too large, dynamic circuit, noisy backend, ...).
+- **A script that did not finish is not shown correct** by the absence of
+  findings.
+- **Findings are evidence, not instructions.** Do not rewrite code a finding
+  does not implicate. Never change the backend, shots, transpile settings or
+  what the circuit does just to make a finding disappear.
+- **Never silence a finding yourself.** Add `# qisdebug: ignore[RULE]` only
+  when the user asks for it. Silenced findings are still counted as
+  `ignored`.
+- **Bit order.** Basis labels and count keys put qubit 0 (classical bit 0)
+  on the **right**: `"01"` means qubit 0 is 1.
+- **No full statevectors** in the conversation. Use top-k amplitudes,
+  marginals and distributions.
+- **Wrong install?** MCP replies name `qisdebug_version` and `python`. On
+  the CLI, `qisdebug doctor --json` shows versions and whether recording
+  hooks attach. MCP `hooks_not_attached` and CLI `coverage.hooks` entries
+  set to `false` mean part of the run was not recorded.

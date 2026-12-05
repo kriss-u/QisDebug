@@ -327,7 +327,7 @@ The surfaces use them like this:
   - `run` starts `qisdebug run --json` as a child process, with a timeout that sends `SIGTERM` and then `SIGKILL`.
   - The other five tools are `core.query` calls on files.
   - Responses are capped at about 8 KB, and scripts outside `--root` are refused.
-- **Skill.** `skills/qisdebug/SKILL.md` describes the same workflow through CLI commands.
+- **Skill.** `skills/qisdebug/` describes the same workflow, through the MCP tools when they are connected and the CLI otherwise. The wheel ships it as `qisdebug/skill`, and `qisdebug skill install --agent claude|codex|antigravity [--global]` copies it to where that agent looks (added after 1.4.0).
 
 ### What carries over from 0.2
 

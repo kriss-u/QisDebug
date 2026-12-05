@@ -476,6 +476,7 @@ function App({ api, preference }) {
   // The finding whose two circuits are shown side by side (E2, P5), if any.
   const [comparing, setComparing] = useState(null);
   const [newer, setNewer] = useState([]);
+  const [sourceChanged, setSourceChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
 
@@ -530,6 +531,7 @@ function App({ api, preference }) {
     setExpanded(null);
     setDiff(null);
     setNewer([]);
+    setSourceChanged(false);
     setHoverLine(null);
     setHoveredGate(null);
     setCollapsed({});
@@ -609,8 +611,15 @@ function App({ api, preference }) {
 
   useEffect(() => {
     if (!ov) return undefined;
-    const timer = setInterval(() => api.watch_runs().then((r) => setNewer(r.newer || [])), WATCH_MS);
-    return () => clearInterval(timer);
+    let active = true;
+    const watch = () => api.watch_runs().then((reply) => {
+      if (!active || reply.error) return;
+      setNewer(reply.newer || []);
+      setSourceChanged(Boolean(reply.source_changed));
+    });
+    watch();
+    const timer = setInterval(watch, WATCH_MS);
+    return () => { active = false; clearInterval(timer); };
   }, [ov && ov.path]);
 
   const ensureView = (program) => {
@@ -815,6 +824,8 @@ function App({ api, preference }) {
     ${newer.length > 0 && html`
       <div class="banner">A newer run of this script was recorded (${whenText(newer[0].started)}).
         <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
+    ${!newer.length && sourceChanged && !busy && ov.can_rerun && html`
+      <div class="banner">Source changed since this run. <button onClick=${rerun}>Rerun script</button></div>`}
     ${message && html`<div class="banner warn" onClick=${() => setMessage(null)}>${message}</div>`}
     ${note && html`<div class="note" role="status">${note}</div>`}
     ${ov.raised && html`<div class="banner warn">${ov.raised[0].toUpperCase() + ov.raised.slice(1)}.</div>`}

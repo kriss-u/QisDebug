@@ -13,6 +13,7 @@ does) the analysis first.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 import subprocess
@@ -350,6 +351,27 @@ def newer_runs(path: Path, run: Run) -> list[query.RunSummary]:
         if r.started > run.manifest.started
         and (r.script, r.cwd) == (run.manifest.script, run.manifest.cwd)
     ]
+
+
+def source_changed(run: Run) -> bool:
+    """Check whether a file in this recording changed on disk."""
+    hashes = dict(run.manifest.source_hashes)
+    if not hashes:
+        for op in run.ops:
+            for location in (op.at, *op.callers):
+                if location is not None and location.sha256:
+                    hashes.setdefault(location.file, location.sha256)
+    cwd = Path(run.manifest.cwd)
+    for name, recorded in hashes.items():
+        path = cwd / name
+        if path.is_file():
+            try:
+                with path.open("rb") as source:
+                    if hashlib.file_digest(source, "sha256").hexdigest() != recorded:
+                        return True
+            except OSError:
+                continue
+    return False
 
 
 def rerun_refusal(run: Run) -> str | None:

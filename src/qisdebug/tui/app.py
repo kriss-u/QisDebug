@@ -78,6 +78,7 @@ class Shown(BaseModel):
     folded: dict[str, set[int]] = Field(default_factory=dict)
     diff: RunDiff | None = None
     newer: list[query.RunSummary] = Field(default_factory=list)
+    source_changed: bool = False
     state: StateView | None = None
 
     def finding_index(self, finding_id: str | None) -> int:
@@ -272,6 +273,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.query_one("#comparison", Static).update(views.runs_hint(overview.baseline))
         self._list_runs()
         self._show_banner()
+        self._poll_runs()
         first = next((f for f in overview.findings if f.target is not None), None)
         if first is not None:
             self._select_finding(first)
@@ -388,6 +390,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.shown.newer:
             newest = self.shown.newer[0].id
             parts.append(Text(f"A newer run of this script was recorded: {newest}  (o opens it)"))
+        elif self.shown.source_changed and not self.busy and overview and overview.can_rerun:
+            parts.append(views.rerun_prompt())
         banner.update(Text("\n").join(parts))
         banner.display = bool(parts)
 
@@ -851,17 +855,22 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self._load()
 
     def _poll_runs(self) -> None:
-        """Look for newer runs of the same script."""
+        """Look for newer recordings and code changes."""
         if self.shown.run is not None:
-            self._find_newer(self.shown.run)
+            self._find_updates(self.path, self.shown.run)
 
     @work(thread=True, exclusive=True, group="watch")
-    def _find_newer(self, run: Run) -> None:
-        """List newer runs of ``run``'s script and update the banner."""
-        newer = viewer.newer_runs(self.path, run)
-        if [r.id for r in newer] != [r.id for r in self.shown.newer]:
-            self.shown.newer = newer
-            self.call_from_thread(self._show_banner)
+    def _find_updates(self, path: Path, run: Run) -> None:
+        newer = viewer.newer_runs(path, run)
+        self.call_from_thread(self._apply_updates, run, newer, viewer.source_changed(run))
+
+    def _apply_updates(self, run: Run, newer: list[query.RunSummary], changed: bool) -> None:
+        if self.shown.run is not run:
+            return
+        if (newer, changed) == (self.shown.newer, self.shown.source_changed):
+            return
+        self.shown.newer, self.shown.source_changed = newer, changed
+        self._show_banner()
 
     @work(thread=True, exclusive=True, group="runs")
     def _list_runs(self) -> None:

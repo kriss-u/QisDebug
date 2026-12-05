@@ -80,6 +80,12 @@ def jump_link(at: SourceLoc, show_file: bool) -> Text:
     )
 
 
+def rerun_prompt() -> Text:
+    """Offer an updated recording when the code on disk changes."""
+    action = Style(color="cyan", underline=True, meta={"@click": "app.rerun"})
+    return Text.assemble("Source changed since this run.  ", ("Rerun script [r]", action))
+
+
 def rule_key(rule: str) -> tuple[str, int, str]:
     """Sort numbered check IDs in numeric order within their letter prefix."""
     match = re.fullmatch(r"([A-Za-z]+)(\d+)(.*)", rule)

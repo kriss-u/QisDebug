@@ -224,9 +224,14 @@ class Bridge:
 
     @_reported
     def watch_runs(self) -> Payload:
-        """Return runs of the same script recorded after the one the window shows."""
-        newer = viewer.newer_runs(self._path, runfile.read(self._path))
-        return {"newer": [r.model_dump(mode="json") for r in newer]}
+        """Return newer runs of the script and whether this recording's code changed."""
+        path = self._path
+        run = runfile.read(path)
+        newer = viewer.newer_runs(path, run)
+        return {
+            "newer": [r.model_dump(mode="json") for r in newer],
+            "source_changed": viewer.source_changed(run),
+        }
 
     @_reported
     def open_run(self, ref: str) -> Payload:

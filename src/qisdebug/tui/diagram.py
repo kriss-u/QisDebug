@@ -65,6 +65,7 @@ FINDING_FILL = {
 ROWS_PER_QUBIT = 3
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
 MARKS = frozenset({"■", "×", "░"})
+XOR_TARGET = "⊕"
 FOLD = "▒"
 
 
@@ -114,7 +115,7 @@ def _controlled(op: OpView, controls: int, bindings: Bindings) -> dict[int, str]
         base = op.name.lstrip("cm")
     for q in op.qubits[controls:]:
         if base in NOT_TARGETS:
-            drawn[q] = "X"
+            drawn[q] = XOR_TARGET
         elif base == "z" and not op.params:
             drawn[q] = "■"
         else:
@@ -430,7 +431,10 @@ def _box_edges(text: str, width: int, up: bool, down: bool, double: bool) -> tup
         line = "─" * middle + (joint if joined else "─") + "─" * (inner - middle - 1)
         return left + line + right
 
-    return edge("┌", "┐", up, "┴"), edge("└", "┘", down, "╥" if double else "┬")
+    top_left, top_right, bottom_left, bottom_right = "╭╮╰╯" if text == XOR_TARGET else "┌┐└┘"
+    return edge(top_left, top_right, up, "┴"), edge(
+        bottom_left, bottom_right, down, "╥" if double else "┬"
+    )
 
 
 def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: str) -> None:
@@ -439,6 +443,8 @@ def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: st
     top, wire, bottom = rows[3 * q : 3 * q + 3]
     if mark is not None and _boxed(mark):
         edges = _box_edges(mark, width, up, down, double)
+        if mark == XOR_TARGET:
+            mark = "+"
         _put(top, edges[0], width, " ", (style, ""))
         left = (width - len(mark) - 4) // 2
         wire.append(

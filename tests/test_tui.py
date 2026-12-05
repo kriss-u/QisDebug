@@ -189,8 +189,11 @@ def _options(widget: OptionList) -> list[str]:
     return [str(widget.get_option_at_index(i).prompt) for i in range(widget.option_count)]
 
 
-def test_color_mode_is_shared_with_window(runs: dict[str, Path], tmp_path: Path) -> None:
-    """The picker reads the GUI choice and writes the next choice beside the recordings."""
+def test_color_mode_is_shared_with_window(
+    runs: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The picker shares the GUI choice and repaints the source and drawing."""
+    monkeypatch.delenv("NO_COLOR", raising=False)
     home = tmp_path / ".qisdebug"
     directory = home / "runs"
     directory.mkdir(parents=True)
@@ -205,6 +208,10 @@ def test_color_mode_is_shared_with_window(runs: dict[str, Path], tmp_path: Path)
     async def steps(pilot: Pilot[None]) -> None:
         assert app.theme == "textual-dark"
         status = _text(app, "#status")
+        source = app.query_one("#source", SourceView)
+        circuit = app.query_one("#circuit", CircuitView)
+        code_column = source_module.GUTTER
+        dark_background = source.get_style_at(code_column, 0).bgcolor
         await pilot.press("t")
         assert isinstance(app.screen, ColorModeScreen)
         listed = app.screen.query_one(OptionList)
@@ -212,6 +219,17 @@ def test_color_mode_is_shared_with_window(runs: dict[str, Path], tmp_path: Path)
         assert listed.highlighted == 2
         await pilot.press("up", "enter")
         assert app.theme == "textual-light"
+        await pilot.pause()
+        light_code = source.get_style_at(code_column, 0)
+        assert light_code.bgcolor == source.rich_style.bgcolor
+        assert light_code.bgcolor != dark_background
+        assert light_code.color is not None and light_code.color != light_code.bgcolor
+        assert source.get_style_at(code_column, 25).bgcolor == light_code.bgcolor
+        assert source.get_style_at(code_column, 15).bgcolor in {
+            source_module.LIGHT_LINES["problem"].bgcolor,
+            source_module.LIGHT_LINES["cursor"].bgcolor,
+        }
+        assert circuit.get_style_at(1, 0).bgcolor == circuit.rich_style.bgcolor
         assert _text(app, "#status") == status
         assert bridge.color_mode()["mode"] == "light"
         await pilot.press("t", "up", "escape")

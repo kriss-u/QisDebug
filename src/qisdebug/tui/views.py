@@ -23,7 +23,7 @@ BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
 
 
-CODE_STYLE = "bold #e6edf3 on #30363d"
+CODE_STYLE = "bold"
 
 
 def inline(text: str, style: str = "") -> Text:

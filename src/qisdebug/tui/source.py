@@ -122,15 +122,16 @@ class SourceView(ScrollView):
         without line numbers.
         """
         width = self.size.width
+        base_style = self.rich_style
         if self.excerpt is None:
             if y == 0:
-                notice = Strip([Segment(self.notice, Style(dim=True))])
-                return notice.crop_extend(0, width, Style.null())
-            return Strip.blank(width, Style.null())
+                notice = Strip([Segment(self.notice, base_style + Style(dim=True))])
+                return notice.crop_extend(0, width, base_style)
+            return Strip.blank(width, base_style)
         scroll_x, scroll_y = self.scroll_offset
         index = scroll_y + y
         if index >= len(self.excerpt.lines):
-            return Strip.blank(width, Style.null())
+            return Strip.blank(width, base_style)
         line = self.excerpt.lines[index]
         strip = Strip.join([self._gutter(line), self._code(index, scroll_x, width - GUTTER)])
         styles = DARK_LINES if self.app.theme == "textual-dark" else LIGHT_LINES
@@ -141,7 +142,7 @@ class SourceView(ScrollView):
             strip = strip.apply_style(styles.get(severity, styles["warning"]))
         elif line.number == self.marks.shown:
             strip = strip.apply_style(styles["shown"])
-        return strip
+        return strip.apply_style(base_style)
 
     def _gutter(self, line: SourceLine) -> Strip:
         """Return the fixed gutter: the cursor mark or a dot, and the line number."""

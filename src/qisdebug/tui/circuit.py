@@ -11,8 +11,6 @@ names stay on the left wherever the window is.
 
 from __future__ import annotations
 
-from rich.segment import Segment
-from rich.style import Style
 from rich.text import Text
 from textual.events import (
     MouseScrollDown,
@@ -89,19 +87,17 @@ class CircuitView(Widget):
     def render_line(self, y: int) -> Strip:
         """Return row ``y``: a pinned row, or a body row ``top`` rows down."""
         width = self.size.width
+        base_style = self.rich_style
         if y < len(self.pinned):
             row = self.pinned[y]
         elif 0 <= self.top + y - len(self.pinned) < len(self.body):
             row = self.body[self.top + y - len(self.pinned)]
         else:
-            return Strip.blank(width, Style.null())
+            return Strip.blank(width, base_style)
         row = row.copy()
         row.no_wrap, row.overflow = True, "crop"
-        # Textual's monochrome filter expects a Style even for plain text.
-        segments = [
-            Segment(text, style or Style.null()) for text, style, _ in row.render(self.app.console)
-        ]
-        return Strip(segments).crop_extend(0, width, Style.null())
+        strip = Strip(list(row.render(self.app.console))).apply_style(base_style)
+        return strip.crop_extend(0, width, base_style)
 
     def on_resize(self, event: Resize) -> None:
         """Ask for a new drawing when the width changes; a new height only rescrolls."""

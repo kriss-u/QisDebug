@@ -303,7 +303,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Disable (and hide) the main screen's keys while the comparison screen is open."""
         if isinstance(self.screen, (ComparisonScreen, TrashRunsPrompt)):
-            return action in ("quit", "command_palette")
+            return action in ("quit", "command_palette", "focus_next", "focus_previous")
         if action == "enter_tab":
             return isinstance(self.focused, Tab)
         return True

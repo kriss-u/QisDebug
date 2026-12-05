@@ -15,6 +15,8 @@ from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.widgets import Button, Label, Static
 
+from .panes import DialogButton
+
 SHORTCUT_GROUPS = (
     ("Panes", (
         ("Tab / Shift+Tab", "Next or previous control"),
@@ -168,8 +170,7 @@ class ShortcutsScreen(ModalScreen[None]):
     ShortcutsScreen Label { text-style: bold; margin-bottom: 1; }
     ShortcutsScreen VerticalScroll { height: auto; max-height: 65vh; }
     ShortcutsScreen #shortcuts-close {
-        height: 1; width: auto; min-width: 0; padding: 0 1; margin-top: 1;
-        border: none; background: $primary 28%; color: $foreground;
+        width: auto; min-width: 0; padding: 0 1; margin-top: 1;
     }
     """
 
@@ -193,7 +194,7 @@ class ShortcutsScreen(ModalScreen[None]):
             yield Label("Keyboard shortcuts")
             with VerticalScroll():
                 yield Static(table)
-            yield Button("Close", id="shortcuts-close")
+            yield DialogButton("Close", id="shortcuts-close")
 
     def action_close(self) -> None:
         """Dismiss the popup."""

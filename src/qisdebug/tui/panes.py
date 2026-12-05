@@ -20,11 +20,36 @@ from textual.events import Click, MouseDown, MouseMove, MouseUp
 from textual.geometry import Region
 from textual.message import Message
 from textual.widget import Widget
-from textual.widgets import OptionList, Static
+from textual.widgets import Button, OptionList, Static
 
 Edge = Literal["left", "right", "circuit"]
 MIN_WIDTH = 24
 MIN_HEIGHT = 4
+
+
+class DialogButton(Button):
+    """A compact dialog action with a full-width focus background."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("enter,space", "press", "Press", show=False)]
+    DEFAULT_CSS = """
+    DialogButton {
+        width: 16; min-width: 16; height: 1; padding: 0 1;
+        border: none !important; text-style: bold;
+    }
+    DialogButton.-style-default, DialogButton.-style-flat {
+        background: $foreground 13%; color: $foreground;
+    }
+    DialogButton.-style-default:focus, DialogButton.-style-flat:focus {
+        background: $primary 52%; color: $foreground; text-style: bold;
+        background-tint: transparent;
+    }
+    DialogButton.-style-default:ansi, DialogButton.-style-flat:ansi {
+        background: ansi_bright_black; color: ansi_bright_white;
+    }
+    DialogButton.-style-default:ansi:focus, DialogButton.-style-flat:ansi:focus {
+        background: ansi_blue; color: ansi_bright_white;
+    }
+    """
 
 
 class Pane(VerticalScroll):

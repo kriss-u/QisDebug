@@ -81,7 +81,17 @@ def test_tui_marks_multiple_runs_and_asks_before_moving_them(
         await pilot.press("backspace", "escape")
         assert first.exists() and second.exists() and len(listed.marked) == 2
         await pilot.press("backspace")
-        assert await pilot.click("#confirm-run-trash")
+        cancel = app.screen.query_one("#cancel-run-trash")
+        confirm = app.screen.query_one("#confirm-run-trash")
+        assert app.focused is cancel and cancel.region.size == confirm.region.size
+        await pilot.press("tab")
+        assert app.focused is confirm
+        edge = app.screen.get_style_at(confirm.region.x, confirm.region.y)
+        label = app.screen.get_style_at(confirm.region.x + confirm.region.width // 2, confirm.region.y)
+        assert edge.bgcolor == label.bgcolor and not label.reverse
+        await pilot.press("shift+tab", "shift+tab")
+        assert app.focused is confirm
+        await pilot.press("enter")
         await _settle(app, pilot)
         assert app.path == first and listed.option_count == 1
         assert first.exists() and not second.exists() and not third.exists()

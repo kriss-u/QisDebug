@@ -22,6 +22,7 @@ from textual.worker import get_current_worker
 from ..core import query, viewer
 from ..core.errors import QisDebugError
 from . import views
+from .panes import DialogButton
 
 
 class TrashRunsPrompt(ModalScreen[bool]):
@@ -34,7 +35,7 @@ class TrashRunsPrompt(ModalScreen[bool]):
     TrashRunsPrompt Vertical { width: 58; max-width: 95%; height: auto; padding: 1 2;
         background: $panel; border: solid $primary; }
     TrashRunsPrompt Horizontal { height: auto; align-horizontal: right; margin-top: 1; }
-    TrashRunsPrompt Button { min-width: 0; margin-left: 1; }
+    TrashRunsPrompt DialogButton { width: 1fr; min-width: 0; margin-left: 1; }
     """
 
     def __init__(self, count: int) -> None:
@@ -47,8 +48,8 @@ class TrashRunsPrompt(ModalScreen[bool]):
             yield Static(f"Move {self.count} {'run' if self.count == 1 else 'runs'} to trash?")
             yield Static("Recordings can be recovered from the system trash.")
             with Horizontal():
-                yield Button("Cancel", id="cancel-run-trash")
-                yield Button("Move to trash", variant="error", id="confirm-run-trash")
+                yield DialogButton("Cancel", id="cancel-run-trash")
+                yield DialogButton("Move to trash", id="confirm-run-trash")
 
     @on(Button.Pressed)
     def _pressed(self, event: Button.Pressed) -> None:

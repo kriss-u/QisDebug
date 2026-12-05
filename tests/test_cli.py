@@ -52,6 +52,34 @@ def test_run_exit_codes(tmp_path: Path) -> None:
     assert run_cli(["run"], cwd=tmp_path).returncode == 2
 
 
+def test_recording_reuses_only_unchanged_runs(tmp_path: Path) -> None:
+    """The script still runs, and changes to code, arguments, or the trace keep a new file."""
+    script = tmp_path / "experiment.py"
+    script.write_text(
+        "import sys\nfrom pathlib import Path\nfrom qiskit import QuantumCircuit\n"
+        "import helper\n"
+        "with Path('executions.txt').open('a') as handle:\n    handle.write('run\\n')\n"
+        "qc = QuantumCircuit(1)\n"
+        "qc.rx(float(Path('angle.txt').read_text()), 0)\n",
+        encoding="utf-8",
+    )
+    helper = tmp_path / "helper.py"
+    helper.write_text("NAME = 'first'\n", encoding="utf-8")
+    angle = tmp_path / "angle.txt"
+    angle.write_text("0.5", encoding="utf-8")
+    directory = tmp_path / "runs"
+    first = record_script(script.name, tmp_path, directory)
+    assert record_script(script.name, tmp_path, directory) == first
+    helper.write_text("NAME = 'second'\n", encoding="utf-8")
+    edited = record_script(script.name, tmp_path, directory)
+    assert edited != first
+    assert record_script(script.name, tmp_path, directory, "other") != edited
+    angle.write_text("0.75", encoding="utf-8")
+    assert record_script(script.name, tmp_path, directory) != edited
+    assert len(list(directory.glob("*.qdrun"))) == 4
+    assert (tmp_path / "executions.txt").read_text(encoding="utf-8").count("run") == 5
+
+
 def test_show_text_and_json(p01_run: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """show prints the verdict; --json the summary with findings and coverage."""
     code, out, _ = _main(capsys, "show", str(p01_run))

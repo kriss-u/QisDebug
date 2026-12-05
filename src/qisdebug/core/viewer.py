@@ -17,6 +17,7 @@ import importlib.util
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,7 +27,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import analyzer, query, runfile
+from . import analyzer, query, recordings, runfile
 from .catalogue import info
 from .errors import ExtraMissingError, QisDebugError
 from .model import (
@@ -39,7 +40,15 @@ from .model import (
     group_of,
 )
 
-Runner = Callable[[list[str], Path], int]
+@dataclass(frozen=True)
+class ChildRun:
+    """The CLI's exit code and the file it selected for this invocation."""
+
+    exit_code: int
+    path: Path | None
+
+
+Runner = Callable[[list[str], Path], int | ChildRun]
 View = Literal["gui", "tui"]
 
 
@@ -243,10 +252,16 @@ def open_from_arguments(opener: Callable[[Path], None], argv: list[str]) -> int:
     return 0
 
 
-def run_child(command: list[str], cwd: Path) -> int:
-    """Run ``command`` in ``cwd`` with its output discarded and return its exit code."""
-    completed = subprocess.run(command, cwd=cwd, capture_output=True, check=False)
-    return completed.returncode
+def run_child(command: list[str], cwd: Path) -> ChildRun:
+    """Run the CLI in ``cwd`` and get the file it saved or reused."""
+    with tempfile.TemporaryDirectory(prefix="qisdebug-rerun-") as scratch:
+        report = Path(scratch) / "recording-path"
+        environment = {**os.environ, recordings.RESULT_VARIABLE: str(report)}
+        completed = subprocess.run(
+            command, cwd=cwd, env=environment, capture_output=True, check=False
+        )
+        path = Path(report.read_text(encoding="utf-8")) if report.is_file() else None
+        return ChildRun(completed.returncode, path)
 
 
 def summarize(path: Path, run: Run) -> Overview:
@@ -372,7 +387,10 @@ def rerun(path: Path, run: Run, runner: Runner = run_child) -> tuple[Path, int]:
         run.manifest.script,
         *run.manifest.argv,
     ]
-    code = runner(command, Path(run.manifest.cwd))
+    result = runner(command, Path(run.manifest.cwd))
+    if isinstance(result, ChildRun) and result.path is not None and result.path.is_file():
+        return result.path, result.exit_code
+    code = result.exit_code if isinstance(result, ChildRun) else result
     new = [p for p in directory.glob(f"*{runfile.SUFFIX}") if p.name not in before]
     if not new:
         raise QisDebugError(f"the rerun exited {code} without writing a run file")

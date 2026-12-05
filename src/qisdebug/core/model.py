@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -120,6 +120,9 @@ class Manifest(_Model):
     raised: ScriptError | None = None
     exit_code: int | None = None
     analysis: AnalysisState = Field(default_factory=AnalysisState)
+    source_hashes: dict[str, str] = Field(default_factory=dict)
+    recording_key: str | None = None
+    recording_fingerprint: str | None = None
 
 
 class Register(_Model):

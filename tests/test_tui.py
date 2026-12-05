@@ -803,8 +803,8 @@ def test_text_drawing_shows_its_right_end_with_wire_labels() -> None:
     assert cut[1].startswith("q_0: ┤…") and cut[1].endswith("┤")
 
 
-def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
-    """r with the real runner records the script again, finds the same findings, and repeats."""
+def test_rerun_reuses_the_unchanged_recording(runs: dict[str, Path], tmp_path: Path) -> None:
+    """Both reruns keep the current file and its findings when the recording is unchanged."""
     directory = tmp_path / "runs"
     directory.mkdir()
     original = directory / runs["buggy"].name
@@ -825,7 +825,8 @@ def test_rerun_really_runs_twice(runs: dict[str, Path], tmp_path: Path) -> None:
 
     _drive(app, steps)
     assert [ids for _, ids in seen] == [["S1-1"], ["S1-1"]]
-    assert len({name for name, _ in seen} | {original.name}) == 3
+    assert {name for name, _ in seen} == {original.name}
+    assert list(directory.glob("*.qdrun")) == [original]
 
 
 def test_terminal_view_reads_runs_only_through_core() -> None:

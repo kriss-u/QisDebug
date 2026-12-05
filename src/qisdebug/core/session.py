@@ -27,7 +27,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Literal, NamedTuple
 
-from . import patches, runfile
+from . import patches, recordings, runfile
 from .adapter import DEFAULT_ADAPTER, Adapter, InstallReport, load_adapter
 from .config import Config
 from .errors import AssertionFailedError, QisDebugError
@@ -73,6 +73,11 @@ class Origin(NamedTuple):
     name: str | None = None
 
 
+class _Finished(NamedTuple):
+    saved: recordings.Saved
+    target: Path
+
+
 class Session:
     """A recording in progress: its configuration, recorder and adapter."""
 
@@ -92,16 +97,28 @@ class Session:
         self.report = self.adapter.install(self.recorder, self.locator, self.config)
         self.recorder.set_hooks(self.report.hooks, self.report.missing)
 
-    def finish(self) -> Path:
-        """Remove the hooks, write the run file and return its path."""
+    def finish(self) -> _Finished:
+        """Remove the hooks and finish the recording or hand it to the CLI parent."""
         try:
             self.adapter.uninstall()
         finally:
             for name in patches.restore_all():
                 self.recorder.hook_error("restore", RuntimeError(f"could not restore {name}"))
         redactor = Redactor(self.config.redact_patterns)
-        run = self.recorder.build_run(self._manifest(redactor), self.locator.ignores)
-        return runfile.write(run, self._run_path(), redactor)
+        manifest = self._manifest(redactor)
+        manifest.source_hashes = {
+            file: digest
+            for file, digest in self.locator.fingerprints(manifest.script).items()
+            if redactor.scrub_text(file) == file
+        }
+        run = self.recorder.build_run(manifest, self.locator.ignores)
+        recordings.identify(run, self.origin.name, self.config, redactor)
+        target = self._run_path()
+        stage = os.environ.get(recordings.STAGE_VARIABLE)
+        if stage:
+            return _Finished(recordings.Saved(runfile.write(run, Path(stage), redactor)), target)
+        saved = recordings.save(run, target, redactor)
+        return _Finished(saved, saved.path)
 
     def _manifest(self, redactor: Redactor) -> Manifest:
         script = sys.argv[0] if sys.argv and sys.argv[0] not in ("", "-c") else None
@@ -187,17 +204,22 @@ def stop(analysis: str, show: bool = True) -> Path | None:
         session, _STATE.active = _STATE.active, None
     if session is None:
         return None
-    path = session.finish()
+    finished = session.finish()
+    path, reused = finished.saved
     report = os.environ.get(REPORT_VARIABLE)
     if report:
-        Path(report).write_text(str(path), encoding="utf-8")
+        Path(report).write_text(str(finished.target), encoding="utf-8")
     if session.config.raise_on_assert and session.recorder.assertion_count():
         failure = _failed_assertions(path, session.config)
         _show(path, session.config, show and analysis != "parent")
         if failure is not None:
             raise failure
         return path
-    if analysis == "background":
+    if path != finished.target:
+        return path
+    if reused:
+        print(f"qisdebug: unchanged; reusing -> {path}", file=sys.stderr)
+    elif analysis == "background":
         from .analyzer import spawn_detached
 
         spawn_detached(path)

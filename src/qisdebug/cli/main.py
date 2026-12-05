@@ -59,7 +59,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..core import analyzer, comparison, query, runfile, session, viewer
+from ..core import analyzer, comparison, query, recordings, runfile, session, viewer
 from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
 from ..core.redact import Redactor
@@ -366,12 +366,44 @@ def _run_script(command: list[str], environment: dict[str, str], tail: deque[str
         return process.wait()
 
 
-def _record_exit_code(run_path: Path, code: int) -> None:
-    """Write the script's exit code into its run file, before anything else reads it."""
-    run = runfile.read(run_path)
-    if run.manifest.exit_code != code:
-        run.manifest.exit_code = code
-        runfile.replace(run, run_path, Redactor(Config.from_env().redact_patterns))
+def _finalize_recording(stage: Path, target: Path, code: int) -> Path:
+    """Save the recording after the script's actual exit code is known."""
+    run = runfile.read(stage)
+    run.manifest.exit_code = code
+    saved = recordings.save(run, target, Redactor(Config.from_env().redact_patterns))
+    status = "unchanged; reusing" if saved.reused else "recorded"
+    print(f"qisdebug: {status} -> {saved.path}", file=sys.stderr)
+    if result := os.environ.get(recordings.RESULT_VARIABLE):
+        Path(result).write_text(str(saved.path), encoding="utf-8")
+    return saved.path
+
+
+def _record_script(
+    command: list[str], directory: Path | None, tail: deque[str] | None
+) -> tuple[Path | None, int]:
+    """Run the child and save or reuse its recording once it exits."""
+    with tempfile.TemporaryDirectory(prefix="qisdebug-run-") as scratch:
+        report = Path(scratch) / "run-path"
+        stage = Path(scratch) / "recording.qdrun"
+        environment = {
+            **os.environ,
+            "QISDEBUG": "1",
+            "QISDEBUG_ANALYZE": "parent",
+            "QISDEBUG_RUN_REPORT": str(report),
+            recordings.STAGE_VARIABLE: str(stage),
+        }
+        environment.pop("QISDEBUG_PID", None)
+        if directory is not None:
+            environment["QISDEBUG_DIR"] = str(directory.resolve())
+        try:
+            returncode = _run_script(command, environment, tail)
+            code = returncode if returncode >= 0 else 128 - returncode
+        except KeyboardInterrupt:
+            code = EXIT_INTERRUPTED
+        if report.is_file() and stage.is_file():
+            target = Path(report.read_text(encoding="utf-8"))
+            return _finalize_recording(stage, target, code), code
+        return None, code
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -380,30 +412,11 @@ def _run(args: argparse.Namespace) -> int:
     command = [sys.executable, *script]
     if not startup_hook_fires():
         command = [sys.executable, "-m", "qisdebug._startup", *script]
-
-    with tempfile.TemporaryDirectory(prefix="qisdebug-run-") as scratch:
-        report = Path(scratch) / "run-path"
-        environment = {
-            **os.environ,
-            "QISDEBUG": "1",
-            "QISDEBUG_ANALYZE": "parent",
-            "QISDEBUG_RUN_REPORT": str(report),
-        }
-        environment.pop("QISDEBUG_PID", None)
-        if args.dir is not None:
-            environment["QISDEBUG_DIR"] = str(args.dir.resolve())
-        tail: deque[str] = deque(maxlen=TAIL_LINES)
-        try:
-            returncode = _run_script(command, environment, tail if args.json else None)
-            code = returncode if returncode >= 0 else 128 - returncode
-        except KeyboardInterrupt:
-            code = EXIT_INTERRUPTED
-        run_path = Path(report.read_text(encoding="utf-8")) if report.exists() else None
-
+    tail: deque[str] = deque(maxlen=TAIL_LINES)
+    run_path, code = _record_script(command, args.dir, tail if args.json else None)
     if run_path is None:
         print("qisdebug: the script ended without writing a run file", file=sys.stderr)
         return code
-    _record_exit_code(run_path, code)
     expectations = _expectations(args.expect) if args.expect is not None else None
     if args.gui or args.tui:
         viewer.open_view(run_path, "gui" if args.gui else "tui")

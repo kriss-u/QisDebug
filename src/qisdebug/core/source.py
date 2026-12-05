@@ -19,7 +19,7 @@ import sys
 import sysconfig
 from collections.abc import Iterator
 from pathlib import Path
-from types import CodeType, FrameType
+from types import CodeType, FrameType, ModuleType
 
 from .config import Config
 from .ignores import scan
@@ -104,6 +104,36 @@ class SourceLocator:
         if path.startswith(self._cwd + os.sep):
             return os.path.relpath(path, self._cwd)
         return path
+
+    def fingerprints(self, script: str | None) -> dict[str, str]:
+        """Return hashes of the script and imported or observed project files."""
+        filenames = set(self._hashes)
+        for module in tuple(sys.modules.values()):
+            filename = vars(module).get("__file__") if isinstance(module, ModuleType) else None
+            if isinstance(filename, str) and filename.endswith(".py"):
+                path = os.path.realpath(filename)
+                if path.startswith(self._cwd + os.sep) and self._classify(path):
+                    filenames.add(path)
+        if script:
+            filenames.add(str(Path(self._cwd) / script))
+        found = {}
+        for filename in sorted(filenames):
+            file = self.display_path(filename)
+            digest = self._fingerprint(filename)
+            if digest:
+                found[file] = digest
+        return found
+
+    def _fingerprint(self, filename: str) -> str | None:
+        """Read a digest without adding ignore directives from unobserved files."""
+        if filename in self._hashes:
+            return self._hashes[filename]
+        if filename.startswith("<"):
+            return None
+        try:
+            return hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+        except OSError:
+            return None
 
     def user_frames(self, frame: FrameType | None) -> Iterator[FrameType]:
         """Yield the user frames from ``frame`` outward."""

@@ -209,18 +209,19 @@ def drive(window):
     window.evaluate_js("document.querySelector('.source .code').style.maxHeight = ''")
     press(window, "Home")
     wait(window, f"{progress}.startsWith('After 0 instructions')")
+    click(window, ".state .tabs button", "Probabilities")
     press(window, "ArrowRight")
-    wait(window, "!!document.querySelector('.measurement-histogram')")
+    wait(window, "!!document.querySelector('.conditional-outcome .bars')")
     out["right"] = window.evaluate_js(progress)
     out["state"] = window.evaluate_js("document.querySelector('.state-body').innerText")
+    out["has_outcome_selector"] = window.evaluate_js("!!document.querySelector('.state select')")
     click(window, ".state .tabs button", "Amplitudes")
     out["conditional_state"] = window.evaluate_js("document.querySelector('.state-body').innerText")
     press(window, "End")
-    wait(window, "document.querySelector('.measurement-empty')?.innerText.includes('All qubits')")
-    out["measured_notice"] = window.evaluate_js(
-        "document.querySelector('.measurement-empty')?.innerText || ''"
-    )
-    click(window, ".state .measurement-empty button", "View measurements")
+    wait(window, "document.querySelector('.conditional-state')?.innerText.includes('All qubits')")
+    click(window, ".state .tabs button", "Bloch")
+    out["measured_notice"] = window.evaluate_js("document.querySelector('.state-body').innerText")
+    click(window, ".state .tabs button", "Probabilities")
     press(window, "ArrowLeft")
     out["resized"] = window.evaluate_js(RESIZE)
     time.sleep(0.5)
@@ -262,6 +263,7 @@ def drive(window):
     click(window, ".tabs button", "Runs")
     out["baseline_action"] = window.evaluate_js("document.querySelector('.run-baseline').innerText")
     click(window, ".runs button", "Compare")
+    wait(window, "!!document.querySelector('.comparison')")
     out["compare"] = window.evaluate_js("document.querySelector('.comparison')?.innerText")
 
 def check_window(window):
@@ -442,6 +444,7 @@ class Seen(BaseModel):
     down: list[str | None]
     right: str
     state: str
+    has_outcome_selector: bool
     conditional_state: str
     measured_notice: str
     compare: str | None
@@ -519,8 +522,11 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.right.startswith("After 1 instruction")
     assert seen.scrolled > 0
     assert (
-        "Expected outcomes" in seen.state and "100.00%" in seen.state
-        and "Ideal state for outcome" in seen.conditional_state and "|0⟩" in seen.conditional_state
+        "Expected outcomes" in seen.state and "100.00%" in seen.state and "|0⟩" in seen.state
+        and "Remaining qubits" in seen.state and not seen.has_outcome_selector
+        and "Expected outcomes" in seen.conditional_state
+        and "Ideal simulation" in seen.conditional_state
+        and "|0⟩" in seen.conditional_state and "Recorded outcomes" in seen.measured_notice
         and "All qubits have been measured" in seen.measured_notice
     )
     assert "Finding gone S1" in (seen.compare or "") and "line 16" in (seen.compare or "").lower()

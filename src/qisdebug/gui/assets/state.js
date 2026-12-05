@@ -15,8 +15,6 @@ const TABS = [
   ["bloch", "Bloch"],
   ["drawing", "Qiskit drawing"],
 ];
-const MEASUREMENT_TABS = [["measurements", "Measurements"], ...TABS];
-
 function phaseText(phase) {
   const exact = piMultiple(phase);
   if (exact !== null) return exact;
@@ -35,9 +33,9 @@ function BasisOrder({ count, labels }) {
   </span></div>`;
 }
 
-export function Bars({ state, labels }) {
+export function Bars({ state, labels, showBasis = true }) {
   return html`
-    <${BasisOrder} count=${state.num_qubits} labels=${labels} />
+    ${showBasis && html`<${BasisOrder} count=${state.num_qubits} labels=${labels} />`}
     <div class="bars">
       ${state.top.map((a) => html`
         <div class="bar-row">
@@ -56,9 +54,9 @@ export function Bars({ state, labels }) {
     </div>`;
 }
 
-function Table({ state, labels }) {
+function Table({ state, labels, showBasis }) {
   return html`
-    <${BasisOrder} count=${state.num_qubits} labels=${labels} />
+    ${showBasis && html`<${BasisOrder} count=${state.num_qubits} labels=${labels} />`}
     <table class="amplitudes">
       <thead><tr><th>basis</th><th>|a|</th><th>phase</th><th>p</th></tr></thead>
       <tbody>
@@ -120,74 +118,60 @@ function Picture({ api, tab, program, upto, dark, outcome }) {
          alt=${tab === "bloch" ? "Bloch spheres" : "Circuit drawing"} />`;
 }
 
-function ConditionalPicker({ branch, remaining, labels, onOutcome }) {
-  return html`<div class="conditional-state">
-    <div class="conditional-wires"><strong>Remaining qubits</strong>
-      ${labels.map((_, index) => html`<${Qubit} index=${index} labels=${labels} />`)}
-    </div>
-    <label class="conditional-picker">Ideal state for outcome
-      <select aria-label="Measurement outcome" value=${branch.bits}
-              onChange=${(event) => onOutcome(event.currentTarget.value)}>
-        ${remaining.branches.map((entry) => html`
-          <option value=${entry.bits}>${entry.bits} (${(entry.probability * 100).toFixed(2)}%)</option>`)}
-      </select>
-    </label>
-  </div>`;
+function StateDetail({ state, labels, tab, api, program, upto, dark, outcome }) {
+  const showBasis = outcome === undefined;
+  if (tab === "bars") return html`<${Bars} state=${state} labels=${labels} showBasis=${showBasis} />`;
+  if (tab === "table") return html`<${Table} state=${state} labels=${labels} showBasis=${showBasis} />`;
+  return html`<${Picture} key=${JSON.stringify([tab, dark, program, upto, outcome])}
+                         api=${api} tab=${tab} program=${program} upto=${upto} dark=${dark} outcome=${outcome} />`;
+}
+
+function MeasuredState({ state, labels, ...detail }) {
+  const { remaining } = state;
+  const wires = remaining?.qubits.map((q) => labels?.[q] ?? { name: "q", index: q });
+  return html`
+    <${Measurements} results=${state.measurements} upto=${detail.upto} />
+    <section class="conditional-state">
+      ${!remaining ? html`<p class="muted">All qubits have been measured</p>`
+        : remaining.skipped ? html`<p class="muted">Conditional state unavailable: ${remaining.skipped}</p>`
+        : html`
+          <h4>Remaining qubits</h4>
+          <p class="muted">Ideal simulation</p>
+          ${detail.tab !== "bloch" && html`<${BasisOrder} count=${wires.length} labels=${wires} />`}
+          ${remaining.branches.map((branch) => html`
+            <section class="conditional-outcome" key=${branch.bits}>
+              <h5>Measured <code>${branch.bits}</code> <span class="num muted">${(branch.probability * 100).toFixed(2)}%</span></h5>
+              <${StateDetail} ...${detail} state=${branch} labels=${wires} outcome=${branch.bits} />
+            </section>`)}
+          ${remaining.omitted > 0 && html`<p class="muted">${remaining.omitted.toLocaleString()} more ideal branches</p>`}
+        `}
+    </section>`;
 }
 
 export function StatePane({ api, program, upto, state: received, labels, dark, onCopy }) {
   const [tab, setTab] = useState("bars");
-  const [measurementTab, setMeasurementTab] = useState("measurements");
-  const [outcome, setOutcome] = useState(null);
   const state = received?.error || (received?.program === program && received?.upto_op === upto)
     ? received : null;
   const measured = Boolean(state?.measurements?.length);
-  const remaining = state?.remaining;
-  const branch = remaining?.branches.find((entry) => entry.bits === outcome) ?? remaining?.branches[0];
-  const conditionalLabels = branch && remaining.qubits.map((q) => labels?.[q] ?? { name: "q", index: q });
-  const active = measured && tab !== "drawing" ? measurementTab : tab;
-  const selectTab = (key) => {
-    if (measured && key !== "drawing") {
-      setMeasurementTab(key);
-      if (tab === "drawing") setTab("bars");
-    } else setTab(key);
-  };
-  const displayedState = measured ? branch : state;
-  const displayedLabels = measured ? conditionalLabels : labels;
+  const detail = { state, labels, api, tab, program, upto, dark };
   let body;
   if (state === null) body = html`<p class="muted">Computing the state…</p>`;
   else if (state.error) body = html`<p class="muted">${state.error}</p>`;
-  else if (active === "measurements") body = html`<${Measurements} results=${state.measurements} upto=${upto} />`;
-  else if (measured && !branch && active !== "drawing") body = html`
-    <div class="measurement-empty">
-      <p>${remaining?.skipped ? "Conditional state unavailable" : "All qubits have been measured"}</p>
-      ${remaining?.skipped && html`<p class="muted">${remaining.skipped}</p>`}
-      <button class="small" type="button" onClick=${() => selectTab("measurements")}>View measurements</button>
-    </div>`;
-  else if (state.skipped && !branch && active !== "drawing") body = html`<p class="muted">State not computed: ${state.skipped}</p>`;
-  else if (active === "bars") body = html`<${Bars} state=${displayedState} labels=${displayedLabels} />`;
-  else if (active === "table") body = html`<${Table} state=${displayedState} labels=${displayedLabels} />`;
-  // Replace the previous picture immediately when switching tabs or palettes.
-  else {
-    const bits = active === "bloch" ? branch?.bits : undefined;
-    body = html`<${Picture} key=${JSON.stringify([active, dark, bits])} api=${api} tab=${active}
-                            program=${program} upto=${upto} dark=${dark} outcome=${bits} />`;
-  }
+  else if (measured && tab !== "drawing") body = html`<${MeasuredState} ...${detail} />`;
+  else if (state.skipped && tab !== "drawing") body = html`<p class="muted">State not computed: ${state.skipped}</p>`;
+  else body = html`<${StateDetail} ...${detail} />`;
   return html`
     <section class="state">
       <div class="tabs">
-        ${(measured ? MEASUREMENT_TABS : TABS).map(([key, label]) => html`
-          <button class=${active === key ? "active" : ""} aria-pressed=${active === key}
-                  onClick=${() => selectTab(key)}>${label}</button>`)}
+        ${TABS.map(([key, label]) => html`
+          <button class=${tab === key ? "active" : ""} aria-pressed=${tab === key}
+                  onClick=${() => setTab(key)}>${label}</button>`)}
         <span class="spacer" />
-        <${CopyButton} title=${measured ? "Copy measurement outcomes" : "Copy the state as text"}
+        <${CopyButton} title=${measured ? "Copy measurements and state" : "Copy the state as text"}
                        disabled=${!state || state.error} onCopy=${onCopy} />
       </div>
       <div class="state-body">
         <p class="muted">After ${upto} instruction${upto === 1 ? "" : "s"}${state && state.top && state.top.length ? `, top ${state.top.length} basis states` : ""}</p>
-        ${branch && active !== "drawing" && active !== "measurements" && html`
-          <${ConditionalPicker} branch=${branch} remaining=${remaining}
-                                labels=${conditionalLabels} onOutcome=${setOutcome} />`}
         ${body}
       </div>
     </section>`;

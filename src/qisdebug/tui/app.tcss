@@ -18,7 +18,7 @@
 #coverage-detail-box { height: 1fr; padding: 0 1; }
 #source-head, #circuit-head { height: 1; padding: 0 1; background: $panel; }
 #source-head { height: auto; min-height: 1; }
-#source { height: 1fr; }
+#source { height: 1fr; pointer: text; }
 #circuit { height: auto; max-height: 60%; padding: 0 1 1 1; }
 /* z: the circuit over the whole terminal, the other panes hidden. */
 Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider, Screen.zoomed #state-box { display: none; }

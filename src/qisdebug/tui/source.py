@@ -25,14 +25,12 @@ from ..core.query import SourceExcerpt, SourceLine
 DARK_LINES = {
     "problem": Style(color="#e6edf3", bgcolor="#3e1c1c"),
     "warning": Style(color="#e6edf3", bgcolor="#3b3112"),
-    "cursor": Style(color="#e6edf3", bgcolor="#234a7d", bold=True),
-    "shown": Style(color="#e6edf3", bgcolor="#33373d"),
+    "cursor": Style(bgcolor="#234a7d"),
 }
 LIGHT_LINES = {
     "problem": Style(color="#1c2027", bgcolor="#f6d7d6"),
     "warning": Style(color="#1c2027", bgcolor="#f7e6b4"),
-    "cursor": Style(color="#1c2027", bgcolor="#cde0fc", bold=True),
-    "shown": Style(color="#1c2027", bgcolor="#d6dae1"),
+    "cursor": Style(bgcolor="#cde0fc"),
 }
 SOURCE_MARKERS = {"instruction": ("⊡", "Gate", "cyan"), "measurement": ("◴", "Measurement", "")}
 GUTTER = 8
@@ -44,7 +42,6 @@ class Marks(BaseModel):
     findings: dict[int, str] = Field(default_factory=dict)
     selected: int | None = None
     cursor: int | None = None
-    shown: int | None = None
 
 
 class SourceView(ScrollView):
@@ -136,35 +133,36 @@ class SourceView(ScrollView):
         if index >= len(self.excerpt.lines):
             return Strip.blank(width, base_style)
         line = self.excerpt.lines[index]
-        strip = Strip.join([self._gutter(line), self._code(index, scroll_x, width - GUTTER)])
         styles = DARK_LINES if self.app.theme == "textual-dark" else LIGHT_LINES
         severity = self.marks.findings.get(line.number)
-        if line.number == self.marks.cursor:
-            strip = strip.apply_style(styles["cursor"])
-        elif severity is not None:
-            strip = strip.apply_style(styles.get(severity, styles["warning"]))
-        elif line.number == self.marks.shown:
-            strip = strip.apply_style(styles["shown"])
-        return strip.apply_style(base_style)
+        gutter_style = styles.get(severity or "", base_style)
+        gutter = self._gutter(line, gutter_style)
+        span = self.text_selection.get_span(index) if self.text_selection else None
+        if span is not None and span[0] == span[1]:
+            span = None
+        selected = span is not None or line.number in (self.marks.cursor, self.marks.selected)
+        code_style = styles["cursor"] if selected else gutter_style
+        code = self._code(index, scroll_x, width - GUTTER, span)
+        return Strip.join([gutter, code.apply_style(base_style + code_style)])
 
-    def _gutter(self, line: SourceLine) -> Strip:
+    def _gutter(self, line: SourceLine, style: Style) -> Strip:
         """Return the instruction markers and line number in the fixed gutter."""
         kinds = self.instruction_kinds.get(line.number, [])
         gutter = Text()
-        for kind, (icon, _, style) in SOURCE_MARKERS.items():
-            gutter.append(icon if kind in kinds else " ", style=style)
-        gutter.append(" ")
-        gutter.append(f"{line.number:>4} ", style="dim")
-        return Strip(list(gutter.render(self.app.console))).extend_cell_length(GUTTER, Style.null())
+        for kind, (icon, _, color) in SOURCE_MARKERS.items():
+            gutter.append(icon if kind in kinds else " ", style=color)
+        gutter.append(
+            f" {line.number:>4} │", style="bold" if line.number in self.marks.findings else "dim"
+        )
+        return Strip(list(gutter.render(self.app.console))).apply_style(self.rich_style + style)
 
-    def _code(self, index: int, scroll_x: int, room: int) -> Strip:
+    def _code(self, index: int, scroll_x: int, room: int, span: tuple[int, int] | None) -> Strip:
         """Return line ``index``'s code, scrolled, with its selection shaded and offsets set."""
         if index < len(self.highlighted):
             code = self.highlighted[index].copy()
         else:
             code = Text(self.excerpt.lines[index].text if self.excerpt else "")
         code.no_wrap = True
-        span = self.text_selection.get_span(index) if self.text_selection else None
         if span is not None:
             start, end = span
             selected = self.screen.get_component_rich_style("screen--selection")
@@ -177,7 +175,10 @@ class SourceView(ScrollView):
         """Return the selected code, without the gutter, for copying."""
         if self.excerpt is None:
             return None
-        return selection.extract("\n".join(line.text for line in self.excerpt.lines)), "\n"
+        text = selection.extract("\n".join(line.text for line in self.excerpt.lines))
+        if selection.end is not None and selection.end.x == 0:
+            text = text.removesuffix("\n")
+        return text, "\n"
 
     def selection_updated(self, selection: Selection | None) -> None:
         """Redraw so the selection's shading follows the mouse."""

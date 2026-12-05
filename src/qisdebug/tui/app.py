@@ -295,23 +295,13 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     def _start(self, run: Run, overview: viewer.Overview) -> None:
         """Show ``overview`` and put the cursor on its first finding, or a circuit's end."""
+        overview = overview.model_copy(update={"findings": views.order_findings(overview.findings)})
         self.shown = Shown(run=run, overview=overview)
         self.query_one("#top", Static).update(views.header(overview))
-        findings = self.query_one("#finding-list", OptionList)
-        findings.clear_options()
-        if overview.findings:
-            options: list[Option] = []
-            previous = None
-            for finding in overview.findings:
-                if finding.group != previous:
-                    previous = finding.group
-                    options.append(Option(views.group_heading(finding.group), disabled=True))
-                options.append(Option(views.finding_label(finding), id=finding.id))
-            findings.add_options(options)
-            self.query_one("#detail", Static).update("")
-        else:
-            self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
-        self.query_one(CoveragePane).show(overview.coverage, overview.checks_by_group)
+        self._fill_findings(run, overview)
+        self.query_one(CoveragePane).show(
+            overview.coverage, overview.checks_by_group, len(overview.files) > 1
+        )
         self.query_one("#comparison", Static).update(views.runs_hint(overview.baseline))
         self._list_runs()
         self._show_banner()
@@ -324,6 +314,24 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             self._move_to(program.id, program.ops)
         elif overview.files:
             self._show_source(overview.files[0])
+
+    def _fill_findings(self, run: Run, overview: viewer.Overview) -> None:
+        listed = self.query_one("#finding-list", OptionList)
+        listed.clear_options()
+        if not overview.findings:
+            self.query_one("#detail", Static).update(Text(views.no_findings(overview), style="dim"))
+            return
+        options: list[Option] = []
+        previous = None
+        for finding in overview.findings:
+            if finding.group != previous:
+                previous = finding.group
+                options.append(Option(views.group_heading(finding.group), disabled=True))
+            labels = views.finding_qubits(finding, run.programs)
+            prompt = views.finding_label(finding, labels, len(overview.files) > 1)
+            options.append(Option(prompt, id=finding.id))
+        listed.add_options(options)
+        self.query_one("#detail", Static).update("")
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Disable (and hide) the main screen's keys while the comparison screen is open."""
@@ -651,13 +659,16 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     @work(thread=True, exclusive=True, group="detail")
     def _read_detail(self, finding_id: str) -> None:
         """Read a finding's detail and show it."""
-        if self.shown.run is None:
+        run, overview = self.shown.run, self.shown.overview
+        if run is None:
             return
         try:
+            found = query.finding_detail(run, finding_id)
+            labels = views.finding_qubits(found.finding, run.programs)
             detail: RenderableType = Text.assemble(
                 views.copy_link("finding"),
                 "\n",
-                views.finding_detail(query.finding_detail(self.shown.run, finding_id)),
+                views.finding_detail(found, labels, bool(overview and len(overview.files) > 1)),
             )
         except QisDebugError as error:
             detail = Text(str(error), style="yellow")
@@ -689,24 +700,24 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     @on(CoveragePane.GoTo)
     def _coverage_go_to(self, event: CoveragePane.GoTo) -> None:
-        """Show a line a check examined: move the cursor there if it built gates, else shade it.
+        """Show a line a check examined."""
+        self.action_go_to_source(event.file, event.line)
 
-        The arrow keys go back to the cursor, so they step on from that line.
-        """
+    def action_go_to_source(self, file: str, line: int) -> None:
+        """Show a linked line and move the circuit cursor when applicable."""
         self.set_focus(None)
-        self._show_source(event.file, focus=event.line)
+        self._show_source(file, focus=line)
         source = self.query_one("#source", SourceView)
-        if event.line in source.clickable():
-            self._go_to_line(event.file, event.line)
+        if line in source.clickable():
+            self._go_to_line(file, line)
             return
-        source.marks = source.marks.model_copy(update={"shown": event.line})
+        source.marks = source.marks.model_copy(update={"shown": line})
         source.refresh()
 
     def action_line(self, direction: int) -> None:
         """Go to the next (or previous) clickable line in the source, as a click on it would.
 
-        Clickable lines are those with a dot (they added instructions to some
-        circuit) or a finding, in file order, whichever circuit they built.
+        Clickable lines recorded instructions or a finding, in file order.
         With none left that way, the source scrolls instead, so the rest of
         the file stays in reach.
         """

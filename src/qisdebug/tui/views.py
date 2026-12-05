@@ -7,6 +7,8 @@ be tested without a terminal and read the same as the window's panes.
 from __future__ import annotations
 
 import io
+import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from rich.console import Console
@@ -25,23 +27,76 @@ BAR_WIDTH = 20
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
 
 
-CODE_STYLE = "bold"
+CODE_STYLE = "magenta not bold"
+QUBIT_STYLE = "cyan not bold"
+INLINE_TOKENS = re.compile(
+    r"`(?P<code>[^`]+)`|(?P<ket>\|[01+−\-…]+[>⟩〉〉])|"
+    r"\b[Qq]ubits?\s+(?P<qubits>\d+(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+)*)|"
+    r"(?P<api>\b(?:(?:Ancilla|Classical|Quantum)Register|QuantumCircuit|DensityMatrix|"
+    r"(?:Aer|Basic|Statevector)Simulator|Statevector(?:Estimator|Sampler)|"
+    r"(?:Backend)?(?:Estimator|Sampler)V\d+)\b(?:\.[A-Za-z_]\w*)*|"
+    r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\(\))"
+)
 
 
-def inline(text: str, style: str = "") -> Text:
-    """Return ``text`` with its parts between backtick characters drawn as code."""
+def _qubit(index: int, labels: Sequence[str]) -> str:
+    return labels[index] if 0 <= index < len(labels) else f"q{index}"
+
+
+def inline(text: str, style: str = "", labels: Sequence[str] = ()) -> Text:
+    """Format SDK identifiers, basis states and qubit references in a message."""
     out = Text(style=style)
-    for number, part in enumerate(text.split("`")):
-        if number % 2 and part:
-            out.append(part, style=CODE_STYLE)
+    end = 0
+    for match in INLINE_TOKENS.finditer(text):
+        out.append(text[end:match.start()])
+        if match.lastgroup == "qubits":
+            for part in re.split(r"(\d+)", match["qubits"]):
+                if part.isdigit():
+                    out.append(_qubit(int(part), labels), style=QUBIT_STYLE)
+                else:
+                    out.append(part)
         else:
-            out.append(part)
+            value = match[match.lastgroup or 0]
+            value = re.sub(r"\|([01+−\-…]+)[>〉〉]", r"|\1⟩", value)
+            out.append(value, style=CODE_STYLE)
+        end = match.end()
+    out.append(text[end:])
     return out
 
 
-def location(at: SourceLoc | None) -> str:
-    """Return ``file:line``, or ``-`` when there is no location."""
-    return f"{at.file}:{at.line}" if at is not None else "-"
+def source_label(file: str, line: int, show_file: bool) -> str:
+    """Label a source location with the filename when it distinguishes files."""
+    return f"line {line} in {Path(file).name}" if show_file else f"line {line}"
+
+
+def jump_link(at: SourceLoc, show_file: bool) -> Text:
+    """Return a clickable action to show a related source line."""
+    action = {"@click": f"app.go_to_source({at.file!r}, {at.line})"}
+    return Text(
+        f"Go to {source_label(at.file, at.line, show_file)}",
+        style=Style(color="cyan", underline=True, meta=action),
+    )
+
+
+def rule_key(rule: str) -> tuple[str, int, str]:
+    """Sort numbered check IDs in numeric order within their letter prefix."""
+    match = re.fullmatch(r"([A-Za-z]+)(\d+)(.*)", rule)
+    return (match[1], int(match[2]), match[3]) if match else (rule, 0, "")
+
+
+def order_findings(findings: list[Finding]) -> list[Finding]:
+    """Group findings and order each severity by check number."""
+    groups = {group: index for index, group in enumerate(dict.fromkeys(f.group for f in findings))}
+    return sorted(findings, key=lambda f: (groups[f.group], f.severity != "problem", rule_key(f.rule)))
+
+
+def finding_qubits(finding: Finding, programs: Sequence[Program]) -> list[str]:
+    """Get labels for references to one unambiguous circuit."""
+    target = finding.target
+    if target is None or target.compared_with is not None:
+        return []
+    program = next((p for p in programs if p.id == target.program), None)
+    return qubit_labels(program.num_qubits, program.qregs) if program else []
 
 
 def _short(value: object) -> str:
@@ -82,16 +137,18 @@ def group_heading(group: str) -> Text:
     return Text(GROUP_TITLES[group].upper(), style="bold dim")
 
 
-def finding_label(finding: Finding) -> Text:
+def finding_label(finding: Finding, labels: Sequence[str] = (), show_file: bool = False) -> Text:
     """Return a finding as its list entry: severity, rule, location, then the message."""
     text = Text()
-    text.append(finding.severity.upper(), style=SEVERITY_STYLE.get(finding.severity, "bold"))
-    text.append(f"  {finding.rule}  ", style="bold")
-    text.append(location(finding.at), style="cyan")
+    text.append(finding.severity.capitalize(), style=SEVERITY_STYLE.get(finding.severity, "bold"))
+    text.append(f"  {finding.rule}", style="bold")
+    if finding.at:
+        label = source_label(finding.at.file, finding.at.line, show_file)
+        text.append("  " + label[0].upper() + label[1:], style="cyan")
     text.append("\n")
-    text.append_text(inline(finding.title or finding.rule, "bold"))
+    text.append_text(inline(finding.title or finding.rule, labels=labels))
     text.append("\n")
-    text.append_text(inline(finding.message))
+    text.append_text(inline(finding.message, labels=labels))
     return text
 
 
@@ -117,7 +174,9 @@ def copy_link(target: str) -> Text:
     return Text("⧉ copy", style=Style(color="cyan", meta=action))
 
 
-def finding_detail(detail: FindingDetail) -> Text:
+def finding_detail(
+    detail: FindingDetail, labels: Sequence[str] = (), show_file: bool = False
+) -> Text:
     """Return a finding's evidence, next step and related locations."""
     finding = detail.finding
     text = Text()
@@ -128,16 +187,21 @@ def finding_detail(detail: FindingDetail) -> Text:
     for key, value in finding.evidence.items():
         if value is None or value == []:
             continue
-        text.append(f"{key}: ", style="dim")
-        text.append(f"{_short(value)}\n")
+        text.append(f"{key.replace('_', ' ')}: ", style="dim")
+        if type(value) is int and key in {"ancilla", "partner", "qubit"}:
+            text.append(_qubit(value, labels), style=QUBIT_STYLE)
+        else:
+            text.append_text(inline(_short(value), labels=labels))
+        text.append("\n")
     if finding.next_step:
         text.append("\n")
-        text.append_text(inline(finding.next_step, "italic"))
+        text.append_text(inline(finding.next_step, labels=labels))
         text.append("\n")
     if finding.related:
-        text.append("\nRelated: ", style="dim")
-        text.append(", ".join(location(r) for r in finding.related), style="cyan")
-        text.append("\n")
+        text.append("\nRelated lines\n", style="dim")
+        for at in finding.related:
+            text.append_text(jump_link(at, show_file))
+            text.append("\n")
     if detail.call_path:
         text.append("Called from: ", style="dim")
         text.append(" ← ".join(detail.call_path) + "\n")

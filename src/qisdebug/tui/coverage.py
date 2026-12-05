@@ -52,6 +52,7 @@ class CoveragePane(Vertical):
         self.groups: list[CheckGroup] = []
         self.coverage: Coverage | None = None
         self.opened: set[str] = set()
+        self.show_files = False
 
     def compose(self) -> ComposeResult:
         """A list of checks over a scrolling explanation."""
@@ -60,9 +61,10 @@ class CoveragePane(Vertical):
             box.can_focus = False
             yield Static("", id="coverage-detail")
 
-    def show(self, coverage: Coverage, groups: list[CheckGroup]) -> None:
+    def show(self, coverage: Coverage, groups: list[CheckGroup], show_files: bool = False) -> None:
         """Show a run's checks; checks opened before stay open if the run still has them."""
         self.coverage, self.groups = coverage, groups
+        self.show_files = show_files
         self._fill()
         self.query_one("#coverage-detail", Static).update(views.coverage_gaps(coverage))
 
@@ -79,10 +81,10 @@ class CoveragePane(Vertical):
         options: list[Option] = []
         for group in self.groups:
             options.append(Option(views.group_heading(group.group), disabled=True))
-            for row in group.checks:
+            for row in sorted(group.checks, key=lambda check: views.rule_key(check.rule)):
                 opened = row.rule in self.opened
                 label = Text()
-                label.append("▾ " if opened else "▸ ", style="dim")
+                label.append("▼ " if opened else "▶ ", style="cyan")
                 label.append(f"{row.rule:<3} ", style="bold")
                 label.append_text(views.inline(row.title))
                 label.append("\n    ")
@@ -93,7 +95,9 @@ class CoveragePane(Vertical):
                         none = Text("      no lines to show", style="dim")
                         options.append(Option(none, disabled=True))
                     for place in row.places:
-                        line = Text(f"      → {place}", style="cyan")
+                        file, _, number = place.rpartition(":")
+                        location = views.source_label(file, int(number), self.show_files)
+                        line = Text(f"      Go to {location}", style="cyan underline")
                         # Several checks can examine the same line (S2-S5 the same
                         # measured circuit), so the id names the check too.
                         options.append(Option(line, id=f"at:{row.rule}|{place}"))

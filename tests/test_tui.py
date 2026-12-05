@@ -291,7 +291,7 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
 
     _drive(app, steps)
     assert "1 problem, 0 warnings" in seen["top"]
-    assert "PROBLEM  S1  buggy.py:16" in seen["findings"]
+    assert "Problem  S1  Line 16" in seen["findings"]
     assert seen["finding_line"] == "16"
     assert seen["severities"] == "{16: 'problem'}"
     assert "after 0 of 2 instructions" in seen["home"]
@@ -522,7 +522,7 @@ def test_coverage_lists_checks_and_goes_to_their_lines(runs: dict[str, Path]) ->
     assert "n/a: no assertions in this run" in seen["rows"]
     assert "never used" in seen["explained"] and "Status: problem" in seen["explained"]
     assert seen["selected"] == "S1-1" and "at buggy.py:16" in seen["status"]
-    assert seen["shared"].count("buggy.py:17") == 2
+    assert seen["shared"].count("Go to line 17") == 2
 
 
 def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> None:

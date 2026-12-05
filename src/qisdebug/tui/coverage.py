@@ -20,24 +20,22 @@ from ..core.model import Coverage
 from ..core.viewer import CheckGroup, CheckRow
 from . import views
 
-STATUS_STYLES = {
-    "ok": "green",
-    "problem": "red",
-    "warning": "yellow",
-    "skipped": "dim",
-    "n/a": "dim",
-}
-
-
-def _status_style(status: str) -> str:
-    """Return the colour for a coverage status, from its first word."""
-    return STATUS_STYLES.get(status.split(":")[0].split(" ")[0], "")
-
 
 class CoveragePane(Vertical):
     """The checks list and the explanation of the highlighted check."""
 
     can_focus = False
+    COMPONENT_CLASSES = {"coverage--ok", "coverage--problem", "coverage--warning"}
+    DEFAULT_CSS = """
+    CoveragePane > .coverage--ok { color: $text-success; }
+    CoveragePane > .coverage--problem { color: #f3a8b2; }
+    CoveragePane > .coverage--warning { color: $text-warning; }
+    CoveragePane:light > .coverage--ok { color: #134e2c; }
+    CoveragePane:light > .coverage--problem { color: #842539; }
+    CoveragePane:light > .coverage--warning { color: #603c00; }
+    CoveragePane:ansi > .coverage--ok { color: ansi_bright_green; }
+    CoveragePane:ansi > .coverage--warning { color: ansi_bright_yellow; }
+    """
 
     class GoTo(Message):
         """Show ``file:line`` in the source: a line a check examined."""
@@ -61,6 +59,36 @@ class CoveragePane(Vertical):
             box.can_focus = False
             yield Static("", id="coverage-detail")
 
+    def on_mount(self) -> None:
+        """Refresh status colors when the app changes color modes."""
+        self.watch(self.app, "theme", self._theme_changed, init=False)
+
+    def _theme_changed(self) -> None:
+        self.call_after_refresh(self._recolor_checks)
+
+    def _recolor_checks(self) -> None:
+        listed = self.query_one("#coverage-list", OptionList)
+        for group in self.groups:
+            for row in group.checks:
+                listed.replace_option_prompt(f"check:{row.rule}", self._check_label(row))
+
+    def _check_label(self, row: CheckRow) -> Text:
+        kind = row.status.split(":", 1)[0].split(" ", 1)[0]
+        component = f"coverage--{kind}"
+        if component in self.COMPONENT_CLASSES:
+            style = self.get_component_rich_style(component, partial=True)
+        else:
+            style = "dim" if kind in {"skipped", "n/a"} else ""
+        opened = row.rule in self.opened
+        label = Text("▼ " if opened else "▶ ")
+        label.append(f"{row.rule:<3} ", style="bold")
+        label.append_text(views.inline(row.title))
+        label.append("\n    ")
+        label.append_text(views.inline(row.status, style))
+        if not opened:
+            label.append("\n ")
+        return label
+
     def show(self, coverage: Coverage, groups: list[CheckGroup], show_files: bool = False) -> None:
         """Show a run's checks; checks opened before stay open if the run still has them."""
         self.coverage, self.groups = coverage, groups
@@ -82,17 +110,8 @@ class CoveragePane(Vertical):
         for group in self.groups:
             options.append(Option(views.group_heading(group.group), disabled=True))
             for row in sorted(group.checks, key=lambda check: views.rule_key(check.rule)):
-                opened = row.rule in self.opened
-                label = Text()
-                label.append("▼ " if opened else "▶ ", style="cyan")
-                label.append(f"{row.rule:<3} ", style="bold")
-                label.append_text(views.inline(row.title))
-                label.append("\n    ")
-                label.append_text(views.inline(row.status, _status_style(row.status)))
-                if not opened:
-                    label.append("\n ")
-                options.append(Option(label, id=f"check:{row.rule}"))
-                if opened:
+                options.append(Option(self._check_label(row), id=f"check:{row.rule}"))
+                if row.rule in self.opened:
                     if not row.places:
                         none = Text("      no lines to show\n ", style="dim")
                         options.append(Option(none, disabled=True))

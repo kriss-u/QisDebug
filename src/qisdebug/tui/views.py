@@ -49,7 +49,8 @@ def _qubit(index: int, labels: Sequence[str]) -> str:
 
 
 def inline(
-    text: str, style: str = "", labels: Sequence[str] = (), *, links: dict[str, Text] | None = None
+    text: str, style: str | Style = "", labels: Sequence[str] = (), *,
+    links: dict[str, Text] | None = None,
 ) -> Text:
     """Format SDK identifiers, basis states, qubit references and known source links."""
     tokens = INLINE_TOKENS

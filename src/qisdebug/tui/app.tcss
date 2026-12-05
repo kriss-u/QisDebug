@@ -64,8 +64,12 @@ Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #status { width: 1fr; height: 1; padding: 0 1; }
 OptionList { border: none; }
 #tabs OptionList:focus { border: none; background-tint: $foreground 0%; }
+#tabs OptionList > .option-list--option-hover { background: $foreground 6%; }
 #tabs OptionList > .option-list--option-highlighted { background: $foreground 9%; color: $foreground; }
-#tabs OptionList:focus > .option-list--option-highlighted { background: $primary 32%; color: $foreground; text-style: bold; }
+#tabs OptionList:focus > .option-list--option-highlighted { background: $foreground 16%; color: $foreground; text-style: bold; }
+#tabs OptionList:ansi > .option-list--option-hover { background: #252525; color: ansi_bright_white; }
+#tabs OptionList:ansi > .option-list--option-highlighted { background: #2b2b2b; color: ansi_bright_white; }
+#tabs OptionList:focus:ansi > .option-list--option-highlighted { background: #383838; color: ansi_bright_white; }
 /* Selected text keeps its colour, on a shade that leaves it readable. */
 Screen > .screen--selection { background: $primary 35%; color: $foreground; }
 

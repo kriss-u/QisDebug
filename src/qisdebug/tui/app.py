@@ -189,6 +189,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             with Vertical(id="middle"):
                 yield Static("", id="source-head")
                 yield SourceView(widget_id="source")
+                yield Static(views.legend(), id="source-key")
             yield panes.Divider("right")
             with Vertical(id="right"):
                 with Horizontal(id="circuit-toolbar"):
@@ -250,6 +251,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.shown = Shown(run=run, overview=overview)
         self.query_one("#source", SourceView).show(None, None)
         self.query_one("#source-head", Static).update("Source")
+        self.query_one("#source-key", Static).display = False
         for action in self.query(panes.CopyAction):
             action.display = False
         self.query_one("#top", Static).update(views.header(overview))
@@ -553,6 +555,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Show ``file`` in the source pane (reading it once) and mark the lines."""
         source = self.query_one("#source", SourceView)
         if source.file != file and self.shown.run is not None:
+            key = self.query_one("#source-key", Static)
+            key.display = False
             files = self.shown.overview.files if self.shown.overview else []
             head = Text(f"Source  {Path(file).name}" if len(files) > 1 else "Source", style="bold")
             try:
@@ -565,9 +569,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                     self.shown.run, file, {line.number for line in excerpt.lines if line.marked}
                 )
                 source.show(file, excerpt, instruction_kinds=kinds)
-                if kinds:
-                    head.append("  ")
-                    head.append_text(views.legend())
+                key.display = bool(kinds)
             except QisDebugError as error:
                 source.show(file, None, str(error))
             self.query_one("#source-head", Static).update(head)

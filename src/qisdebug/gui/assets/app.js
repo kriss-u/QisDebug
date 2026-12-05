@@ -423,11 +423,6 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
           </select>`}
         ${text?.changed_since_run && html`<span class="warn">Changed since recording</span>`}
         ${text?.missing && html`<span class="warn">Source unavailable</span>`}
-        ${text?.instruction_kinds && Object.keys(text.instruction_kinds).length > 0 && html`
-          <div class="source-key" aria-label="Source markers">
-            ${Object.entries(SOURCE_MARKERS).map(([kind, label]) => html`
-              <span><${SourceMarker} kind=${kind} />${label}</span>`)}
-          </div>`}
       </div>
       ${(!file || reading || text?.error) && html`<p class="source-status muted">${text?.error || (reading ? "Reading source…" : "No source recorded.")}</p>`}
       ${file && text && !text.error && html`
@@ -457,6 +452,11 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
             </div>`;
         })}
       </div></div>`}
+      ${text?.instruction_kinds && Object.keys(text.instruction_kinds).length > 0 && html`
+        <div class="source-key" role="group" aria-label="Source markers">
+          ${Object.entries(SOURCE_MARKERS).map(([kind, label]) => html`
+            <span><${SourceMarker} kind=${kind} />${label}</span>`)}
+        </div>`}
     </section>`;
 }
 

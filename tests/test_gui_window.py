@@ -112,7 +112,7 @@ def drive(window):
         !!document.querySelector('[data-line="10"] .number .source-marker.instruction'),
         !!document.querySelector('[data-line="17"] .number .source-marker.measurement'),
         !document.querySelector('.source .gate-preview'),
-        document.querySelector('.source-key').textContent.includes('Measurement')
+        document.querySelector('.code + .source-key')?.textContent.includes('Measurement') === true
     ]''')
     out["gutter_aligned"] = window.evaluate_js('''(() => {
         const offsets = (number) => {

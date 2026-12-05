@@ -36,6 +36,7 @@ Screen.compact-panes #right { width: 40fr; }
 #circuit-head { width: 1fr; height: 1; }
 #source-head { height: auto; min-height: 1; }
 #source { height: 1fr; pointer: text; }
+#source-key { height: auto; padding: 0 1; background: $panel; display: none; }
 #circuit { height: auto; max-height: 60%; padding: 0 1 1 1; }
 /* z: the circuit over the whole terminal, the other panes hidden. */
 Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider,

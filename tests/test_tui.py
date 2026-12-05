@@ -550,6 +550,8 @@ def test_clicking_a_pane_leaves_the_arrows_on_the_cursor(runs: dict[str, Path]) 
 
     async def steps(pilot: Pilot[None]) -> None:
         await pilot.press("home")
+        key = app.query_one("#source-key")
+        assert key.display and key.region.y >= app.query_one("#source").region.bottom
         for selector in ("#source", "#state-box", "#detail-box"):
             await pilot.click(selector, offset=(5, 2))
             await _settle(app, pilot)

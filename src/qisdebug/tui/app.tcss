@@ -42,3 +42,14 @@ OptionList { border: none; }
 #tabs OptionList:focus > .option-list--option-highlighted { background: $primary 32%; color: $foreground; text-style: bold; }
 /* Selected text keeps its colour, on a shade that leaves it readable. */
 Screen > .screen--selection { background: $primary 35%; color: $foreground; }
+
+Toast {
+    width: auto;
+    min-width: 24;
+    padding: 0 1;
+    background: $panel;
+    color: $foreground;
+}
+Toast.-information { border: solid $primary; }
+Toast.-warning { border: solid $warning; }
+Toast.-error { border: solid $error; }

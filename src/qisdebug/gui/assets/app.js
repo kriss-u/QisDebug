@@ -944,9 +944,10 @@ function App({ api, preference }) {
   if (!ov) return html`<p class="loading">Loading the run…</p>`;
 
   const finding = ov.findings.find((f) => f.id === selected);
-  const target = finding && finding.target && cursor && finding.target.program === cursor.program
-    && finding.target.op_start !== null
-      ? { start: finding.target.op_start, end: finding.target.op_end, severity: finding.severity } : null;
+  const gateFindings = ov.findings.flatMap(({ target, severity }) => (
+    target && cursor && target.program === cursor.program && target.op_start !== null
+      ? [{ start: target.op_start, end: target.op_end ?? target.op_start, severity }] : []
+  )).sort((a, b) => Number(a.severity === "warning") - Number(b.severity === "warning"));
   const programs = ov.programs.filter((p) => p.ops > 0);
   const names = programs.map((p) => p.name || p.id);
   const circuitLabels = new Map(programs.map((p, i) => {
@@ -1028,7 +1029,7 @@ function App({ api, preference }) {
         <div class=${`circuit-box ${sizes.circuit ? "sized" : ""}`}
              style=${sizes.circuit ? { height: `${sizes.circuit}px` } : {}}>
         ${view && !view.error && !full && html`
-          <${Circuit} view=${view} name=${circuitName} showFile=${showFile} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
+          <${Circuit} view=${view} name=${circuitName} showFile=${showFile} upto=${cursor.upto} gateFindings=${gateFindings} hoverLine=${hoverLine}
                       collapsed=${toggles}
                       onHover=${setHoveredGate}
                       onPick=${(upto) => moveTo(cursor.program, upto)}
@@ -1049,7 +1050,7 @@ function App({ api, preference }) {
           <${FoldAllButton} allFolded=${allFolded} disabled=${!groupCount} onClick=${toggleAllGroups} />
           <button class="small" onClick=${() => setFull(false)}>Close (Esc)</button>
         </div>
-        <${Circuit} view=${view} name=${circuitName} showFile=${showFile} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}
+        <${Circuit} view=${view} name=${circuitName} showFile=${showFile} upto=${cursor.upto} gateFindings=${gateFindings} hoverLine=${hoverLine}
                     collapsed=${toggles}
                     onPick=${(upto) => moveTo(cursor.program, upto)}
                     onToggle=${(group) => toggleGroup(cursor.program, group)} />

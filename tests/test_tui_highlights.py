@@ -48,9 +48,26 @@ def test_warning_gate_and_its_connector_keep_their_color_at_the_cursor() -> None
     view = _view([_op(0, "cx", [0, 2], "")], [])
     rows = diagram.draw_window(view, 1, 60, diagram.Options(target=(0, 0), severity="warning")).rows
     center = rows[3].plain.index("●")
-    color = diagram.FINDING_FILL["warning"].bgcolor
+    color = diagram.FINDING_CURSOR_FILL["warning"].bgcolor
     console = Console()
     assert all(row.get_style_at_offset(console, center).bgcolor == color for row in rows[3:10])
+
+
+@pytest.mark.parametrize("light", [False, True])
+def test_inactive_findings_and_selected_findings_have_distinct_shades(light: bool) -> None:
+    """The current finding is darker than the other warning or problem gates."""
+    ops = [_op(0, "h", [0], ""), _op(1, "x", [1], "")]
+    findings = (diagram.GateFinding(0, 0, "warning"), diagram.GateFinding(1, 1, "problem"))
+    options = diagram.Options(findings=findings, light=light)
+    fills = diagram.LIGHT_FINDING_FILL if light else diagram.FINDING_FILL
+    selected = diagram.LIGHT_FINDING_CURSOR_FILL if light else diagram.FINDING_CURSOR_FILL
+    console = Console()
+    for upto in (0, 1, 2):
+        rows = diagram.draw_window(_view(ops, []), upto, 60, options).rows
+        for index, label, row in ((0, "h", rows[3]), (1, "x", rows[6])):
+            expected = (selected if index == upto - 1 else fills)[findings[index].severity]
+            actual = row.get_style_at_offset(console, row.plain.index(label)).bgcolor
+            assert actual == expected.bgcolor
 
 
 def test_cursor_fills_only_the_gate_at_the_current_instruction() -> None:

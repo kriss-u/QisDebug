@@ -168,7 +168,8 @@ class ComparisonScreen(Screen[None]):
             self.query_one(f"#{name}-title", Static).update(title)
             pane = self.query_one(f"#{name}-circuit", CircuitView)
             drawn = diagram.draw_window(
-                side.program, upto, max(pane.size.width, 40), diagram.Options(side.target)
+                side.program, upto, max(pane.size.width, 40),
+                diagram.Options(side.target, light=not self.app.current_theme.dark),
             )
             pane.show(drawn.rows, pinned=2)
             state = None if self.pair is None else getattr(self.pair, name)

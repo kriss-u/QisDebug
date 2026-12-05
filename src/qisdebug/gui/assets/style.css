@@ -23,7 +23,10 @@
   --good: #1f7a3d;
   --good-soft: #e5f4ea;
   --gate: #ffffff;
+  --gate-current: #ebf4ff;
   --gate-stroke: #545c68;
+  --problem-current: #f6c9c6;
+  --warning-current: #f5dfa2;
   --code-k: #c0362c;
   --code-s: #0b4f8a;
   --code-n: #1c59b4;
@@ -64,7 +67,10 @@
   --good: #4cc76f;
   --good-soft: #15301f;
   --gate: #1a2029;
+  --gate-current: #263d61;
   --gate-stroke: #aab2c0;
+  --problem-current: #2d1215;
+  --warning-current: #291e09;
   --code-k: #ff8078;
   --code-s: #a8d4ff;
   --code-n: #82bbff;
@@ -729,7 +735,7 @@ svg.circuit { display: block; }
 .op .measure-line { stroke: var(--gate-stroke); }
 .op .measure-arrow { fill: var(--gate-stroke); }
 .op.future { opacity: 0.3; }
-.op.current .gate, .op.current .plus { fill: var(--accent-soft); }
+.op.current .gate, .op.current .plus { fill: var(--gate-current); }
 .op.current .gate-label { fill: var(--accent); }
 .op.current .control { fill: var(--accent); }
 .op.hover .gate, .op.hover .plus { fill: var(--accent-soft); }
@@ -738,6 +744,8 @@ svg.circuit { display: block; }
 .op.hover .control, .op:hover .control { fill: var(--accent); }
 .op.target-problem { --target-color: var(--problem); --target-fill: var(--problem-soft); }
 .op.target-warning { --target-color: var(--warning); --target-fill: var(--warning-soft); }
+.op.target-problem.current { --target-fill: var(--problem-current); }
+.op.target-warning.current { --target-fill: var(--warning-current); }
 .op.target { opacity: 1; }
 .op.target .gate, .op.target .plus { fill: var(--target-fill); stroke: var(--target-color); }
 .op.target .gate-label, .op.target .control, .op.target .measure-arrow { fill: var(--target-color); }

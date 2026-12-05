@@ -72,14 +72,17 @@ class Shown(BaseModel):
         findings = self.overview.findings if self.overview else []
         return next((i for i, f in enumerate(findings) if f.id == finding_id), -1)
 
-    def target(self) -> tuple[int, int] | None:
-        """Return the selected finding's instruction range in the cursor's circuit, if any."""
-        found = self.selected.target if self.selected else None
-        if found is None or self.cursor is None or found.program != self.cursor.program:
-            return None
-        if found.op_start is None:
-            return None
-        return found.op_start, found.op_end if found.op_end is not None else found.op_start
+    def gate_findings(self) -> tuple[diagram.GateFinding, ...]:
+        """Return the findings that identify gates in the active circuit."""
+        if self.overview is None or self.cursor is None:
+            return ()
+        targets = []
+        for finding in self.overview.findings:
+            at = finding.target
+            if at is not None and at.program == self.cursor.program and at.op_start is not None:
+                end = at.op_end if at.op_end is not None else at.op_start
+                targets.append(diagram.GateFinding(at.op_start, end, finding.severity))
+        return tuple(targets)
 
 
 @dataclass(slots=True)
@@ -209,6 +212,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def on_mount(self) -> None:
         """Read the run, enable tab button focus, then watch for newer recordings."""
         restore_color_mode(self, self.path)
+        self.watch(self, "theme", self._draw_circuit, init=False)
         for tabs in self.query("#tabs Tabs").results(Tabs):
             tabs.can_focus = False
         for tab in self.query("#tabs Tab"):
@@ -474,10 +478,9 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 self.shown.cursor.upto,
                 max(pane.size.width - 2, 40),
                 diagram.Options(
-                    self.shown.target(),
-                    self.shown.folded.get(program),
-                    self.pane.scrolled[0] if self.pane.scrolled else None,
-                    self.shown.selected.severity if self.shown.selected else "problem",
+                    folded=self.shown.folded.get(program),
+                    first=self.pane.scrolled[0] if self.pane.scrolled else None,
+                    findings=self.shown.gate_findings(), light=not self.current_theme.dark,
                 ),
             )
             pane.show([row.copy() for row in self.pane.window.rows], pinned=2)

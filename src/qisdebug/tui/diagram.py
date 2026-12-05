@@ -57,10 +57,23 @@ TWO_CONTROLS = frozenset({"ccx", "ccz", "rccx", "toffoli"})
 NOT_TARGETS = frozenset({"x", "cnot"})
 FIXED = {"barrier": "░", "reset": "|0⟩", "swap": "×"}
 STYLE_LATER = "dim"
-CURSOR_FILL = Style(color="#ffffff", bgcolor="#2857a5", bold=True, dim=False)
+CURSOR_FILL = Style(color="#ffffff", bgcolor="#4169ab", bold=True, dim=False)
+LIGHT_CURSOR_FILL = Style(color="#193d77", bgcolor="#d6e7ff", bold=True, dim=False)
 FINDING_FILL = {
-    "problem": Style(color="#ffffff", bgcolor="#a52b32", bold=True, dim=False),
-    "warning": Style(color="#ffffff", bgcolor="#86560c", bold=True, dim=False),
+    "problem": Style(color="#ffd5d4", bgcolor="#694649", dim=False),
+    "warning": Style(color="#ffebbf", bgcolor="#635131", dim=False),
+}
+FINDING_CURSOR_FILL = {
+    "problem": Style(color="#ffffff", bgcolor="#73323b", bold=True, dim=False),
+    "warning": Style(color="#ffffff", bgcolor="#65470f", bold=True, dim=False),
+}
+LIGHT_FINDING_FILL = {
+    "problem": Style(color="#842925", bgcolor="#fce9e6", dim=False),
+    "warning": Style(color="#714707", bgcolor="#fff2ce", dim=False),
+}
+LIGHT_FINDING_CURSOR_FILL = {
+    "problem": Style(color="#792522", bgcolor="#f4c3bf", bold=True, dim=False),
+    "warning": Style(color="#604006", bgcolor="#f4d994", bold=True, dim=False),
 }
 ROWS_PER_QUBIT = 3
 CONTROL_MARK = "●"
@@ -375,20 +388,32 @@ def _column_cells(view: ProgramView, wires: Wires, column: Column) -> _ColumnCel
     return _ColumnCells(marks, links, measurement)
 
 
+class GateFinding(NamedTuple):
+    """A finding's severity and inclusive instruction range."""
+
+    start: int
+    end: int
+    severity: Severity
+
+
 class _Step(NamedTuple):
     """The cursor position and the finding whose instructions are marked."""
 
     upto: int
-    target: tuple[int, int] | None
-    severity: Severity
+    findings: tuple[GateFinding, ...]
+    light: bool
 
     def fill(self, indices: range) -> Style | None:
         """Return the background for one gate or folded function."""
-        if self.target and indices.start <= self.target[1] and indices.stop > self.target[0]:
-            return FINDING_FILL[self.severity]
-        if self.upto - 1 in indices:
-            return CURSOR_FILL
-        return None
+        current = self.upto - 1 in indices
+        matched = {finding.severity for finding in self.findings
+                   if indices.start <= finding.end and indices.stop > finding.start}
+        if not matched:
+            return (LIGHT_CURSOR_FILL if self.light else CURSOR_FILL) if current else None
+        severity = "problem" if "problem" in matched else "warning"
+        if self.light:
+            return (LIGHT_FINDING_CURSOR_FILL if current else LIGHT_FINDING_FILL)[severity]
+        return (FINDING_CURSOR_FILL if current else FINDING_FILL)[severity]
 
 
 class _Placement(NamedTuple):
@@ -586,6 +611,8 @@ class Options(NamedTuple):
     folded: set[int] | None = None
     first: int | None = None
     severity: Severity = "problem"
+    findings: tuple[GateFinding, ...] = ()
+    light: bool = False
 
 
 def draw_window(view: ProgramView, upto: int, width: int, options: Options = Options()) -> Drawn:
@@ -603,13 +630,18 @@ def draw_window(view: ProgramView, upto: int, width: int, options: Options = Opt
     window = _window(columns, max(focus, 0), max(width - prefix - 4, 8), options.first)
     rows = _wires(wires.labels, prefix)
     marker = Text(" " * (prefix + 2), style="bold")
-    step = _Step(upto, options.target, options.severity)
+    findings = options.findings
+    if options.target is not None:
+        findings += (GateFinding(*options.target, options.severity),)
+    step = _Step(upto, findings, options.light)
     for position in range(*window):
         column = columns[position]
         marker.append(_centre("▼" if position == focus else " ", column.width, " ") + " ")
         _draw_column(view, wires, column, rows, step)
-    head = _titles(segments(view), columns, window, prefix, width)
-    return Drawn([head, marker, *rows], *window, len(columns))
+    return Drawn(
+        [_titles(segments(view), columns, window, prefix, width), marker, *rows],
+        *window, len(columns),
+    )
 
 
 def _wires(labels: list[str], prefix: int) -> list[Text]:

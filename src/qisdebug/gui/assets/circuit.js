@@ -159,9 +159,10 @@ function opClass(op, props) {
   const classes = ["op"];
   if (op.index >= props.upto) classes.push("future");
   if (op.index === props.upto - 1) classes.push("current");
-  const t = props.target;
-  if (t && op.index >= t.start && op.index <= t.end) {
-    classes.push("target", t.severity === "warning" ? "target-warning" : "target-problem");
+  const targets = props.gateFindings ?? (props.target ? [props.target] : []);
+  const match = targets.find(({ start, end }) => op.index >= start && op.index <= end);
+  if (match) {
+    classes.push("target", match.severity === "warning" ? "target-warning" : "target-problem");
   }
   if (props.hoverLine && op.at === props.hoverLine) classes.push("hover");
   return classes.join(" ");

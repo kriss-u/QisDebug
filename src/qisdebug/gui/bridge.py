@@ -15,12 +15,15 @@ from __future__ import annotations
 
 import base64
 import functools
+import os
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from threading import Lock
 from typing import Any
 
 from .._appearance import ColorMode, color_mode_path, load_color_mode, save_color_mode
+from .._runtime import interpreter_state, is_wasm
 from ..core import clipboard, comparison, drawings, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Run
@@ -55,7 +58,7 @@ def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
     return wrapper
 
 
-class Bridge:  # pylint: disable=too-many-public-methods
+class Bridge:  # pylint: disable=too-many-public-methods,too-many-instance-attributes
     """The object pywebview exposes to the page as ``window.pywebview.api``."""
 
     def __init__(self, run_path: Path, runner: viewer.Runner = viewer.run_child) -> None:
@@ -63,12 +66,25 @@ class Bridge:  # pylint: disable=too-many-public-methods
         self._color_mode_path = color_mode_path(run_path)
         self._color_mode_lock = Lock()
         self._color_mode_revision = 0
+        self._baseline = os.environ.get("QISDEBUG_BASELINE") or None
         self._runner = runner
         self._latest = viewer.Latest()
         self._compared: comparison.Comparison | None = None
 
     def _run(self) -> Run:
-        return query.load(self._path)[1]
+        with self._baseline_scope():
+            return query.load(self._path)[1]
+
+    def _baseline_scope(self) -> AbstractContextManager[None]:
+        """Remember the baseline after the browser host restores its environment."""
+        if not is_wasm():
+            return nullcontext()
+        environment = dict(os.environ)
+        if self._baseline is None:
+            environment.pop("QISDEBUG_BASELINE", None)
+        else:
+            environment["QISDEBUG_BASELINE"] = self._baseline
+        return interpreter_state(environment)
 
     def color_mode(self, mode: str | None = None, revision: int = 0) -> Payload:
         """Read or save the viewer color preference."""
@@ -96,15 +112,17 @@ class Bridge:  # pylint: disable=too-many-public-methods
     @_reported
     def overview(self) -> Payload:
         """Return the run's manifest, verdict, findings, coverage, circuits and source files."""
-        path = self._path
-        run = runfile.read(path)
-        return _overview_payload(viewer.summarize(path, run), run)
+        with self._baseline_scope():
+            path = self._path
+            run = runfile.read(path)
+            return _overview_payload(viewer.summarize(path, run), run)
 
     @_reported
     def analyse(self) -> Payload:
         """Wait for the run's analysis (doing it here if no one else is); return the overview."""
-        path, run = query.load(self._path)
-        return _overview_payload(viewer.summarize(path, run), run)
+        with self._baseline_scope():
+            path, run = query.load(self._path)
+            return _overview_payload(viewer.summarize(path, run), run)
 
     @_reported
     def finding(self, finding_id: str) -> Payload:
@@ -243,7 +261,9 @@ class Bridge:  # pylint: disable=too-many-public-methods
     @_reported
     def trash_runs(self, ids: list[str]) -> Payload:
         """Move selected recordings other than the one currently open to trash."""
-        result = viewer.trash_runs(self._path, ids)
+        with self._baseline_scope():
+            result = viewer.trash_runs(self._path, ids)
+        self._baseline = result.baseline
         updated = self.runs()
         updated.update(moved=result.moved, errors=result.errors, baseline=result.baseline)
         return updated
@@ -270,7 +290,9 @@ class Bridge:  # pylint: disable=too-many-public-methods
         """Analyse this run again, compared with ``other`` as its baseline; return the overview."""
         path = self._path
         other_path = query.resolve_run(other, path.parent)
-        overview = viewer.use_baseline(path, other_path)
+        with self._baseline_scope():
+            overview = viewer.use_baseline(path, other_path)
+        self._baseline = overview.baseline
         return _overview_payload(overview, runfile.read(path))
 
     @_reported
@@ -285,5 +307,6 @@ class Bridge:  # pylint: disable=too-many-public-methods
     @_reported
     def rerun(self) -> Payload:
         """Run the recorded script again and switch the window to the new run."""
-        self._path, code = viewer.rerun(self._path, self._run(), self._runner)
+        with self._baseline_scope():
+            self._path, code = viewer.rerun(self._path, self._run(), self._runner)
         return self.overview() | {"exit_code": code}

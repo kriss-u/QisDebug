@@ -59,13 +59,14 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from .._runtime import interpreter_state, is_wasm
 from ..core import analyzer, comparison, query, recordings, runfile, session, viewer
 from ..core.checks.expectations import Expectation, ExpectationSet
 from ..core.config import Config
 from ..core.redact import Redactor
 from ..core.errors import QisDebugError
 from ..core.model import Run
-from . import render, skill
+from . import _embedded, render, skill
 from .render import verdict
 
 EXIT_FINDINGS = 3
@@ -214,6 +215,13 @@ def _tolerant_output() -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the ``qisdebug`` command line and return its exit code."""
+    if is_wasm():
+        with interpreter_state():
+            return _main(argv)
+    return _main(argv)
+
+
+def _main(argv: Sequence[str] | None) -> int:
     session.discard()
     _tolerant_output()
     parser = _parser()
@@ -264,6 +272,8 @@ def _version() -> str:
 
 def startup_hook_fires() -> bool:
     """Return whether ``QISDEBUG`` starts a session in this interpreter (the ``.pth`` hook)."""
+    if is_wasm():
+        return False
     environment = {**os.environ, "QISDEBUG": "probe"}
     environment.pop("QISDEBUG_PID", None)
     probe = subprocess.run(
@@ -359,6 +369,8 @@ def _run_script(command: list[str], environment: dict[str, str], tail: deque[str
     script's own output is passed on to stderr as it comes, and its last
     lines are kept in ``tail`` for the summary's ``stdout_tail``.
     """
+    if is_wasm():
+        return _embedded.run_script(command[3:], environment, tail)
     if tail is None:
         return subprocess.run(command, env=environment, check=False).returncode
     with subprocess.Popen(

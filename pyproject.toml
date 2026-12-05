@@ -43,6 +43,7 @@ gui = [
     "send2trash>=1.8.3; sys_platform != 'emscripten' and sys_platform != 'wasi'",
 ]
 tui = ["textual>=1.0", "send2trash>=1.8.3; sys_platform != 'emscripten' and sys_platform != 'wasi'"]
+wasm = ["rich>=13", "pygments>=2.12", "matplotlib>=3.7", "pylatexenc>=2.10"]
 aer = ["qiskit-aer>=0.15"]
 all = ["qisdebug[mcp,pretty,gui,tui,aer]"]
 dev = [

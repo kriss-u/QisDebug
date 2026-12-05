@@ -6,11 +6,10 @@ where it went. A session that is never ended explicitly is ended by an exit
 handler, and by a ``SIGTERM`` handler when the program has none of its own,
 so a run killed by a timeout still leaves its file behind.
 
-The user's process never analyses the run: a detached analyzer, the
-``qisdebug run`` parent or the first reader does. The one exception is
-``Config.raise_on_assert``: the user asked for failed assertions to raise, so
-:func:`end` analyses a run that holds assertions in this process and raises
-:class:`~.errors.AssertionFailedError`.
+Native scripts normally delegate analysis to a detached analyzer, the
+``qisdebug run`` parent or the first reader. Embedded WebAssembly runtimes
+analyse in place. ``Config.raise_on_assert`` also analyses in place so that
+:func:`end` can raise :class:`~.errors.AssertionFailedError` immediately.
 """
 
 from __future__ import annotations
@@ -27,6 +26,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Literal, NamedTuple
 
+from .._runtime import is_wasm
 from . import patches, recordings, runfile
 from .adapter import DEFAULT_ADAPTER, Adapter, InstallReport, load_adapter
 from .config import Config
@@ -188,16 +188,18 @@ def start(
         return session
 
 
-def end() -> Path | None:
-    """Stop recording and write the run file; return its path, or None if not recording."""
+def end(*, error: BaseException | None = None) -> Path | None:
+    """Write the run file and optionally record an uncaught error supplied by a script host."""
+    if error is not None and (session := active()) is not None:
+        session.raised = _script_error(error, session.locator)
     return stop(os.environ.get(ANALYZE_VARIABLE, "background"))
 
 
 def stop(analysis: str, show: bool = True, *, exit_code: int | None = None) -> Path | None:
     """End the session like :func:`end`, with ``analysis`` in place of ``QISDEBUG_ANALYZE``.
 
-    ``"background"`` starts the detached analyzer; any other value leaves
-    the run for whoever reads it first. With ``show`` and a ``view`` in the
+    ``"background"`` starts the analyzer, in place on WebAssembly. Other values
+    leave the run for whoever reads it first. With ``show`` and a ``view`` in the
     session's config, the run then opens in that view, and this returns when
     it is closed; not under ``qisdebug run`` (``"parent"``), whose command
     line opens any view itself.
@@ -221,6 +223,8 @@ def stop(analysis: str, show: bool = True, *, exit_code: int | None = None) -> P
         return path
     if reused:
         print(f"qisdebug: unchanged; reusing -> {path}", file=sys.stderr)
+    elif analysis == "background" and is_wasm():
+        _analyze_here(path, session.config)
     elif analysis == "background":
         from .analyzer import spawn_detached
 
@@ -233,6 +237,23 @@ def stop(analysis: str, show: bool = True, *, exit_code: int | None = None) -> P
         print(f"qisdebug: recorded -> {path}", file=sys.stderr)
     _show(path, session.config, show and analysis != "parent")
     return path
+
+
+def _analyze_here(path: Path, config: Config) -> None:
+    """Complete analysis where a detached analyzer cannot run."""
+    from .analyzer import analyze
+    from .query import finding_text
+
+    run = analyze(path, config=config)
+    if run.manifest.raised is not None:
+        print(f"qisdebug: {run.manifest.raised.describe()}", file=sys.stderr)
+    if run.manifest.analysis.state == "failed":
+        print(f"qisdebug: analysis failed: {run.manifest.analysis.error}", file=sys.stderr)
+    elif not run.findings:
+        print("qisdebug: no findings", file=sys.stderr)
+    for finding in run.findings:
+        print(finding_text(finding), file=sys.stderr)
+    print(f"qisdebug: run file -> {path}", file=sys.stderr)
 
 
 def _show(path: Path, config: Config, allowed: bool) -> None:
@@ -283,26 +304,16 @@ def recording() -> bool:
 
 
 def _at_exit() -> None:
-    session = _STATE.active
-    if session is not None:
-        session.raised = _uncaught(session.locator)
-        end()
+    error = getattr(sys, "last_exc", None) or getattr(sys, "last_value", None)
+    end(error=error if isinstance(error, BaseException) else None)
 
 
 MAX_MESSAGE = 500
 
 
-def _uncaught(locator: SourceLocator) -> ScriptError | None:
-    """Return the exception the script is ending with, if it is ending with one.
-
-    Python keeps an unhandled exception in ``sys.last_exc`` (``last_value``
-    before 3.12) once it has printed it; this is read only while the
-    process exits, so an exception caught long ago in a notebook is not
-    taken for the script's end. The line is the innermost one of the
-    user's code in its traceback.
-    """
-    error = getattr(sys, "last_exc", None) or getattr(sys, "last_value", None)
-    if not isinstance(error, BaseException) or isinstance(error, (SystemExit, KeyboardInterrupt)):
+def _script_error(error: BaseException, locator: SourceLocator) -> ScriptError | None:
+    """Record an unexpected exception and the innermost user line in its traceback."""
+    if isinstance(error, (SystemExit, KeyboardInterrupt)):
         return None
     at = None
     trace = error.__traceback__
@@ -328,6 +339,8 @@ def _install_exit_handlers() -> None:
         return
     _STATE.handlers_installed = True
     atexit.register(_at_exit)
+    if is_wasm():
+        return
     if threading.current_thread() is threading.main_thread() and hasattr(signal, "SIGTERM"):
         if signal.getsignal(signal.SIGTERM) in (signal.SIG_DFL, None):
             signal.signal(signal.SIGTERM, _on_sigterm)

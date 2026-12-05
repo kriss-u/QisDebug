@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from importlib import metadata
 from pathlib import Path
 
+from .._runtime import is_wasm
 from . import runfile
 from .adapter import load_adapter
 from .budget import Budget
@@ -47,7 +48,7 @@ def _claim_path(path: Path) -> Path:
 def _process_alive(pid: int) -> bool:
     if pid <= 0:
         return False
-    if sys.platform in ("emscripten", "wasi"):
+    if is_wasm():
         return pid == os.getpid()
     if sys.platform == "win32":
         result = subprocess.run(

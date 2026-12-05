@@ -14,6 +14,7 @@ does) the analysis first.
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -22,11 +23,13 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from collections.abc import Callable
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .._runtime import interpreter_state, is_wasm
 from . import analyzer, query, recordings, runfile
 from .catalogue import info
 from .errors import ExtraMissingError, QisDebugError
@@ -64,7 +67,7 @@ _LOCAL_RECOVERY = "the .trash folder in the runs directory"
 
 
 def _system_trash() -> Callable[[str], None] | None:
-    if sys.platform in ("emscripten", "wasi"):
+    if is_wasm():
         return None
     try:
         from send2trash import send2trash
@@ -248,11 +251,21 @@ def has_display() -> bool:
 def open_view(path: Path, kind: View) -> int:
     """Show the run at ``path`` in the window or the terminal view; return when it is closed.
 
-    The view runs as ``python -m qisdebug.gui`` (or ``.tui``) in a child
-    process, so neither the CLI nor a recording script imports it, and the
-    child does not record. Raises when the extra it needs is missing, or,
-    for the window, when there is no display to open it on.
+    Native views run in child processes. On WebAssembly the browser host's
+    window provider displays the GUI in the current interpreter.
     """
+    if is_wasm():
+        if kind != "gui":
+            raise QisDebugError("Use --gui to open an interactive view in this Python environment.")
+        gui = importlib.import_module("qisdebug.gui")
+        if not gui.available():
+            raise QisDebugError(
+                "The graphical view needs a window provider in this Python environment."
+            )
+        with interpreter_state(view_environment()):
+            analyzer.ensure_analyzed(path)
+            gui.open_window(path)
+        return 0
     if kind == "gui":
         if importlib.util.find_spec("webview") is None:
             raise ExtraMissingError("gui", "the qisdebug window")
@@ -341,11 +354,19 @@ def run_child(command: list[str], cwd: Path) -> ChildRun:
     with tempfile.TemporaryDirectory(prefix="qisdebug-rerun-") as scratch:
         report = Path(scratch) / "recording-path"
         environment = {**os.environ, recordings.RESULT_VARIABLE: str(report)}
-        completed = subprocess.run(
-            command, cwd=cwd, env=environment, capture_output=True, check=False
-        )
+        if is_wasm():
+            cli = importlib.import_module("qisdebug.cli.main")
+            with (
+                interpreter_state(environment, cwd), redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+            ):
+                code = cli.main(command[3:])
+        else:
+            code = subprocess.run(
+                command, cwd=cwd, env=environment, capture_output=True, check=False
+            ).returncode
         path = Path(report.read_text(encoding="utf-8")) if report.is_file() else None
-        return ChildRun(completed.returncode, path)
+        return ChildRun(code, path)
 
 
 def summarize(path: Path, run: Run) -> Overview:

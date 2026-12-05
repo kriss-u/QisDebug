@@ -35,6 +35,7 @@ The base install holds everything needed to record a run and get findings:
 | `mcp` | `mcp>=2,<3` | The `qisdebug-mcp` server for coding agents |
 | `pretty` | `rich` | Colour in terminal output (only on a terminal, and never with `NO_COLOR` set) |
 | `aer` | `qiskit-aer` | Scripts that use Aer; qisdebug records Aer runs like any other backend |
+| `wasm` | `rich`, `pygments`, `matplotlib`, `pylatexenc` | Reporting and the graphical view in a Pyodide host such as QisPlay |
 | `all` | every extra above | |
 
 Without an extra, the feature that needs it tells you so and nothing else
@@ -51,6 +52,23 @@ changes:
 On Linux, pywebview needs a GUI toolkit: install its GTK or Qt backend as
 described in the [pywebview installation guide](https://pywebview.flowrl.com/guide/installation.html).
 On macOS and Windows it uses the system's web view and needs nothing else.
+
+## Pyodide and WebAssembly hosts
+
+Install `qisdebug[wasm]` with the host's Python package installer after setting
+up a Qiskit wheel built for that runtime. QisPlay already provides the compiled
+Qiskit and Aer wheels. The `wasm` extra adds QisDebug's presentation dependencies.
+
+Recording, analysis, and `qisdebug.cli.main.main([...])` run in the current
+interpreter. A host that runs scripts in a persistent interpreter can call
+`qisdebug.end(error=uncaught_error)` at the end of each execution. Pass `None`
+after successful execution. The graphical view uses the host's `webview`
+module for `create_window` and `start` and exposes the same bridge API as the
+desktop window. QisPlay can keep its existing window provider and use these
+entry points directly.
+
+Trashed recordings in a browser can be recovered from the `.trash` folder
+inside the run directory. Recovery follows the host filesystem's persistence.
 
 ## From source
 

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 from shutil import copy2
-from types import SimpleNamespace
 
 import pytest
 from _helpers import CORPUS, record_script
@@ -63,14 +62,13 @@ def test_analyzing_run_stays_in_place_when_other_marked_runs_move(
     assert reply["moved"] == [query.run_id(second)] and len(reply["errors"]) == 1
 
 
-@pytest.mark.parametrize("platform", ["emscripten", "wasi"])
 def test_webassembly_uses_recoverable_project_trash(
-    platform: str, recordings: tuple[Path, Path, Path], system_trash: Path,
+    recordings: tuple[Path, Path, Path], system_trash: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Runs can be recovered locally without asking the browser for a system trash."""
     first, second, third = recordings
-    monkeypatch.setattr(viewer, "sys", SimpleNamespace(platform=platform))
+    monkeypatch.setattr(viewer, "is_wasm", lambda: True)
     bridge = Bridge(first)
     assert ".trash folder" in bridge.runs()["trash_recovery"]
     contents = {path.name: path.read_bytes() for path in (second, third)}
@@ -105,7 +103,8 @@ def test_tui_marks_multiple_runs_and_asks_before_moving_them(
         await pilot.press("tab")
         assert app.focused is confirm
         edge = app.screen.get_style_at(confirm.region.x, confirm.region.y)
-        label = app.screen.get_style_at(confirm.region.x + confirm.region.width // 2, confirm.region.y)
+        middle = confirm.region.x + confirm.region.width // 2
+        label = app.screen.get_style_at(middle, confirm.region.y)
         assert edge.bgcolor == label.bgcolor and not label.reverse
         await pilot.press("shift+tab", "shift+tab")
         assert app.focused is confirm

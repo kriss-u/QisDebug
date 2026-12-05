@@ -4,7 +4,7 @@
 import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
-import { basename, circuitLabel, qubit, sourceLocation } from "./format.js";
+import { basename, qubit, sourceLocation } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -270,7 +270,7 @@ export function Circuit(props) {
     <div class="circuit-frame">
     <div class="circuit-scroll" ref=${scroller} onScroll=${measure}>
       <svg class="circuit" width=${width} height=${height} role="img"
-           aria-label=${name || circuitLabel(view.program.name)}>
+           aria-label=${name || view.program.name || view.program.id}>
         ${showBar && placed.spans.filter((s) => s.end >= first && s.start <= last).map((s) => html`
           <g class="group-bar ${collapsed.has(s.gi) ? "collapsed" : ""}" onClick=${() => onToggle(s.gi)}>
             <title>${collapsed.has(s.gi) ? "Expand" : "Collapse"} ${s.group.function}${showFile && s.group.file ? ` (${basename(s.group.file)})` : ""}</title>

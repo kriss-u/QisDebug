@@ -9,11 +9,6 @@ export const qubit = (index) => `q${index}`;
 export const ket = (basis) => `|${basis}⟩`;
 export const sourceKey = (at) => at ? `${at.file}:${at.line}` : "";
 
-export function circuitLabel(name, index) {
-  if (name && !/^circuit-\d+$/.test(name)) return name;
-  return index === undefined ? "Circuit" : `Circuit ${index + 1}`;
-}
-
 export function sourceLocation(at) {
   const match = /^(.*):(\d+)$/.exec(at || "");
   return match ? { file: match[1], line: Number(match[2]) } : null;

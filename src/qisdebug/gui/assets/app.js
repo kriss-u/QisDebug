@@ -8,7 +8,7 @@ import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
-import { basename, circuitLabel, formatted, Location, qubit, Qubit, sourceKey, sourceLocation } from "./format.js";
+import { basename, formatted, Location, qubit, Qubit, sourceKey, sourceLocation } from "./format.js";
 import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
 import { StatePane } from "./state.js";
 
@@ -338,7 +338,7 @@ function Comparison({ diff, ov, circuitLabels, showFile, onJump, onClose }) {
       ${diff.programs.map((p) => html`
         <div class="diff-entry">
           <div class="diff-name">
-            <strong>${circuitLabels.get(p.program_a) || circuitLabel(p.name)}</strong>
+            <strong>${circuitLabels.get(p.program_a) || p.name || p.program_a}</strong>
           </div>
           ${p.first_divergent_op !== null && html`
             <div class="diff-first">First difference
@@ -778,10 +778,10 @@ function App({ api, preference }) {
     && finding.target.op_start !== null
       ? { start: finding.target.op_start, end: finding.target.op_end, severity: finding.severity } : null;
   const programs = ov.programs.filter((p) => p.ops > 0);
-  const names = programs.map((p, i) => circuitLabel(p.name, i));
+  const names = programs.map((p) => p.name || p.id);
   const circuitLabels = new Map(programs.map((p, i) => {
     const name = names[i];
-    const label = names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (circuit ${i + 1})`;
+    const label = names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (${p.id})`;
     return [p.id, label];
   }));
   const toggles = cursor ? (collapsed[cursor.program] || new Set()) : new Set();

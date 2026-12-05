@@ -1,7 +1,8 @@
-"""The terminal color mode picker."""
+"""Terminal palettes and the color mode picker."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 
@@ -10,20 +11,41 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Vertical
 from textual.screen import ModalScreen
+from textual.theme import BUILTIN_THEMES
 from textual.widgets import Label, OptionList
 
 from .._appearance import ColorMode, color_mode_path, load_color_mode, save_color_mode
+
+
+DARK_THEME = replace(
+    BUILTIN_THEMES["textual-dark"],
+    name="qisdebug-dark",
+    background="#142039",
+    surface="#172840",
+    panel="#203550",
+    luminosity_spread=0.12,
+)
+LIGHT_THEME = replace(
+    BUILTIN_THEMES["textual-light"],
+    name="qisdebug-light",
+    foreground="#192739",
+    background="#f7fbff",
+    surface="#e4eef7",
+    panel="#d9e9f8",
+)
 
 
 def _theme(app: App[None], mode: ColorMode) -> str:
     if mode is ColorMode.SYSTEM:
         # Textual 1 used a different name for its native terminal palette.
         return "ansi-dark" if app.get_theme("ansi-dark") else "textual-ansi"
-    return f"textual-{mode.value}"
+    return DARK_THEME.name if mode is ColorMode.DARK else LIGHT_THEME.name
 
 
 def restore_color_mode(app: App[None], run_path: Path) -> None:
     """Apply the recorded project's color mode."""
+    app.register_theme(DARK_THEME)
+    app.register_theme(LIGHT_THEME)
     app.theme = _theme(app, load_color_mode(color_mode_path(run_path)))
 
 

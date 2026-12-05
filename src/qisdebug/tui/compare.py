@@ -90,6 +90,7 @@ class ComparisonScreen(Screen[None]):
     ComparisonScreen #compare-sides { height: 1fr; }
     ComparisonScreen .compare-side { width: 1fr; padding: 0 1; }
     ComparisonScreen .compare-divider { width: 1; height: 1fr; background: $panel-lighten-2; }
+    ComparisonScreen .compare-divider:light { background: $panel-darken-2; }
     ComparisonScreen .compare-title { height: 1; text-style: bold; }
     ComparisonScreen CircuitView { height: auto; max-height: 50%; padding: 0 0 1 0; }
     ComparisonScreen .compare-text { height: 1fr; }

@@ -12,6 +12,7 @@ from textual.widgets import OptionList
 
 from qisdebug.core.model import Coverage
 from qisdebug.core.viewer import grouped_checks
+from qisdebug.tui.appearance import DARK_THEME, LIGHT_THEME
 from qisdebug.tui.coverage import CoveragePane
 
 
@@ -43,6 +44,8 @@ def test_coverage_warning_contrast_with_row_highlight(monkeypatch: pytest.Monkey
     """Warning and selection remain distinct when focus and color modes change."""
     monkeypatch.delenv("NO_COLOR", raising=False)
     app = _CoverageApp()
+    app.register_theme(DARK_THEME)
+    app.register_theme(LIGHT_THEME)
     system = "ansi-dark" if app.get_theme("ansi-dark") else "textual-ansi"
 
     async def check() -> None:
@@ -57,7 +60,7 @@ def test_coverage_warning_contrast_with_row_highlight(monkeypatch: pytest.Monkey
             await pilot.press("enter")
             assert pane.opened == {"S1"}
 
-            for theme in ("textual-light", "textual-dark", system, "textual-light"):
+            for theme in (LIGHT_THEME.name, DARK_THEME.name, system, LIGHT_THEME.name):
                 app.theme = theme
                 listed.focus()
                 await pilot.pause()

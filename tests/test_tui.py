@@ -32,7 +32,7 @@ from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
 from qisdebug.tui import source as source_module
 from qisdebug.tui.app import QisDebugApp
-from qisdebug.tui.appearance import ColorModeScreen
+from qisdebug.tui.appearance import DARK_THEME, LIGHT_THEME, ColorModeScreen
 from qisdebug.tui.circuit import CircuitView
 from qisdebug.tui.help import ShortcutsScreen
 from qisdebug.tui.source import SourceView
@@ -287,7 +287,7 @@ def test_color_mode_is_shared_with_window(
     app = QisDebugApp(path)
 
     async def steps(pilot: Pilot[None]) -> None:
-        assert app.theme == "textual-dark"
+        assert app.screen.styles.background.hex.lower() == DARK_THEME.background
         status = _text(app, "#status")
         source = app.query_one("#source", SourceView)
         circuit = app.query_one("#circuit", CircuitView)
@@ -299,8 +299,10 @@ def test_color_mode_is_shared_with_window(
         assert _options(listed) == ["System", "Light", "Dark"]
         assert listed.highlighted == 2
         await pilot.press("up", "enter")
-        assert app.theme == "textual-light"
         await pilot.pause()
+        assert app.screen.styles.background.hex.lower() == LIGHT_THEME.background
+        assert app.query_one("#toolbar").styles.background.hex.lower() == LIGHT_THEME.panel
+        assert app.query_one("#finding-list").styles.background.hex.lower() == LIGHT_THEME.surface
         light_code = source.get_style_at(code_column, 0)
         assert light_code.bgcolor == source.rich_style.bgcolor
         assert light_code.bgcolor != dark_background
@@ -314,7 +316,7 @@ def test_color_mode_is_shared_with_window(
         assert _text(app, "#status") == status
         assert bridge.color_mode()["mode"] == "light"
         await pilot.press("t", "up", "escape")
-        assert app.theme == "textual-light"
+        assert app.theme == LIGHT_THEME.name
         await pilot.press("t", "up", "enter")
         assert app.theme in {"ansi-dark", "textual-ansi"}
 

@@ -6,6 +6,7 @@ import pytest
 from textual.app import App, ComposeResult
 
 from qisdebug.core.query import SourceExcerpt, SourceLine
+from qisdebug.tui.appearance import DARK_THEME, LIGHT_THEME
 from qisdebug.tui.source import GUTTER, SourceView
 
 
@@ -16,13 +17,15 @@ class _SourceApp(App[None]):
         yield SourceView()
 
 
-@pytest.mark.parametrize("theme", ["textual-light", "textual-dark"])
+@pytest.mark.parametrize("theme", [LIGHT_THEME.name, DARK_THEME.name])
 def test_source_selection_fills_only_the_dragged_range(
     theme: str, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A drag uses one shade and fills trailing space only across newlines."""
     monkeypatch.delenv("NO_COLOR", raising=False)
     app = _SourceApp()
+    app.register_theme(DARK_THEME)
+    app.register_theme(LIGHT_THEME)
     app.theme = theme
     first, last = "circuit.h(0)", "circuit.cx(0, 1)"
     excerpt = SourceExcerpt(file="example.py", line=1, lines=[

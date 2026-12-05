@@ -99,14 +99,13 @@ def _manifest(path: Path) -> Manifest | None:
 
 def _existing(directory: Path, key: str) -> tuple[Path, float] | None:
     """Find a run copied into a directory that has no index entry for it."""
-    newest = None
+    newest: Path | None = None
+    newest_start = float("-inf")
     for path in directory.glob(f"*{runfile.SUFFIX}"):
         manifest = _manifest(path)
-        if manifest and manifest.recording_key == key and (
-            newest is None or manifest.started > newest[1]
-        ):
-            newest = path, manifest.started
-    return newest
+        if manifest and manifest.recording_key == key and manifest.started > newest_start:
+            newest, newest_start = path, manifest.started
+    return (newest, newest_start) if newest is not None else None
 
 
 def _write_new(run: Run, path: Path, redactor: Redactor) -> Path:
@@ -126,10 +125,8 @@ def save(run: Run, path: Path, redactor: Redactor) -> Saved:
     path.parent.mkdir(parents=True, exist_ok=True)
     saved = None
     try:
-        with (
-            closing(sqlite3.connect(path.parent / ".recordings.sqlite3")) as index,
-            index,
-        ):
+        connection = sqlite3.connect(path.parent / ".recordings.sqlite3")
+        with closing(connection), connection as index:
             index.execute("BEGIN IMMEDIATE")
             index.execute(
                 "CREATE TABLE IF NOT EXISTS recordings "

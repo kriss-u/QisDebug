@@ -3,6 +3,11 @@ name: Test
 on:
   pull_request:
   workflow_call:
+    inputs:
+      build-docs:
+        description: Validate documentation for a release on main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -110,6 +115,7 @@ jobs:
 
   docs:
     name: Docs build
+    if: inputs.build-docs
     needs: lint-and-package
     runs-on: ubuntu-latest
     steps:

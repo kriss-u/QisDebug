@@ -44,6 +44,8 @@ jobs:
     needs: check
     if: needs.check.outputs.next != needs.check.outputs.last
     uses: ./.github/workflows/test.yml
+    with:
+      build-docs: ${{ github.ref == 'refs/heads/main' }}
 
   release:
     name: Semantic release

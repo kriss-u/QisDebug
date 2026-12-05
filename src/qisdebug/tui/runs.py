@@ -45,7 +45,7 @@ class TrashRunsPrompt(ModalScreen[bool]):
         """Show the recovery location and confirm or cancel controls."""
         with Vertical():
             yield Static(f"Move {self.count} {'run' if self.count == 1 else 'runs'} to trash?")
-            yield Static("Recordings can be recovered from .trash inside the runs directory.")
+            yield Static("Recordings can be recovered from the system trash.")
             with Horizontal():
                 yield Button("Cancel", id="cancel-run-trash")
                 yield Button("Move to trash", variant="error", id="confirm-run-trash")
@@ -179,7 +179,7 @@ class RunsList(OptionList):
         if result.errors:
             self.app.call_from_thread(self.app.notify, ". ".join(result.errors), severity="warning")
         elif result.moved:
-            note = f"Moved {len(result.moved)} to the run trash"
+            note = f"Moved {len(result.moved)} to the system trash"
             self.app.call_from_thread(self.app.notify, note)
         self.post_message(self.Trashed(result, remaining))
 

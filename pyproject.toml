@@ -38,8 +38,8 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=2,<3"]
 pretty = ["rich>=13"]
-gui = ["pywebview>=5", "pygments>=2.12", "matplotlib>=3.7", "pylatexenc>=2.10"]
-tui = ["textual>=1.0"]
+gui = ["pywebview>=5", "pygments>=2.12", "matplotlib>=3.7", "pylatexenc>=2.10", "send2trash>=1.8.3"]
+tui = ["textual>=1.0", "send2trash>=1.8.3"]
 aer = ["qiskit-aer>=0.15"]
 all = ["qisdebug[mcp,pretty,gui,tui,aer]"]
 dev = [
@@ -50,6 +50,7 @@ dev = [
     "mcp>=2,<3",
     "rich>=13",
     "textual>=1.0",
+    "send2trash>=1.8.3",
     # The shadow walks long stretches with Aer when it is installed, and the
     # tests cover both paths; Python 3.10 resolves to Aer 0.17 (0.18 needs 3.11).
     "qiskit-aer>=0.15",

@@ -361,7 +361,7 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
     <dialog class="run-trash-dialog" aria-labelledby="run-trash-title" ref=${dialog}
             onCancel=${(event) => { if (trashing) event.preventDefault(); }}>
       <h2 id="run-trash-title">Move ${count} ${count === 1 ? "run" : "runs"} to trash?</h2>
-      <p>Recordings can be recovered from <code>.trash</code> inside the runs directory.</p>
+      <p>Recordings can be recovered from the system trash.</p>
       <div class="dialog-actions">
         <button type="button" autofocus disabled=${trashing} onClick=${() => dialog.current.close()}>Cancel</button>
         <button type="button" class="run-trash" disabled=${trashing} onClick=${moveToTrash}>

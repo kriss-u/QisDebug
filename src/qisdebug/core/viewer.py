@@ -55,12 +55,11 @@ class TrashedRuns:
 
     moved: list[str]
     errors: list[str]
-    directory: Path
     baseline: str | None
 
 
 def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
-    """Move selected runs in this directory to a recoverable, collision-free batch."""
+    """Send selected runs other than the open one to the operating system's trash."""
     directory = current.parent.resolve()
     candidates = {
         query.run_id(path): path for path in runfile.recent_paths(directory)
@@ -72,13 +71,9 @@ def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
     if query.run_id(current) in selected:
         raise QisDebugError("Open a different run before moving the current run to trash.")
     try:
-        trash = directory / ".trash"
-        trash.mkdir(exist_ok=True)
-        if trash.is_symlink():
-            raise OSError("the run trash is a symbolic link")
-        batch = Path(tempfile.mkdtemp(prefix="runs-", dir=trash))
-    except OSError as error:
-        raise QisDebugError(f"Could not open the run trash: {error}") from error
+        from send2trash import send2trash
+    except ImportError as error:
+        raise QisDebugError("Install Send2Trash to use your system's trash.") from error
 
     moved, errors = [], []
     for ref in selected:
@@ -88,7 +83,7 @@ def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
                 if not claimed:
                     errors.append(f"{ref} is being analysed")
                     continue
-                path.replace(batch / path.name)
+                send2trash(str(path))
                 moved.append(ref)
         except OSError as error:
             errors.append(f"{ref}: {error.strerror or str(error)}")
@@ -96,7 +91,7 @@ def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
     if baseline is not None and Path(baseline).resolve() in {candidates[ref] for ref in moved}:
         os.environ.pop("QISDEBUG_BASELINE", None)
         baseline = None
-    return TrashedRuns(moved, errors, batch, baseline)
+    return TrashedRuns(moved, errors, baseline)
 
 
 Runner = Callable[[list[str], Path], int | ChildRun]

@@ -14,6 +14,17 @@ from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.runs import RunsList
 
 
+@pytest.fixture(autouse=True, name="system_trash")
+def _system_trash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Exercise the system trash call without putting test files in the user's Trash."""
+    folder = tmp_path / "system-trash"
+    folder.mkdir()
+    monkeypatch.setattr(
+        "send2trash.send2trash", lambda path: Path(path).replace(folder / Path(path).name),
+    )
+    return folder
+
+
 @pytest.fixture(name="recordings")
 def _recordings(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Record one run and use two independently named copies in its directory."""
@@ -24,7 +35,7 @@ def _recordings(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 
 def test_gui_trashes_multiple_runs_and_protects_the_open_recording(
-    recordings: tuple[Path, Path, Path],
+    recordings: tuple[Path, Path, Path], system_trash: Path,
 ) -> None:
     """Only exact local IDs move, their contents survive, and the open run stays in place."""
     first, second, third = recordings
@@ -34,7 +45,7 @@ def test_gui_trashes_multiple_runs_and_protects_the_open_recording(
     contents = {path.name: path.read_bytes() for path in (second, third)}
     reply = bridge.trash_runs([query.run_id(second), query.run_id(third)])
     assert not reply["errors"] and reply["current"] == str(first)
-    recovered = first.parent.glob(".trash/*/*.qdrun")
+    recovered = system_trash.glob("*.qdrun")
     assert {path.name: path.read_bytes() for path in recovered} == contents
     assert [run["path"] for run in reply["runs"]] == [str(first)]
 

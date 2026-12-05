@@ -6,11 +6,12 @@ Button.toolbar-action { min-width: 0; height: 3; padding: 0 1; margin-right: 1; 
 Button.toolbar-action:hover { border: solid $primary; background: $primary 30%; }
 #banner { height: auto; padding: 0 1; background: $warning 20%; display: none; }
 #main { height: 1fr; }
-#left { width: 34%; min-width: 24; }
+/* Keep the three padded tabs and the spaces between them visible. */
+#left { width: 34%; min-width: 28; }
 #middle { width: 1fr; min-width: 24; }
 #right { width: 40%; min-width: 24; }
 Screen.compact-panes #left { width: 34fr; }
-Screen.compact-panes #middle { width: 26fr; }
+Screen.compact-panes #middle { width: 26fr; min-width: 20; }
 Screen.compact-panes #right { width: 40fr; }
 .divider { width: 1; height: 1fr; background: $panel-lighten-2; pointer: ew-resize; }
 .divider.horizontal { width: 1fr; height: 1; pointer: ns-resize; }
@@ -18,7 +19,8 @@ Screen.compact-panes #right { width: 40fr; }
 .divider.dragging { background: $accent; }
 #tabs { height: 1fr; }
 #tabs Tabs { background: $panel; }
-#tabs ContentTab { padding: 0 0 0 1; background: $panel; color: $foreground 75%; }
+#tabs ContentTab { padding: 0 1; margin-right: 1; background: $panel; color: $foreground 75%; }
+#tabs ContentTab:last-of-type { margin-right: 0; }
 #tabs ContentTab:hover { color: $foreground; }
 #tabs ContentTab.-active { color: $foreground; text-style: bold; }
 #tabs ContentTab:focus { background: $primary 55%; color: $foreground; text-style: bold; }

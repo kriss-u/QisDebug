@@ -668,10 +668,10 @@ def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> N
         await pilot.press("tab")
         assert tabs.active == "findings" and app.focused is tabs.get_tab("coverage")
         await pilot.hover(tabs.get_tab("runs"))
-        for name in ("findings", "coverage", "runs"):
-            tab = tabs.get_tab(name)
+        buttons = [tabs.get_tab(name) for name in ("findings", "coverage", "runs")]
+        for tab in buttons:
             background = app.screen.get_style_at(tab.region.x + 1, tab.region.y).bgcolor
-            assert (background != tab_bar.rich_style.bgcolor) == (name == "coverage")
+            assert (background != tab_bar.rich_style.bgcolor) == (tab is app.focused)
         assert tab_bar.styles.background == bar_background
         await pilot.press("enter")
         await _settle(app, pilot)
@@ -693,11 +693,15 @@ def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> N
         assert app.focused is app.query_one("#copy-state")
         await pilot.press("escape")
         assert app.focused is None
-        await pilot.resize_terminal(84, 34)
+        await pilot.resize_terminal(74, 34)
         await pilot.press("tab", "tab", "tab")
-        runs_tab = tabs.get_tab("runs")
-        assert app.focused is runs_tab
-        assert runs_tab.region.right <= app.query_one("#left").region.right
+        assert app.focused is buttons[-1]
+        assert buttons[-1].region.right <= app.query_one("#left").region.right
+        for before, after in zip(buttons, buttons[1:]):
+            gap = before.region.right
+            assert after.region.x == gap + 1
+            background = app.screen.get_style_at(gap, before.region.y).bgcolor
+            assert background == tab_bar.rich_style.bgcolor
         for control in ("#copy-circuit", "#copy-state"):
             assert app.screen.can_view_entire(app.query_one(control))
 

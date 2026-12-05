@@ -52,12 +52,19 @@ def wait_for_color_mode(mode):
     raise AssertionError(f"Color mode {mode} was not saved")
 
 def choose_color_mode(window, mode):
-    window.evaluate_js(f'''(() => {{
-        const mode = document.querySelector('.color-mode select');
-        mode.value = '{mode}';
-        mode.dispatchEvent(new Event('change', {{bubbles: true}}));
-    }})()''')
+    if mode == "dark":
+        press_choice(window, "#color-mode", "End")
+        wait(window, "document.querySelector('#color-mode').getAttribute('aria-expanded') === 'true'")
+        press_choice(window, "#color-mode", "Enter")
+    else:
+        window.evaluate_js("document.querySelector('#color-mode').click()")
+        window.evaluate_js(f'''[...document.querySelectorAll('.color-mode [role=option]')]
+            .find(option => option.querySelector('.choice-value').textContent.toLowerCase() === '{mode}').click()''')
     wait_for_color_mode(mode)
+
+def press_choice(window, selector, key):
+    window.evaluate_js(f'''document.querySelector('{selector}').dispatchEvent(
+        new KeyboardEvent('keydown', {{key: '{key}', bubbles: true, cancelable: true}}))''')
 
 def press(window, key):
     window.evaluate_js(f"window.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}'}}))")
@@ -107,7 +114,13 @@ def drive(window):
         "[...document.querySelectorAll('.finding .next-step, .finding .next-step code')].map(el => getComputedStyle(el).fontWeight)"
     )
     out["has_footer"] = window.evaluate_js("!!document.querySelector('footer')")
-    out["circuit_names"] = window.evaluate_js("[...document.querySelectorAll('.circuit-head option')].map(o => o.text)")
+    out["circuit_names"] = window.evaluate_js(
+        "[...document.querySelectorAll('.circuit-head [role=option] .choice-value')].map(o => o.textContent)"
+    )
+    press_choice(window, "#circuit-select", "ArrowDown")
+    wait(window, "!document.querySelector('#circuit-select-options').hidden")
+    press_choice(window, "#circuit-select", "Escape")
+    out["circuit_menu_dismissed"] = window.evaluate_js("document.querySelector('#circuit-select-options').hidden")
     out["source_markers"] = window.evaluate_js(r'''[
         !!document.querySelector('[data-line="10"] .number .source-marker.instruction'),
         !!document.querySelector('[data-line="17"] .number .source-marker.measurement'),
@@ -481,6 +494,7 @@ class Seen(BaseModel):
     next_step_weights: list[str]
     has_footer: bool
     circuit_names: list[str]
+    circuit_menu_dismissed: bool
     source_markers: list[bool]
     gutter_aligned: bool
     finding_collapsed: bool
@@ -555,7 +569,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.source_header == "Source"
     assert seen.finding_location == "Go to line 16" and seen.finding_jump
     assert seen.finding_severity == "Problem"
-    assert seen.finding_collapsed and not seen.has_footer
+    assert seen.finding_collapsed and not seen.has_footer and seen.circuit_menu_dismissed
     assert "Keyboard shortcuts" in seen.shortcuts and "Step through instructions" in seen.shortcuts
     _check_circuit_names(buggy, seen.circuit_names)
     assert seen.next_step_weights == ["400", "400"]

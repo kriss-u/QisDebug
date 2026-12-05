@@ -10,10 +10,12 @@ import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
 import { basename, compareRules, formatted, Location, Qubit, qubitLabels, SourceLink, sourceLocation } from "./format.js";
 import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
+import { Select } from "./select.js";
 import { StatePane } from "./state.js";
 
 const html = htm.bind(h);
 const WATCH_MS = 3000;
+const COLOR_MODES = ["System", "Light", "Dark"].map((label) => ({ label, value: label.toLowerCase() }));
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 document.documentElement.dataset.color = systemDark.matches ? "dark" : "light";
 
@@ -158,13 +160,9 @@ function Header({ ov, busy, onRerun, colorMode, onColorMode }) {
         : html`<span class="run-verdict"><${Verdict} analysis=${ov.analysis.state} problems=${ov.problems} warnings=${ov.warnings} ignored=${ov.ignored} /></span>`}
       <button class="rerun" disabled=${busy || !ov.can_rerun} title=${ov.rerun_refused || "run the script again with qisdebug run"}
               onClick=${onRerun}>${busy ? "Running…" : "Rerun"}</button>
-      <label class="color-mode">Color mode
-        <select value=${colorMode} onChange=${(event) => onColorMode(event.currentTarget.value)}>
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
+      <div class="color-mode"><span>Color mode</span>
+        <${Select} id="color-mode" label="Color mode" value=${colorMode} options=${COLOR_MODES} onChange=${onColorMode} />
+      </div>
       <${Shortcuts} />
     </header>`;
 }
@@ -797,7 +795,7 @@ function App({ api, preference }) {
   useLayoutEffect(() => {
     const onKey = (event) => {
       if (comparing || document.querySelector(".shortcut-dialog[open]") || !cursor || !view || view.error
-          || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+          || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
       if (event.key === "Escape" && full) { setFull(false); return; }
       if (event.key === "F" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
@@ -950,13 +948,10 @@ function App({ api, preference }) {
       <${Splitter} onDrag=${dragRight} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <section class="right">
         <div class="circuit-head">
-          <select aria-label="Circuit" disabled=${programs.length === 0} value=${cursor?.program || ""} onChange=${(e) => {
-                    moveTo(e.target.value, programs.find((p) => p.id === e.target.value).ops);
-                    e.target.blur();
-                  }}>
-            ${programs.length === 0 && html`<option value="">No circuits recorded</option>`}
-            ${programs.map((p) => html`<option value=${p.id}>${circuitLabels.get(p.id)}</option>`)}
-          </select>
+          <${Select} id="circuit-select" label="Circuit" value=${cursor?.program}
+                     options=${programs.map((p) => ({ value: p.id, label: circuitLabels.get(p.id) }))}
+                     placeholder=${programs.length ? "Choose a circuit" : "No circuits recorded"}
+                     onChange=${(id) => moveTo(id, programs.find((p) => p.id === id).ops)} />
           <${FoldAllButton} allFolded=${allFolded} disabled=${!groupCount} onClick=${toggleAllGroups} />
           <${CopyButton} title="Copy the circuit up to the cursor as an image (Qiskit's drawing)" disabled=${!cursor}
                          onCopy=${() => copied(api.copy("circuit", cursor.program, cursor.upto))} />

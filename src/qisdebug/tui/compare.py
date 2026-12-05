@@ -45,7 +45,7 @@ def outcomes(side: comparison.Side) -> Text:
         filled = round(probability * BAR_WIDTH)
         text.append(f"{key}  ")
         text.append("█" * filled, style="cyan")
-        text.append("·" * (BAR_WIDTH - filled), style="dim")
+        text.append("░" * (BAR_WIDTH - filled), style="dim")
         text.append(f" {probability:.3f}\n")
     return text
 

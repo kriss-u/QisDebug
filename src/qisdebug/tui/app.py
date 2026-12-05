@@ -452,8 +452,9 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         else:
             self._mark_source()
         self._draw_circuit()
+        files = self.shown.overview.files if self.shown.overview else []
         self.query_one("#status", Static).update(
-            views.status(view.program.name or view.program.id, upto, view.ops, line)
+            views.status(upto, view.ops, line, len(files) > 1)
         )
         self.shown.state = None
         self.query_one("#state", Static).update(views.state(None))
@@ -513,20 +514,14 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 ),
             )
             pane.show([row.copy() for row in self.pane.window.rows], pinned=2)
-        circuits = [p for p in self.shown.overview.programs if p.ops > 0]
-        number = next((i for i, p in enumerate(circuits) if p.id == program), 0) + 1
-        head = Text.assemble(
-            (f"circuit {number}/{len(circuits)}: ", "dim"), (view.program.name or program, "bold")
+        name = view.program.name or program
+        duplicate = any(
+            p.id != program and p.ops > 0 and (p.name or p.id) == name
+            for p in self.shown.overview.programs
         )
-        summary = next((p for p in circuits if p.id == program), None)
-        if summary is not None:
-            executed = ", executed" if summary.executed else ""
-            transpiled = ", transpiled" if summary.transpiled else ""
-            head.append(f" ({summary.num_qubits} qubits, {summary.ops} ops{transpiled}{executed})")
+        head = Text(f"{name} ({program})" if duplicate else name, style="bold")
         if self.pane.qiskit_text:
-            head.append("  · Qiskit's drawing (d: back)", style="dim")
-        if self.pane.zoomed:
-            head.append("  · Shift+arrows or the wheel scroll · z or Esc: back", style="dim")
+            head.append("  Qiskit's drawing", style="dim")
         head.append("  ")
         head.append_text(views.copy_link("circuit"))
         self.query_one("#circuit-head", Static).update(head)

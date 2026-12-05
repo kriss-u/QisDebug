@@ -369,13 +369,17 @@ def state(view: StateView | None, program: Program | None = None) -> Table | Tex
     return table
 
 
-def status(name: str, upto: int, ops: list[OpView], line: str | None = None) -> str:
+def status(
+    upto: int, ops: list[OpView], line: str | None = None, show_file: bool = False
+) -> str:
     """Return the status line: where the cursor is, and the instruction or finding line there."""
+    progress = f"After {upto} of {len(ops)} instructions"
     current = ops[upto - 1] if upto > 0 else None
-    tail = ""
-    if current is not None:
-        where = f"at {current.at}" if current.at else "(made by the transpiler)"
-        tail = f" · last: {current.name} {where}"
-    if line is not None:
-        tail = f" · at {line}, which added nothing to this circuit"
-    return f"{name}: after {upto} of {len(ops)} instructions{tail}"
+    at = line or (current.at if current else None)
+    if at:
+        file, _, number = at.rpartition(":")
+        if number.isdigit():
+            return f"{progress}  |  {source_label(file, int(number), show_file)}"
+    if current is not None and at is None:
+        return f"{progress}  |  transpiled instruction"
+    return progress

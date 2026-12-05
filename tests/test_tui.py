@@ -294,13 +294,13 @@ def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:
     assert "Problem  S1  Line 16" in seen["findings"]
     assert seen["finding_line"] == "16"
     assert seen["severities"] == "{16: 'problem'}"
-    assert "after 0 of 2 instructions" in seen["home"]
+    assert "After 0 of 2 instructions" in seen["home"]
     assert seen["lines"] == "10 11 16 17 17"
-    assert "at buggy.py:16, which added nothing" in seen["down"]
-    assert "after 1 of 2 instructions" in seen["right"]
+    assert "line 16" in seen["down"]
+    assert "After 1 of 2 instructions" in seen["right"]
     stops = query.program(query.load(runs["buggy"])[1], app_program(runs["buggy"])).stops
     assert [(s.finding, s.at, s.upto) for s in stops] == [("S1-1", "buggy.py:16", 0)]
-    assert "after 2 of 2 instructions" in seen["end"]
+    assert "After 2 of 2 instructions" in seen["end"]
     assert "measures or resets" in seen["state"]
     assert seen["circuit"].count("╩") == 2 and "c /2" in seen["circuit"]
 
@@ -521,7 +521,7 @@ def test_coverage_lists_checks_and_goes_to_their_lines(runs: dict[str, Path]) ->
     assert "S1  Unused derived circuit" in seen["rows"] and "E1  Your assertions" in seen["rows"]
     assert "n/a: no assertions in this run" in seen["rows"]
     assert "never used" in seen["explained"] and "Status: problem" in seen["explained"]
-    assert seen["selected"] == "S1-1" and "at buggy.py:16" in seen["status"]
+    assert seen["selected"] == "S1-1" and "line 16" in seen["status"]
     assert seen["shared"].count("Go to line 17") == 2
 
 
@@ -723,7 +723,7 @@ def test_transpiled_circuits_can_be_stepped_through(tmp_path: Path) -> None:
     run = query.load(run_path)[1]
     view = query.program(run, transpiled[0].id)
     assert len(view.ops) == transpiled[0].ops and all(op.at is None for op in view.ops)
-    assert views.status("isa", 1, view.ops).endswith("(made by the transpiler)")
+    assert views.status(1, view.ops).endswith("transpiled instruction")
     assert query.state(run, transpiled[0].id, len(view.ops)).top
 
 

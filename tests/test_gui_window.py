@@ -100,7 +100,8 @@ def drive(window):
     out["findings"] = window.evaluate_js("[...document.querySelectorAll('.finding .check-id')].map(e => e.innerText)")
     out["finding_line"] = window.evaluate_js("document.querySelector('.line.finding-line')?.dataset.line")
     out["source_header"] = window.evaluate_js("document.querySelector('.source-head strong').innerText")
-    out["finding_location"] = window.evaluate_js("document.querySelector('.finding .line-reference').innerText.trim()")
+    finding_link = "document.querySelector('.finding-meta .location-action')"
+    out["finding_location"] = window.evaluate_js(f"{finding_link}.innerText.trim()")
     out["finding_severity"] = window.evaluate_js("document.querySelector('.finding-severity').innerText")
     out["next_step_weights"] = window.evaluate_js(
         "[...document.querySelectorAll('.finding .next-step, .finding .next-step code')].map(el => getComputedStyle(el).fontWeight)"
@@ -125,6 +126,23 @@ def drive(window):
     })()''')
     window.evaluate_js("document.querySelector('.finding-toggle').click()")
     out["finding_collapsed"] = window.evaluate_js("document.querySelector('.finding-toggle').getAttribute('aria-expanded') === 'false'")
+    window.evaluate_js('''(() => {
+        const code = document.querySelector('.source .code');
+        code.style.maxHeight = '80px';
+        code.scrollTop = 0;
+    })()''')
+    finding_visible = '''(() => {
+        const code = document.querySelector('.source .code').getBoundingClientRect();
+        const row = document.querySelector('.line.finding-line').getBoundingClientRect();
+        return row.top >= code.top && row.bottom <= code.bottom;
+    })()'''
+    offscreen = not window.evaluate_js(finding_visible)
+    window.evaluate_js(f"{finding_link}.click()")
+    wait(window, finding_visible)
+    out["finding_jump"] = offscreen and window.evaluate_js(finding_visible) and window.evaluate_js(
+        "document.querySelector('.finding-toggle').getAttribute('aria-expanded') === 'false'"
+    )
+    window.evaluate_js("document.querySelector('.source .code').style.maxHeight = ''")
     window.evaluate_js("document.querySelector('.finding-toggle').click()")
     window.evaluate_js("document.querySelector('.shortcut-help').click()")
     out["shortcuts"] = window.evaluate_js("document.querySelector('.shortcut-dialog').open && document.querySelector('.shortcut-dialog').innerText")
@@ -392,6 +410,7 @@ class Seen(BaseModel):
     shaded: list[str]
     source_header: str
     finding_location: str
+    finding_jump: bool
     finding_severity: str
     next_step_weights: list[str]
     has_footer: bool
@@ -465,7 +484,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.finding_line_selection
     assert seen.shaded == ["16"]
     assert seen.source_header == "Source"
-    assert seen.finding_location == "Line 16"
+    assert seen.finding_location == "Go to line 16" and seen.finding_jump
     assert seen.finding_severity == "Problem"
     assert seen.finding_collapsed and not seen.has_footer
     assert "Keyboard shortcuts" in seen.shortcuts and "Step through instructions" in seen.shortcuts

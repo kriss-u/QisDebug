@@ -169,7 +169,7 @@ function Header({ ov, busy, onRerun, colorMode, onColorMode }) {
     </header>`;
 }
 
-function FindingCard({ finding, selected, expanded, showFile, labels, onToggle, onSource, onCompare, onCopy }) {
+function FindingCard({ finding, selected, expanded, showFile, labels, onToggle, onLocate, onSource, onCompare, onCopy }) {
   const context = { file: finding.at?.file, onGo: onSource, qubits: labels };
   const evidence = Object.entries(finding.evidence)
     .filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0));
@@ -179,15 +179,13 @@ function FindingCard({ finding, selected, expanded, showFile, labels, onToggle, 
         <button class="finding-toggle" aria-expanded=${expanded} aria-controls=${`detail-${finding.id}`}
                 onClick=${() => onToggle(finding)}>
           <span class="disclosure-chevron" aria-hidden="true"></span>
-          <span class="finding-heading">
-            <span class="check-title">${formatted(finding.title, showFile, { qubits: labels })}</span>
-            <span class="finding-meta">
-              <span class="finding-severity">${finding.severity === "warning" ? "Warning" : "Problem"}</span>
-              <${Location} at=${finding.at} showFile=${showFile} />
-            </span>
-          </span>
+          <span class="check-title">${formatted(finding.title, showFile, { qubits: labels })}</span>
         </button>
         <${CopyButton} title="Copy the finding as text" onCopy=${() => onCopy(finding.id)} />
+      </div>
+      <div class="finding-meta">
+        <span class="finding-severity">${finding.severity === "warning" ? "Warning" : "Problem"}</span>
+        <${SourceLink} at=${finding.at} showFile=${showFile} onGo=${() => onLocate(finding)} />
       </div>
       <p class="finding-message">${formatted(finding.message, showFile, context)}</p>
       <div class="finding-detail" id=${`detail-${finding.id}`} hidden=${!expanded}>
@@ -406,7 +404,8 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
     return () => { live = false; };
   }, [file, run]);
   useEffect(() => {
-    const row = body.current && body.current.querySelector(`[data-line="${focus}"]`);
+    if (!focus || focus.file !== text?.file) return;
+    const row = body.current?.querySelector(`[data-line="${focus.line}"]`);
     if (row) row.scrollIntoView({ block: "center" });
   }, [text, focus]);
   useEffect(() => {
@@ -653,6 +652,11 @@ function App({ api, preference }) {
     return cache.get(program);
   };
 
+  const showSource = ({ file, line }) => {
+    setFile(file);
+    setFocus({ file, line });
+  };
+
   // ``line`` puts the cursor on a finding's line at that point, rather
   // than on the line of the last instruction applied.
   const moveTo = (program, upto, line = null) => {
@@ -663,11 +667,8 @@ function App({ api, preference }) {
       const bounded = Math.max(0, Math.min(upto, v.ops.length));
       setCursor({ program, upto: bounded, line });
       const op = bounded > 0 ? v.ops[bounded - 1] : v.ops[0];
-      const at = line || (op && op.at);
-      if (at) {
-        setFile(at.slice(0, at.lastIndexOf(":")));
-        setFocus(lineNumber(at));
-      }
+      const location = sourceLocation(line || op?.at);
+      if (location) showSource(location);
     });
   };
 
@@ -679,16 +680,16 @@ function App({ api, preference }) {
     return () => { live = false; };
   }, [cursor && cursor.program, cursor && cursor.upto]);
 
-  const selectFinding = (finding) => {
+  const selectFinding = (finding, expand = true) => {
     setSelected(finding.id);
-    setExpanded(finding.id);
+    if (expand) setExpanded(finding.id);
     if (finding.target) {
       ensureView(finding.target.program).then((v) => {
         const stop = !v.error && v.stops.find((s) => s.finding === finding.id);
         if (stop) moveTo(v.program.id, stop.upto, stop.at);
       });
     }
-    if (finding.at) { setFile(finding.at.file); setFocus(finding.at.line); }
+    if (finding.at) showSource(finding.at);
   };
 
   // Go to a line a check examined: as a click in the source when the cursor
@@ -697,10 +698,9 @@ function App({ api, preference }) {
     const location = sourceLocation(at);
     if (!location) return;
     const { file: path, line } = location;
-    setFile(path);
-    setFocus(line);
     const here = ov.findings.find((f) => f.at && f.at.file === path && f.at.line === line);
     if (here) { selectFinding(here); return; }
+    showSource(location);
     api.ops_at(at).then((reply) => {
       if (reply.chosen) moveTo(reply.chosen.program, reply.chosen.op_end + 1);
       else setShown({ file: path, line });
@@ -888,7 +888,8 @@ function App({ api, preference }) {
                   <li class="group-heading">${ov.group_titles[f.group] || f.group}</li>`}
                 <${FindingCard} key=${f.id} finding=${f} selected=${f.id === selected} expanded=${f.id === expanded} showFile=${showFile}
                                 labels=${f.target?.compared_with ? undefined : qubitsByProgram.get(f.target?.program)}
-                                onToggle=${(item) => item.id === expanded ? setExpanded(null) : selectFinding(item)} onSource=${goTo}
+                                onToggle=${(item) => item.id === expanded ? setExpanded(null) : selectFinding(item)}
+                                onLocate=${(item) => selectFinding(item, false)} onSource=${goTo}
                                 onCompare=${setComparing} onCopy=${(id) => copied(api.copy("finding", id))} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} showFile=${showFile} onGo=${goTo} />`}
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff}

@@ -248,12 +248,22 @@ main {
 }
 main > * { min-width: 0; min-height: 0; }
 .splitter { position: relative; z-index: 2; touch-action: none; }
-.splitter::after { content: ""; position: absolute; background: var(--line); transition: background 0.12s; }
+.splitter::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+  border-radius: 2px;
+  pointer-events: none;
+  transition: background 0.12s, box-shadow 0.12s;
+}
 .splitter.cols { cursor: col-resize; }
-.splitter.cols::after { top: 0; bottom: 0; left: 2px; width: 1px; }
+.splitter.cols::after { top: 4px; bottom: 4px; left: 2px; width: 2px; }
 .splitter.rows { cursor: row-resize; height: 6px; flex: none; }
-.splitter.rows::after { left: 0; right: 0; top: 2px; height: 1px; }
-.splitter:hover::after, .splitter:active::after { background: var(--faint); }
+.splitter.rows::after { left: 4px; right: 4px; top: 2px; height: 2px; }
+.splitter:hover::after, .splitter.dragging::after {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
 body.resizing-cols, body.resizing-cols * { cursor: col-resize !important; user-select: none; }
 body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-select: none; }
 

@@ -71,6 +71,7 @@ function Shortcuts() {
 // the button is released; double-clicking puts the panes back.
 function Splitter({ rows, onDrag, onReset }) {
   const start = (event) => {
+    if (event.button !== 0) return;
     event.preventDefault();
     const bar = event.currentTarget;
     try {
@@ -84,15 +85,19 @@ function Splitter({ rows, onDrag, onReset }) {
     // the pointer runs ahead of the bar.
     const dragging = rows ? "resizing-rows" : "resizing-cols";
     document.body.classList.add(dragging);
+    bar.classList.add("dragging");
     const stop = () => {
       document.body.classList.remove(dragging);
+      bar.classList.remove("dragging");
       bar.removeEventListener("pointermove", move);
       bar.removeEventListener("pointerup", stop);
       bar.removeEventListener("pointercancel", stop);
+      bar.removeEventListener("lostpointercapture", stop);
     };
     bar.addEventListener("pointermove", move);
     bar.addEventListener("pointerup", stop);
     bar.addEventListener("pointercancel", stop);
+    bar.addEventListener("lostpointercapture", stop);
   };
   return html`<div class=${`splitter ${rows ? "rows" : "cols"}`} onPointerDown=${start} onDblClick=${onReset}
                    title="Drag to resize; double-click to reset" />`;

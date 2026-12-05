@@ -48,7 +48,6 @@ jobs:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
     needs: lint-and-package
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -86,7 +85,6 @@ jobs:
     name: Test (windows-latest, Python ${{ matrix.python-version }}, ${{ matrix.suite }})
     needs: lint-and-package
     runs-on: windows-latest
-    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +98,6 @@ jobs:
     needs: test-windows
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:

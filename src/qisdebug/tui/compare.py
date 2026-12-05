@@ -119,7 +119,7 @@ class ComparisonScreen(Screen[None]):
                         yield Static("", id=f"{name}-text")
                 if name == "before":
                     yield Static("", classes="compare-divider")
-        yield QuickActions((("?", "Shortcuts", "screen.shortcuts"),))
+        yield QuickActions((), (("?", "Shortcuts", "screen.shortcuts"),))
 
     def on_mount(self) -> None:
         """Read the comparison."""

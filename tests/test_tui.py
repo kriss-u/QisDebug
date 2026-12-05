@@ -335,11 +335,18 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
 
     async def steps(pilot: Pilot[None]) -> None:
         before = app.shown.cursor
-        footer = _text(app, "#quick-actions").replace("\u00a0", " ")
-        assert all(word in footer for word in (
-            "Shortcuts", "Commands", "Rerun", "Runs", "Tab", "Color mode", "[q] Quit",
-        ))
+        footer = _text(app, "#quick-actions")
+        actions = (
+            "Panes", "[<>-+] Resize", "Rerun", "Color mode", "[q] Quit", "Commands", "Shortcuts"
+        )
+        positions = [footer.index(action) for action in actions]
+        assert positions == sorted(positions)
+        assert "Runs" not in footer
         assert "Shortcuts" not in _text(app, "#top")
+        left = app.query_one("#left")
+        before_resize = left.region.width
+        await pilot.click("#quick-actions", offset=(footer.index(">") + 1, 0))
+        assert left.region.width == before_resize + 4
         await pilot.click("#quick-actions", offset=(footer.index("Shortcuts") + 2, 0))
         assert isinstance(app.screen, ShortcutsScreen)
         await pilot.press("escape")

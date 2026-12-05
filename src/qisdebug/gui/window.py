@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from importlib import import_module
 from pathlib import Path
 
 from .bridge import Bridge
@@ -15,10 +16,9 @@ TITLE = "QisDebug"
 def show(run_path: Path) -> None:
     """Open the window on ``run_path`` and block until it is closed."""
     if sys.platform == "darwin":
-        import Foundation  # type: ignore[import-not-found]
-
-        Foundation.NSProcessInfo.processInfo().setProcessName_(TITLE)
-        info = Foundation.NSBundle.mainBundle().infoDictionary()
+        foundation = import_module("Foundation")
+        foundation.NSProcessInfo.processInfo().setProcessName_(TITLE)
+        info = foundation.NSBundle.mainBundle().infoDictionary()
         info["CFBundleName"] = info["CFBundleDisplayName"] = TITLE
     # Bridge calls run on pywebview worker threads; matplotlib's default
     # backend on macOS refuses to start outside the main thread.

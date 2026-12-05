@@ -7,8 +7,8 @@ column is as early as the qubits it spans allow. Only the columns that fit
 the given width are drawn, chosen so the cursor's column is visible.
 
 Each qubit takes three rows, so a gate is a box around its label (the
-box's top, the wire through its middle, its bottom); controls, targets of a
-CX, swaps and barriers are single marks on the wire. Instructions already
+box's top, the wire through its middle, its bottom); controls, swaps and
+barriers are single marks on the wire. Instructions already
 applied are drawn normally and later ones are dimmed. The instruction at
 the cursor and instructions a finding points at have a colored background
 covering their boxes and any connecting lines.
@@ -63,10 +63,9 @@ FINDING_FILL = {
     "warning": Style(color="#ffffff", bgcolor="#86560c", bold=True, dim=False),
 }
 ROWS_PER_QUBIT = 3
-XOR_TARGET = "⨁"
-CONTROL_MARK = "●"
+CONTROL_MARK = "•"
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
-MARKS = frozenset({CONTROL_MARK, XOR_TARGET, "×", "░"})
+MARKS = frozenset({CONTROL_MARK, "×", "░"})
 FOLD = "▒"
 
 
@@ -116,7 +115,7 @@ def _controlled(op: OpView, controls: int, bindings: Bindings) -> dict[int, str]
         base = op.name.lstrip("cm")
     for q in op.qubits[controls:]:
         if base in NOT_TARGETS:
-            drawn[q] = XOR_TARGET
+            drawn[q] = "X"
         elif base == "z" and not op.params:
             drawn[q] = CONTROL_MARK
         else:
@@ -450,8 +449,7 @@ def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: st
         _put(bottom, edges[1], width, " ", (style, ""))
     else:
         if mark is not None:
-            glyph_style = f"{style} bold".strip() if mark == XOR_TARGET else style
-            _put(wire, mark, width, WIRE, (glyph_style, style))
+            _put(wire, mark, width, WIRE, (style, style))
         elif up and down:
             _put(wire, "╫" if double else "┼", width, WIRE, (style, style))
         else:

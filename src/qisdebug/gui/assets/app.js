@@ -160,8 +160,11 @@ function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource
                 onClick=${() => onToggle(finding)}>
           <span class="disclosure-chevron" aria-hidden="true"></span>
           <span class="finding-heading">
-            <span class="check-title"><span class="sr-only">${finding.severity} </span>${formatted(finding.title, showFile)}</span>
-            <${Location} at=${finding.at} showFile=${showFile} />
+            <span class="check-title">${formatted(finding.title, showFile)}</span>
+            <span class="finding-meta">
+              <span class="finding-severity">${finding.severity === "warning" ? "Warning" : "Problem"}</span>
+              <${Location} at=${finding.at} showFile=${showFile} />
+            </span>
           </span>
         </button>
         <${CopyButton} title="Copy the finding as text" onCopy=${() => onCopy(finding.id)} />

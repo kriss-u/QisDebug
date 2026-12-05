@@ -109,7 +109,6 @@ a:hover { text-decoration: underline; }
 .bad { color: var(--problem); }
 .good { color: var(--good); }
 .spacer { flex: 1; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .loading { padding: 3em; color: var(--muted); text-align: center; }
 h4 { margin: 16px 0 6px; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
 
@@ -349,6 +348,8 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
 }
 [aria-expanded="true"] > .disclosure-chevron::before { transform: translateY(-2px) rotate(45deg); }
 .finding-heading { display: grid; gap: 3px; min-width: 0; }
+.finding-meta { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: center; }
+.finding-severity { color: var(--finding-color, var(--fg)); font-size: 11.5px; font-weight: 600; }
 .finding-head .check-title { font-size: 13.5px; font-weight: 550; }
 .finding .finding-message { margin: 7px 4px 0 30px; overflow-wrap: anywhere; }
 .rule { font-weight: 700; font-size: 12.5px; }

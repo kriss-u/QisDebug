@@ -14,9 +14,10 @@ Button.toolbar-action:hover { border: solid $primary; background: $primary 30%; 
 .divider:hover { background: $panel-lighten-3; }
 .divider.dragging { background: $accent; }
 #tabs { height: 1fr; }
-#tabs ContentTab { background: $panel; color: $foreground 75%; }
+#tabs ContentTab { padding: 0 0 0 1; background: $panel; color: $foreground 75%; }
 #tabs ContentTab:hover { background: $primary 16%; color: $foreground; }
 #tabs ContentTab.-active { background: $primary 36%; color: $foreground; text-style: bold; }
+#tabs ContentTab:focus { background: $primary 55%; color: $foreground; text-style: bold underline; }
 #tabs Underline > .underline--bar { color: $primary; background: $panel; }
 #finding-list { height: 1fr; min-height: 4; }
 #detail-box { height: 1fr; padding: 0 1; }

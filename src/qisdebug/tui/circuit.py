@@ -144,6 +144,7 @@ class SteppingCircuitView(CircuitView):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("up", f"scroll_rows(-{ROWS_PER_QUBIT})", show=False),
         Binding("down", f"scroll_rows({ROWS_PER_QUBIT})", show=False),
+        Binding("enter", "app.copy_pane('circuit')", "Copy circuit", show=False),
     ]
 
     def focus_on_click(self) -> bool:

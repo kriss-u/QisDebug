@@ -17,9 +17,9 @@ from textual.widgets import Button, Label, Static
 
 SHORTCUT_GROUPS = (
     ("Panes", (
-        ("Tab / Shift+Tab", "Next or previous pane"),
+        ("Tab / Shift+Tab", "Next or previous control"),
         ("1 / 2 / 3", "Findings, Coverage, or Runs"),
-        ("Enter", "Open the highlighted list item"),
+        ("Enter", "Open a tab or list item, or copy the circuit or state"),
         ("Esc", "Return the arrow keys to the debugger cursor"),
         ("< / > / - / +", "Resize the panes"),
         ("0", "Reset pane sizes"),
@@ -52,7 +52,7 @@ SHORTCUT_GROUPS = (
 
 FooterAction = tuple[str, str, str | None]
 PANE_ACTIONS = (
-    ("Tab", "Panes", "app.tab_key(1)"),
+    ("Tab", "Next control", "app.tab_key(1)"),
     ("<>-+", "Resize", None),
     ("f", "Fold/unfold", "app.fold"),
     ("r", "Rerun", "app.rerun"),

@@ -1,17 +1,19 @@
 """The source pane: the script's lines, with the cursor's line and findings' lines marked.
 
-It draws one line at a time, so long files stay fast. The mouse wheel and
-the focused pane's arrow keys scroll it. Clicking a line that added
-instructions or has a finding moves the cursor there.
+It draws one line at a time, so long files stay fast. The wheel scrolls
+the file. The arrow keys and a click on an actionable line move the cursor.
 """
 
 from __future__ import annotations
+
+from typing import ClassVar
 
 from pydantic import BaseModel, Field
 from rich.segment import Segment
 from rich.style import Style
 from rich.syntax import Syntax
 from rich.text import Text
+from textual.binding import Binding, BindingType
 from textual.events import Click
 from textual.geometry import Size
 from textual.message import Message
@@ -49,11 +51,15 @@ class Marks(BaseModel):
 class SourceView(ScrollView):
     """A source file with a gutter, drawn a line at a time so long files stay fast.
 
-    Use Tab to focus the pane for keyboard scrolling. Clicking a line can
+    Use Tab to focus the pane for keyboard navigation. Clicking a line can
     move the debugger cursor without changing the pane's keyboard focus.
     """
 
     can_focus = True
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("up", "app.line(-1)", "Previous source line", show=False),
+        Binding("down", "app.line(1)", "Next source line", show=False),
+    ]
 
     def focus_on_click(self) -> bool:
         return False

@@ -20,7 +20,7 @@ from _helpers import CORPUS, record_script, unanalysed_copy
 from rich.console import Console
 from textual.geometry import Region
 from textual.pilot import Pilot
-from textual.widgets import OptionList, Static
+from textual.widgets import OptionList, Static, TabbedContent
 from textual.worker import WorkerCancelled
 
 from qisdebug import tui
@@ -337,7 +337,7 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
         before = app.shown.cursor
         footer = _text(app, "#quick-actions")
         actions = (
-            "Panes", "[<>-+] Resize", "[f] Fold/unfold", "Rerun",
+            "Next control", "[<>-+] Resize", "[f] Fold/unfold", "Rerun",
             "Color mode", "[q] Quit", "Commands", "Shortcuts",
         )
         positions = [footer.index(action) for action in actions]
@@ -623,49 +623,48 @@ def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> No
     assert swept == {0: "ry(theta (4 values))"}
 
 
-def test_tab_cycles_keyboard_focus_through_each_pane(runs: dict[str, Path]) -> None:
-    """Tab visits all four panes, Shift+Tab reverses, and Escape releases focus."""
+def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> None:
+    """Tab visits the actions in reading order and Shift+Tab goes back."""
     app = QisDebugApp(runs["buggy"])
-    focus: list[str | None] = []
-
-    def note() -> None:
-        focus.append(app.focused.id if app.focused else None)
 
     async def steps(pilot: Pilot[None]) -> None:
+        tabs = app.query_one("#tabs", TabbedContent)
         await pilot.click("#finding-list", offset=(5, 2))
         await _settle(app, pilot)
-        note()
+        assert app.focused is None
         await pilot.click("#tabs Tab#--content-tab-coverage")
         await _settle(app, pilot)
-        note()
-        await pilot.press("tab")
-        await _settle(app, pilot)
-        note()
-        listed = app.query_one("#coverage-list", OptionList)
-        listed.highlighted = listed.get_option_index("check:S1")
-        await pilot.press("enter")
-        listed.highlighted = listed.get_option_index("at:S1|buggy.py:16")
-        await pilot.press("enter")
-        await _settle(app, pilot)
-        note()
+        assert app.focused is None
         await pilot.press("1", "tab")
+        assert app.focused is tabs.get_tab("findings")
+        await pilot.press("tab")
+        assert tabs.active == "findings" and app.focused is tabs.get_tab("coverage")
+        await pilot.press("enter")
         await _settle(app, pilot)
-        note()
-        for key in ("tab", "tab", "tab", "tab", "shift+tab", "shift+tab"):
-            await pilot.press(key)
-            note()
-        await pilot.press("right")
+        assert app.focused is app.query_one("#coverage-list")
+        await pilot.press("tab")
+        assert app.focused is tabs.get_tab("runs")
+        assert tabs.active == "coverage"
+        await pilot.press("tab", "up")
         await _settle(app, pilot)
-        assert app.shown.cursor is not None and app.shown.cursor.upto == 1
+        source = app.query_one("#source", SourceView)
+        assert app.focused is source and source.marks.cursor == 11
+        for name in ("circuit", "copy-circuit", "state-box", "copy-state"):
+            await pilot.press("tab")
+            assert app.focused is app.query_one(f"#{name}")
+        await pilot.press("tab")
+        assert app.focused is tabs.get_tab("findings")
+        await pilot.press("shift+tab")
+        assert app.focused is app.query_one("#copy-state")
         await pilot.press("escape")
-        await _settle(app, pilot)
-        note()
+        assert app.focused is None
+        await pilot.resize_terminal(84, 34)
+        await pilot.press("tab", "tab", "tab")
+        runs_tab = tabs.get_tab("runs")
+        assert app.focused is runs_tab
+        assert runs_tab.region.right <= app.query_one("#left").region.right
 
     _drive(app, steps)
-    assert focus == [
-        None, None, "coverage-list", None, "finding-list",
-        "source", "circuit", "state-box", "finding-list", "state-box", "circuit", None,
-    ]
 
 
 def test_d_shows_qiskits_own_text_drawing(runs: dict[str, Path]) -> None:
@@ -769,7 +768,7 @@ def test_b_in_the_runs_tab_makes_a_run_the_baseline(
 
     async def steps(pilot: Pilot[None]) -> None:
         seen["before"] = "\n".join(_options(app.query_one("#finding-list", OptionList)))
-        await pilot.press("3", "tab")
+        await pilot.press("tab", "tab", "tab", "enter")
         await _settle(app, pilot)
         runs = app.query_one("#run-list", OptionList)
         runs.highlighted = next(
@@ -912,10 +911,11 @@ def test_copy_links_copy_the_circuit_state_and_finding(
 
     async def steps(pilot: Pilot[None]) -> None:
         assert all(not widget.allow_select for widget in app.query(panes.CopyAction))
-        await pilot.click("#copy-circuit", offset=(3, 0))
+        app.query_one("#circuit", CircuitView).focus()
+        await pilot.press("tab", "enter")
         await _settle(app, pilot)
         await pilot.click("#copy-finding", offset=(3, 0))
-        await pilot.click("#copy-state", offset=(3, 0))
+        await pilot.press("tab", "tab", "space")
         divider = app.query_one(".divider", panes.Divider)
         await pilot.mouse_down(divider)
         await pilot.hover("#source", offset=(20, 3))

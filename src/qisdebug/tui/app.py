@@ -6,7 +6,7 @@ cursor and the state after it. The same keys as the window move the cursor,
 and every piece of data comes from ``core.query`` and ``core.viewer``.
 
 Nothing has focus at start, so the arrow keys move the cursor. Tab cycles
-the lists, source, circuit and state. Escape gives the keys back to the cursor.
+through tab buttons, panes and copy controls. Escape restores cursor keys.
 Selecting text with the mouse copies it. Workers read and analyse the run
 and compute states while the screen keeps answering keys.
 """
@@ -25,9 +25,10 @@ from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
-from textual.events import Resize, TextSelected
+from textual.events import Click, Resize, TextSelected
 from textual.css.scalar import Scalar
-from textual.widgets import OptionList, Static, TabbedContent, TabPane, Tabs
+from textual.widget import Widget
+from textual.widgets import OptionList, Static, Tab, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
 from ..core import clipboard, drawings, query, runfile, viewer
@@ -47,11 +48,6 @@ from .source import SourceView
 
 WATCH_SECONDS = 3.0
 STATE_TOP_K = 16
-
-
-def tab_title(key: str, name: str) -> str:
-    """Return a tab's title with its keyboard shortcut."""
-    return f"[bold]{key}[/] {name}"
 
 
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
@@ -151,8 +147,9 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         Binding("0", "reset_panes", "reset pane sizes", show=False),
         Binding("t", "change_theme", "color mode"),
         Binding("question_mark", "show_shortcuts", "Keyboard shortcuts"),
-        Binding("tab", "tab_key(1)", "next pane", priority=True),
-        Binding("shift+tab", "tab_key(-1)", "previous pane", show=False, priority=True),
+        Binding("tab", "tab_key(1)", "next control", priority=True),
+        Binding("shift+tab", "tab_key(-1)", "previous control", show=False, priority=True),
+        Binding("enter,space", "enter_tab", "Open tab", show=False),
         Binding("escape", "release", "cursor keys", show=False),
         Binding("q", "quit", "quit"),
     ]
@@ -176,14 +173,14 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         with Horizontal(id="main"):
             with Vertical(id="left"):
                 with TabbedContent(id="tabs"):
-                    with TabPane(tab_title("1", "Findings"), id="findings"):
+                    with TabPane("Findings", id="findings"):
                         yield OptionList(id="finding-list")
                         with panes.Pane(id="detail-box"):
                             yield panes.CopyAction("finding")
                             yield Static("", id="detail")
-                    with TabPane(tab_title("2", "Coverage"), id="coverage"):
+                    with TabPane("Coverage", id="coverage"):
                         yield CoveragePane()
-                    with TabPane(tab_title("3", "Runs"), id="runs"):
+                    with TabPane("Runs", id="runs"):
                         yield RunsList(id="run-list")
                         with panes.Pane(id="comparison-box"):
                             yield Static(views.runs_hint(None), id="comparison")
@@ -207,14 +204,12 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         yield QuickActions()
 
     def on_mount(self) -> None:
-        """Read the run, then keep an eye out for newer runs of the same script.
-
-        The tab bars never take the keyboard (their ← → would switch tabs
-        instead of stepping); tabs switch with 1 2 3 or a click.
-        """
+        """Read the run, enable tab button focus, then watch for newer recordings."""
         restore_color_mode(self, self.path)
         for tabs in self.query(Tabs):
             tabs.can_focus = False
+        for tab in self.query("#tabs Tab"):
+            tab.can_focus = True
         self._load()
         self.set_interval(WATCH_SECONDS, self._poll_runs)
 
@@ -297,6 +292,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Disable (and hide) the main screen's keys while the comparison screen is open."""
         if isinstance(self.screen, ComparisonScreen):
             return action in ("quit", "command_palette")
+        if action == "enter_tab":
+            return isinstance(self.focused, Tab)
         return True
 
     def action_compare_sides(self) -> None:
@@ -774,6 +771,19 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.focused is not None and self.focused.id in TAB_LISTS.values():
             self.call_after_refresh(self._enter_list, tab)
 
+    @on(Click, "#tabs Tab")
+    def _clicked_tab(self) -> None:
+        self.set_focus(None)
+
+    def action_enter_tab(self) -> None:
+        """Open the focused tab button and enter its list."""
+        tabs = self.query_one("#tabs", TabbedContent)
+        for pane in TAB_LISTS:
+            if tabs.get_tab(pane) is self.focused:
+                tabs.active = pane
+                self.call_after_refresh(self._enter_list, pane)
+                break
+
     def action_release(self) -> None:
         """Return focus to the debugger cursor and close the enlarged circuit."""
         if self.pane.zoomed:
@@ -781,29 +791,28 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.set_focus(None)
 
     def action_tab_key(self, direction: int) -> None:
-        """Cycle keyboard focus between the lists, source, diagram and state."""
+        """Cycle keyboard focus through the visible main controls."""
+        drawing = [self.query_one("#circuit"), self.query_one("#copy-circuit")]
         if self.pane.zoomed:
+            panes.cycle_focus(drawing, self.focused, direction)
             return
-        active = self.query_one("#tabs", TabbedContent).active
-        order = (TAB_LISTS[active], "source", "circuit", "state-box")
-        current = self.focused.id if self.focused is not None else None
-        index = order.index(current) if current in order else (-1 if direction > 0 else 0)
-        next_pane = order[(index + direction) % len(order)]
-        if next_pane == order[0]:
-            self._enter_list(active)
-        else:
-            self.query_one(f"#{next_pane}").focus(scroll_visible=False)
+        tabs = self.query_one("#tabs", TabbedContent)
+        controls: list[Widget] = [tabs.get_tab(pane) for pane in TAB_LISTS]
+        if tabs.active == "findings":
+            controls.append(self.query_one("#copy-finding"))
+        source = self.query_one("#source", SourceView)
+        if source.file:
+            controls.append(source)
+        if self.shown.cursor:
+            controls.extend([*drawing, self.query_one("#state-box"), self.query_one("#copy-state")])
+        current = self.focused
+        if isinstance(current, OptionList):
+            current = tabs.get_tab(tabs.active)
+        panes.cycle_focus(controls, current, direction)
 
     def _enter_list(self, tab: str) -> None:
         """Give the arrow keys to ``tab``'s list, with an entry highlighted."""
-        listed = self.query_one(f"#{TAB_LISTS.get(tab, 'finding-list')}", OptionList)
-        if listed.highlighted is None:
-            enabled = (
-                i for i in range(listed.option_count) if not listed.get_option_at_index(i).disabled
-            )
-            first = next(enabled, None)
-            listed.highlighted = first
-        listed.focus()
+        panes.focus_list(self.query_one(f"#{TAB_LISTS[tab]}", OptionList))
 
     def action_rerun(self) -> None:
         """Run the script again and switch to the new run."""

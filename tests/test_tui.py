@@ -72,9 +72,10 @@ def test_stepping_matches_the_window() -> None:
     assert cursor.step_function(GROUPS, 2, 1) == 4
     assert cursor.step_function(GROUPS, 4, -1) == 2
     assert cursor.step_function(GROUPS, 5, 1) == 5
-    assert cursor.moved(OPS, GROUPS, 5, "next") == 5
-    assert cursor.moved(OPS, GROUPS, 0, "previous") == 0
-    assert cursor.moved(OPS, GROUPS, 3, "last") == 5
+    view = _view(OPS, GROUPS)
+    assert cursor.moved(view, 5, "next") == 5
+    assert cursor.moved(view, 0, "previous") == 0
+    assert cursor.moved(view, 3, "last") == 5
     assert cursor.split_at("dir/a.py:12") == ("dir/a.py", 12)
     assert cursor.split_at(None) is None
 
@@ -115,6 +116,31 @@ def test_layout_packs_within_groups_and_folds() -> None:
     folded = diagram.layout(_view(OPS, GROUPS), {1})
     expected = [([0, 1], None), ([2, 3], "entangle"), ([4], None)]
     assert [(c.ops, c.folded) for c in folded] == expected
+
+
+def test_arrows_move_between_visible_circuit_items(tmp_path: Path) -> None:
+    """Each folded function is one step, even if folded partway through."""
+    run = record_script("buggy.py", CORPUS / "p21_ancilla_not_uncomputed", tmp_path / "runs")
+    app = QisDebugApp(run)
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("home", "right", "right", "right", "f")
+        assert app.shown.cursor and app.shown.cursor.upto == 3
+        assert app.shown.folded[app.shown.cursor.program] == {1}
+        await pilot.press("right")
+        assert app.shown.cursor.upto == 5
+        await pilot.press("f")
+        assert app.shown.cursor.upto == 5
+        for key, expected in (
+            ("left", 4), ("right", 13), ("right", 14), ("left", 13),
+            ("left", 4), ("left", 2), ("left", 1), ("right", 2), ("right", 4),
+        ):
+            await pilot.press(key)
+            assert app.shown.cursor.upto == expected
+        await pilot.press("f", "left")
+        assert app.shown.cursor.upto == 3
+
+    _drive(app, steps)
 
 
 def test_draw_keeps_the_cursor_in_view() -> None:

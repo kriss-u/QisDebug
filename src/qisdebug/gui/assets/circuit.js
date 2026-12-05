@@ -273,8 +273,11 @@ export function Circuit(props) {
   };
   useEffect(measure, [view, collapsed]);
 
-  const current = placed.items.find((item) => item.kind === "op" && item.op.index === props.upto - 1)
-    ?? placed.items.find((item) => item.kind === "group" && item.group.op_end === props.upto - 1);
+  const active = props.upto - 1;
+  const current = placed.items.find((item) => item.kind === "op"
+    ? item.op.index === active
+    : item.group.op_start <= active && active <= item.group.op_end);
+  const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : left;
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -284,11 +287,10 @@ export function Circuit(props) {
     if (cx < el.scrollLeft + left || cx > el.scrollLeft + el.clientWidth - COL) {
       el.scrollLeft = Math.max(0, cx - el.clientWidth / 2);
     }
-  }, [props.upto, view]);
+  }, [props.upto, view, cursorX]);
 
   const [first, last] = viewport;
   const visible = placed.items.filter((item) => item.col >= first && item.col <= last);
-  const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : left;
 
   const bitName = (wire) => `${wire.name}_${wire.index}`;
   const instructionTitle = (op) => {

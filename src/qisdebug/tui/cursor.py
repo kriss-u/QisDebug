@@ -17,7 +17,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from ..core.query import OpGroup, OpView
+from ..core.query import OpGroup, ProgramView
+from .diagram import segments
 
 Move = Literal["next", "previous", "next_function", "previous_function", "first", "last"]
 
@@ -46,17 +47,28 @@ def step_function(groups: list[OpGroup], upto: int, direction: int) -> int:
     return groups[index - 1].op_end + 1
 
 
-def moved(ops: list[OpView], groups: list[OpGroup], upto: int, move: Move) -> int:
+def _step_instruction(view: ProgramView, upto: int, direction: int, folded: set[int]) -> int:
+    """Step between visible items, using a folded group's end to inspect it."""
+    groups = [group for number, group in enumerate(segments(view)) if number in folded]
+    current = next((g for g in groups if g.op_start <= upto - 1 <= g.op_end), None)
+    if direction < 0:
+        return current.op_start if current else upto - 1
+    next_op = current.op_end + 1 if current else upto
+    following = next((g for g in groups if g.op_start <= next_op <= g.op_end), None)
+    return following.op_end + 1 if following else next_op + 1
+
+
+def moved(view: ProgramView, upto: int, move: Move, folded: set[int] | None = None) -> int:
     """Return where ``move`` takes a cursor at ``upto``, kept within the circuit."""
     targets = {
-        "next": lambda: upto + 1,
-        "previous": lambda: upto - 1,
-        "next_function": lambda: step_function(groups, upto, 1),
-        "previous_function": lambda: step_function(groups, upto, -1),
+        "next": lambda: _step_instruction(view, upto, 1, folded) if folded else upto + 1,
+        "previous": lambda: _step_instruction(view, upto, -1, folded) if folded else upto - 1,
+        "next_function": lambda: step_function(view.groups, upto, 1),
+        "previous_function": lambda: step_function(view.groups, upto, -1),
         "first": lambda: 0,
-        "last": lambda: len(ops),
+        "last": lambda: len(view.ops),
     }
-    return max(0, min(targets[move](), len(ops)))
+    return max(0, min(targets[move](), len(view.ops)))
 
 
 def split_at(at: str | None) -> tuple[str, int] | None:

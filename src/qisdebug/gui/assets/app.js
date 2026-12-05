@@ -113,6 +113,17 @@ function Splitter({ rows, onDrag, onReset }) {
 
 const lineNumber = (at) => (at ? Number(at.slice(at.lastIndexOf(":") + 1)) || 0 : 0);
 
+// A folded group is one step. Entering it inspects the state after its last instruction.
+function stepInstruction(groups, collapsed, upto, direction) {
+  if (!collapsed?.size) return upto + direction;
+  const folded = groups.filter((_, index) => collapsed.has(index));
+  const current = folded.find((g) => g.op_start <= upto - 1 && upto - 1 <= g.op_end);
+  if (direction < 0) return current?.op_start ?? upto - 1;
+  const nextOp = current ? current.op_end + 1 : upto;
+  const following = folded.find((g) => g.op_start <= nextOp && nextOp <= g.op_end);
+  return following ? following.op_end + 1 : nextOp + 1;
+}
+
 function stepFunction(groups, upto, direction) {
   const i = upto - 1;
   const g = groups.findIndex((group) => i >= group.op_start && i <= group.op_end);
@@ -723,7 +734,7 @@ function App({ api, preference }) {
 
   const openRun = (ref) => api.open_run(ref).then(start);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (event) => {
       if (comparing || document.querySelector(".shortcut-dialog[open]") || !cursor || !view || view.error
           || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
@@ -749,9 +760,10 @@ function App({ api, preference }) {
         onLine(target);
         return;
       }
+      const folded = collapsed[cursor.program];
       const moves = {
-        ArrowRight: () => ({ upto: cursor.upto + 1 }),
-        ArrowLeft: () => ({ upto: cursor.upto - 1 }),
+        ArrowRight: () => ({ upto: stepInstruction(view.groups, folded, cursor.upto, 1) }),
+        ArrowLeft: () => ({ upto: stepInstruction(view.groups, folded, cursor.upto, -1) }),
         "]": () => ({ upto: stepFunction(view.groups, cursor.upto, 1) }),
         "[": () => ({ upto: stepFunction(view.groups, cursor.upto, -1) }),
         Home: () => ({ upto: 0 }),
@@ -769,7 +781,7 @@ function App({ api, preference }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cursor, view, file, marked, ov, full, comparing]);
+  }, [cursor, view, file, marked, ov, full, comparing, collapsed]);
 
   const widthOf = (selector) => mainRef.current.querySelector(selector).getBoundingClientRect().width;
   // A side pane may grow until the middle and the other side pane are at

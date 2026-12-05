@@ -306,6 +306,66 @@ webview.start(read, private_mode=True)
 """
 
 
+FOLD_DRIVER = r"""
+import json
+import sys
+import time
+from pathlib import Path
+
+import webview
+from qisdebug.gui.bridge import Bridge
+from qisdebug.gui.window import ASSETS
+
+window = webview.create_window("QisDebug folding", str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])))
+
+def wait(js):
+    for _ in range(100):
+        if window.evaluate_js(js):
+            return
+        time.sleep(0.05)
+    raise RuntimeError(js)
+
+def press(key, upto):
+    window.evaluate_js(f"window.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}'}}))")
+    wait(f"/^After {upto} instructions?\\b/.test(document.querySelector('.state-body > p')?.innerText)")
+
+def toggle(name):
+    window.evaluate_js(f'''[...document.querySelectorAll('.group-bar')]
+        .find(bar => bar.querySelector('title').textContent.endsWith('{name}'))
+        .dispatchEvent(new MouseEvent('click', {{bubbles: true}}))''')
+
+def drive():
+    try:
+        wait("document.querySelectorAll('.group-bar').length === 4")
+        press("Home", 0)
+        for upto in (1, 2, 3):
+            press("ArrowRight", upto)
+        toggle("oracle")
+        wait('''(() => {
+            const box = document.querySelector('.collapsed-group rect');
+            const cursor = document.querySelector('.cursor-line');
+            return box && Number(cursor.getAttribute('x1')) ===
+                Number(box.getAttribute('x')) + Number(box.getAttribute('width')) + 3;
+        })()''')
+        press("ArrowRight", 5)
+        toggle("diffuser")
+        wait("document.querySelectorAll('.collapsed-group').length === 2")
+        for key, upto in (
+            ("Left", 4), ("Right", 13), ("Right", 14), ("Left", 13),
+            ("Left", 4), ("Left", 2), ("Left", 1), ("Right", 2), ("Right", 4),
+        ):
+            press("Arrow" + key, upto)
+        toggle("oracle")
+        wait("document.querySelectorAll('.collapsed-group').length === 1")
+        press("ArrowLeft", 3)
+        print(json.dumps({"stepped": True}), flush=True)
+    finally:
+        window.destroy()
+
+webview.start(drive, private_mode=True)
+"""
+
+
 class Seen(BaseModel):
     """What the driver read off the page."""
 
@@ -428,6 +488,12 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert any(text.startswith("PROBLEM S1 buggy.py:16") for text in seen.copied)
     assert seen.note.startswith("Copied")
     assert seen.checked >= 1
+
+
+def test_window_arrows_move_between_visible_circuit_items(tmp_path: Path) -> None:
+    """The window cursor visits a folded group in one step and follows its visible box."""
+    run = record_script("buggy.py", CORPUS / "p21_ancilla_not_uncomputed", tmp_path / "runs")
+    assert json.loads(_window_result(run, FOLD_DRIVER)) == {"stepped": True}
 
 
 def test_window_uses_local_register_indices(tmp_path: Path) -> None:

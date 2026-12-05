@@ -706,11 +706,12 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Move the cursor with one of the stepping keys."""
         if self.shown.cursor is None:
             return
-        view = self.shown.views.get(self.shown.cursor.program)
+        program = self.shown.cursor.program
+        view = self.shown.views.get(program)
         if view is None:
             return
-        upto = stepping.moved(view.ops, view.groups, self.shown.cursor.upto, move)
-        self._move_to(self.shown.cursor.program, upto)
+        upto = stepping.moved(view, self.shown.cursor.upto, move, self.shown.folded.get(program))
+        self._move_to(program, upto)
 
     def action_scroll_source(self, lines: int) -> None:
         """Scroll the source pane by ``lines`` (negative scrolls up).

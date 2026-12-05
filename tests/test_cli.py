@@ -52,6 +52,22 @@ def test_run_exit_codes(tmp_path: Path) -> None:
     assert run_cli(["run"], cwd=tmp_path).returncode == 2
 
 
+def test_interrupted_run_reports_once_and_keeps_the_recording(tmp_path: Path) -> None:
+    """An interrupted child returns 130 with its JSON summary and no traceback or viewer."""
+    script = tmp_path / "interrupted.py"
+    script.write_text(
+        "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\n"
+        "raise KeyboardInterrupt\n", encoding="utf-8",
+    )
+    result = run_cli(["run", "--json", "--gui", script.name], cwd=tmp_path)
+    assert result.returncode == cli.EXIT_INTERRUPTED
+    assert result.stderr.count("qisdebug: Interrupted") == 1
+    assert "Traceback" not in result.stderr
+    summary = json.loads(result.stdout)
+    assert summary["exit_code"] == cli.EXIT_INTERRUPTED and summary["ops"] == 1
+    assert Path(summary["run"]).is_file()
+
+
 def test_recording_reuses_only_unchanged_runs(tmp_path: Path) -> None:
     """The script still runs, and changes to code, arguments, or the trace keep a new file."""
     script = tmp_path / "experiment.py"

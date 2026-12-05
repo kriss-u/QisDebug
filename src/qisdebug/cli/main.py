@@ -226,10 +226,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     try:
-        return handler(args)
+        code = handler(args)
+    except KeyboardInterrupt:
+        code = EXIT_INTERRUPTED
     except QisDebugError as error:
         print(f"qisdebug: {error}", file=sys.stderr)
         return 2
+    if code == EXIT_INTERRUPTED:
+        print("qisdebug: Interrupted", file=sys.stderr)
+    return code
 
 
 def _analyze(args: argparse.Namespace) -> int:
@@ -416,12 +421,13 @@ def _run(args: argparse.Namespace) -> int:
     tail: deque[str] = deque(maxlen=TAIL_LINES)
     run_path, code = _record_script(command, args.dir, tail if args.json else None)
     if run_path is None:
-        print("qisdebug: the script ended without writing a run file", file=sys.stderr)
+        if code != EXIT_INTERRUPTED:
+            print("qisdebug: the script ended without writing a run file", file=sys.stderr)
         return code
     if result := os.environ.get(recordings.RESULT_VARIABLE):
         Path(result).write_text(str(run_path), encoding="utf-8")
     expectations = _expectations(args.expect) if args.expect is not None else None
-    if args.gui or args.tui:
+    if code != EXIT_INTERRUPTED and (args.gui or args.tui):
         viewer.open_view(run_path, "gui" if args.gui else "tui")
     run = analyzer.ensure_analyzed(run_path)
     report = (

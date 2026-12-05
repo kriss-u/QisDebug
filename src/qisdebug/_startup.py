@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import runpy
 import sys
+from types import TracebackType
 
 PID_VARIABLE = "QISDEBUG_PID"
 PROBE_MARKER = "qisdebug-startup-hook-ok"
@@ -35,12 +36,27 @@ def _start_from_environment() -> None:
     from .core import session
 
     started_by = "run" if os.environ.get("QISDEBUG_ANALYZE") == "parent" else "env"
+    if started_by == "run":
+        _quiet_interrupt()
     session.start(origin=session.Origin(started_by=started_by))
     current = session.active()
     if current is not None:
         print(
             f"qisdebug: recording (QISDEBUG={value}) -> {current.config.run_dir}", file=sys.stderr
         )
+
+
+def _quiet_interrupt() -> None:
+    # The parent CLI reports interruptions. Keep the user's other tracebacks as usual.
+    previous = sys.excepthook
+
+    def report(
+        kind: type[BaseException], error: BaseException, trace: TracebackType | None
+    ) -> None:
+        if not isinstance(error, KeyboardInterrupt):
+            previous(kind, error, trace)
+
+    sys.excepthook = report
 
 
 def _main(argv: list[str]) -> None:

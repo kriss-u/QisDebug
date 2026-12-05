@@ -8,7 +8,7 @@ import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
 import { CopyButton } from "./copy.js";
-import { basename, compareRules, formatted, Location, qubit, Qubit, sourceKey, sourceLocation } from "./format.js";
+import { basename, compareRules, formatted, Location, qubit, Qubit, SourceLink, sourceLocation } from "./format.js";
 import { paintSourceSelection, sourceCodeFor, sourceSelectionText } from "./selection.js";
 import { StatePane } from "./state.js";
 
@@ -151,6 +151,7 @@ function Header({ ov, busy, onRerun, colorMode, onColorMode }) {
 }
 
 function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource, onCompare, onCopy }) {
+  const navigation = { file: finding.at?.file, onGo: onSource };
   const evidence = Object.entries(finding.evidence)
     .filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0));
   return html`
@@ -169,7 +170,7 @@ function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource
         </button>
         <${CopyButton} title="Copy the finding as text" onCopy=${() => onCopy(finding.id)} />
       </div>
-      <p class="finding-message">${formatted(finding.message, showFile)}</p>
+      <p class="finding-message">${formatted(finding.message, showFile, navigation)}</p>
       <div class="finding-detail" id=${`detail-${finding.id}`} hidden=${!expanded}>
         ${expanded && html`
             <dl>
@@ -179,14 +180,13 @@ function FindingCard({ finding, selected, expanded, showFile, onToggle, onSource
                 ? html`<${Qubit} index=${v} />` : formatted(short(v), showFile)
               }</dd>`)}
             </dl>
-          ${finding.next_step && html`<p class="next-step">${formatted(finding.next_step, showFile)}</p>`}
+          ${finding.next_step && html`<p class="next-step">${formatted(finding.next_step, showFile, navigation)}</p>`}
           ${finding.target && finding.target.compared_with && html`
             <button class="small" onClick=${() => onCompare(finding.id)}>
               Compare with ${finding.target.compared_with.label} side by side</button>`}
           ${finding.related.length > 0 && html`
             <p class="related">Related lines
-              ${finding.related.map((r) => html`<button class="location-action" onClick=${() => onSource(sourceKey(r))}>
-                <${Location} at=${r} showFile=${showFile} /></button>`)}
+              ${finding.related.map((r) => html`<${SourceLink} at=${r} showFile=${showFile} onGo=${onSource} />`)}
             </p>`}`}
       </div>
     </li>`;
@@ -234,9 +234,7 @@ function Coverage({ coverage, groups, showFile, onGo }) {
                   <p class="muted">${STATUS_MEANINGS[statusKind(row.status)] || ""}</p>
                   ${row.places.length > 0
                     ? html`<div class="places">${row.places.map((at) => html`
-                        <button class="location-action" onClick=${() => onGo(at)}>
-                          <${Location} at=${at} showFile=${showFile} />
-                        </button>`)}</div>`
+                        <${SourceLink} at=${at} showFile=${showFile} onGo=${onGo} />`)}</div>`
                     : html`<p class="muted">No lines to show.</p>`}
                 </div>`}
             </li>`)}
@@ -419,7 +417,7 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
         ${text.lines.map((line, i) => {
           const active = line.marked || findingLines[line.number];
           const preview = text.instructions?.[line.number];
-          return html`<div data-line=${line.number}
+          return html`<div id=${`source-line-${line.number}`} data-line=${line.number}
                  class=${["line", active ? "active" : "", line.number === cursorLine ? "cursor" : "",
                           findingLines[line.number] ? `finding-${findingLines[line.number]}` : "",
                           line.number === findingLine ? "finding-line" : "",

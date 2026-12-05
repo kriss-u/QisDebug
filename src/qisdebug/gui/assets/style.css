@@ -390,8 +390,14 @@ body.resizing-rows, body.resizing-rows * { cursor: row-resize !important; user-s
   padding: 2px 5px;
   min-height: 22px;
   background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .location-action .line-reference { color: var(--accent); }
+.inline-source-link { text-decoration: underline; text-underline-offset: 2px; }
+.inline-source-link .line-reference { color: inherit; }
 
 /* Coverage: one row per check, opened to explain it and list the lines it examined. */
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

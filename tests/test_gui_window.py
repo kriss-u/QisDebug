@@ -211,6 +211,11 @@ def drive(window):
     out["structure_rules"] = window.evaluate_js(
         "[...document.querySelectorAll('.coverage .checks:first-of-type .rule')].map(rule => rule.innerText)"
     )
+    window.evaluate_js(
+        "[...document.querySelectorAll('.check-head')].find(row => row.querySelector('.rule').textContent === 'S1').click()"
+    )
+    wait(window, "!!document.querySelector('.check.open .location-action')")
+    out["coverage_action"] = window.evaluate_js("document.querySelector('.check.open .location-action').innerText")
     click(window, ".tabs button", "Runs")
     out["baseline_action"] = window.evaluate_js("document.querySelector('.run-baseline').innerText")
     click(window, ".runs button", "Compare")
@@ -311,6 +316,7 @@ class Seen(BaseModel):
     painted_lines: list[int]
     selection_fills_rows: bool
     structure_rules: list[str]
+    coverage_action: str
     kept_cursor: bool
     note: str
     checked: int
@@ -387,6 +393,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.selection_fills_rows
     assert seen.structure_rules.index("S1") < seen.structure_rules.index("S2")
     assert seen.structure_rules.index("S2") < seen.structure_rules.index("S10")
+    assert seen.coverage_action == "Go to line 16"
     assert len(seen.images) == 1 and seen.images[0] > 1000
     assert any(text.startswith("State after 1 instruction") for text in seen.copied)
     assert any(text.startswith("PROBLEM S1 buggy.py:16") for text in seen.copied)

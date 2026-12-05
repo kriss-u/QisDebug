@@ -26,13 +26,30 @@ export function Location({ at, showFile = false }) {
   return html`<span class="line-reference" title=${where.file ? sourceKey(where) : undefined}>${label}</span>`;
 }
 
+export function SourceLink({ at, showFile = false, onGo, inline = false }) {
+  const where = typeof at === "string" ? sourceLocation(at) : at;
+  if (!where?.file) return html`<${Location} at=${where} showFile=${showFile} />`;
+  const label = `Go to line ${where.line}${showFile ? ` in ${basename(where.file)}` : ""}`;
+  const go = (event) => {
+    event.preventDefault();
+    onGo(sourceKey(where));
+  };
+  if (inline) {
+    return html`<a class="inline-source-link" href=${`#source-line-${where.line}`}
+                  title=${label} aria-label=${label} onClick=${go}>
+      <${Location} at=${where} showFile=${showFile} />
+    </a>`;
+  }
+  return html`<button class="location-action" type="button" title=${sourceKey(where)} onClick=${go}>${label}</button>`;
+}
+
 export function Qubit({ index }) {
   return html`<span class="qubit-reference" aria-label=${`Qubit ${index}`}>q<sub>${index}</sub></span>`;
 }
 
 const TOKENS = /(`[^`]+`)|(\|[01+−\-…]+[>⟩〉〉])|([<⟨〈〈][01+−\-…]+\|)|(\b[Qq]ubits?\s+(\d+(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+)*))|((?:[^\s`<>"'(),;]+\.py:|\b[Ll]ine\s+)\d+)|(\b(?:(?:Ancilla|Classical|Quantum)Register|QuantumCircuit|DensityMatrix|(?:Aer|Basic|Statevector)Simulator|Statevector(?:Estimator|Sampler)|(?:Backend)?(?:Estimator|Sampler)V\d+)\b(?:\.[A-Za-z_]\w*)*|\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\(\))/g;
 
-export function formatted(text, showFile = false) {
+export function formatted(text, showFile = false, navigation) {
   if (!text) return text;
   const parts = [];
   let end = 0;
@@ -49,7 +66,10 @@ export function formatted(text, showFile = false) {
         ? html`<${Qubit} index=${item} />` : item));
     } else if (line) {
       const at = sourceLocation(line) || { line: Number(line.match(/\d+$/)[0]) };
-      parts.push(html`<${Location} at=${at} showFile=${showFile} />`);
+      const where = { ...at, file: at.file || navigation?.file };
+      parts.push(navigation && where.file
+        ? html`<${SourceLink} at=${where} showFile=${showFile} onGo=${navigation.onGo} inline />`
+        : html`<${Location} at=${at} showFile=${showFile} />`);
     }
     end = match.index + part.length;
   }

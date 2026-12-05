@@ -28,7 +28,6 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Resize, TextSelected
 from textual.css.scalar import Scalar
-from textual.message import Message
 from textual.widgets import Button, OptionList, Static, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
@@ -44,6 +43,7 @@ from .compare import ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
 from .help import ShortcutsScreen
+from .runs import RunsList
 from .source import SourceView
 
 WATCH_SECONDS = 3.0
@@ -65,47 +65,6 @@ class Pane(VerticalScroll):
     """
 
     can_focus = False
-
-
-class RunsList(OptionList):
-    """The runs in the run's directory; Enter opens one, ``c`` compares it with the open run."""
-
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("c", "compare", "Compare"),
-        Binding("b", "baseline", "Use as baseline"),
-    ]
-
-    class Compare(Message):
-        """Compare the open run with the highlighted one."""
-
-        def __init__(self, run_id: str) -> None:
-            super().__init__()
-            self.run_id = run_id
-
-    class Baseline(Message):
-        """Analyse the open run again with the highlighted one as its baseline."""
-
-        def __init__(self, run_id: str) -> None:
-            super().__init__()
-            self.run_id = run_id
-
-    def _highlighted_id(self) -> str | None:
-        """Return the id of the highlighted run, if any."""
-        if self.highlighted is None:
-            return None
-        return self.get_option_at_index(self.highlighted).id
-
-    def action_compare(self) -> None:
-        """Post a request to compare the highlighted run with the open one."""
-        run_id = self._highlighted_id()
-        if run_id is not None:
-            self.post_message(self.Compare(run_id))
-
-    def action_baseline(self) -> None:
-        """Post a request to use the highlighted run as the open run's baseline."""
-        run_id = self._highlighted_id()
-        if run_id is not None:
-            self.post_message(self.Baseline(run_id))
 
 
 class Shown(BaseModel):

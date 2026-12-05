@@ -59,11 +59,7 @@ jobs:
             python-version: "3.10"
           - os: macos-latest
             python-version: "3.14"
-          - os: windows-latest
-            python-version: "3.10"
-          - os: windows-latest
-            python-version: "3.14"
-    steps:
+    steps: &pytest-steps
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -84,7 +80,34 @@ jobs:
           OMP_NUM_THREADS: "1"
           OPENBLAS_NUM_THREADS: "1"
           QISKIT_NUM_PROCS: "1"
-        run: pytest -n logical --maxprocesses=4 --dist loadgroup --durations=15
+        run: pytest -n logical --maxprocesses=4 --dist loadgroup --durations=15 --ci-suite=${{ matrix.suite || 'all' }}
+
+  test-windows:
+    name: Test (windows-latest, Python ${{ matrix.python-version }}, ${{ matrix.suite }})
+    needs: lint-and-package
+    runs-on: windows-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]
+        suite: [core, corpus, interfaces]
+    steps: *pytest-steps
+
+  windows-check:
+    # Keep both existing required check names when running the Windows suites separately.
+    name: Test (windows-latest, Python ${{ matrix.python-version }})
+    needs: test-windows
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]
+    steps:
+      - name: Require every Windows suite to pass
+        run: test "${{ needs.test-windows.result }}" = success
 
   lint-and-package:
     name: Lint, type check and package

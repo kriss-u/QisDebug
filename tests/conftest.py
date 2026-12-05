@@ -17,6 +17,39 @@ from qisdebug.core import session
 
 pytest_plugins = ["pytester"]
 
+CORPUS_TESTS = {"test_corpus", "test_corpus_recording", "test_parity", "test_pattern_corpus"}
+INTERFACE_TESTS = {"test_cli", "test_mcp_tools", "test_measurement_views"}
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Allow CI to run an individual suite on its own runner."""
+    parser.addoption("--ci-suite", choices=("all", "core", "corpus", "interfaces"), default="all")
+
+
+def _ci_suite(item: pytest.Item) -> str:
+    module = item.path.stem
+    if module in CORPUS_TESTS:
+        return "corpus"
+    if module in INTERFACE_TESTS or module.startswith(("test_gui", "test_tui")):
+        return "interfaces"
+    return "core"
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Select one Windows suite, keeping full collection for ordinary pytest runs."""
+    suite = config.getoption("--ci-suite")
+    if suite == "all":
+        return
+    selected, deselected = [], []
+    for item in items:
+        if _ci_suite(item) == suite:
+            selected.append(item)
+        else:
+            deselected.append(item)
+    items[:] = selected
+    config.hook.pytest_deselected(items=deselected)
+
 
 @pytest.fixture(autouse=True)
 def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:

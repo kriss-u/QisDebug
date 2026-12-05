@@ -2,6 +2,7 @@ name: Test
 
 on:
   pull_request:
+    types: [opened, edited, reopened, synchronize]
   workflow_call:
 
 permissions:
@@ -12,6 +13,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  approve-pr-checks:
+    name: Approve PR checks
+    if: >-
+      github.event_name == 'pull_request' &&
+      contains(fromJSON('["development", "main", "beta"]'), github.base_ref)
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment:
+      name: pr-tests
+      deployment: false
+    steps:
+      - name: Confirm approval
+        run: echo "PR checks approved"
+
+  pr-title:
+    name: Conventional PR title
+    needs: approve-pr-checks
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' &&
+          (needs.approve-pr-checks.result == 'success' ||
+           needs.approve-pr-checks.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      # Squash merges can use the PR title as the release commit message.
+      - name: Validate PR title
+        uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   test:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
     needs: lint-and-package
@@ -26,11 +58,7 @@ jobs:
             python-version: "3.10"
           - os: macos-latest
             python-version: "3.14"
-          - os: windows-latest
-            python-version: "3.10"
-          - os: windows-latest
-            python-version: "3.14"
-    steps:
+    steps: &pytest-steps
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -46,12 +74,48 @@ jobs:
         run: uv pip install -e ".[dev]"
 
       - name: Run tests
-        run: pytest
+        env:
+          # Each pytest worker has its own simulators and subprocesses.
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          QISKIT_NUM_PROCS: "1"
+        run: pytest -n logical --maxprocesses=4 --dist loadgroup --durations=15 --ci-suite=${{ matrix.suite || 'all' }}
+
+  test-windows:
+    name: Test (windows-latest, Python ${{ matrix.python-version }}, ${{ matrix.suite }})
+    needs: lint-and-package
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]
+        suite: [core, corpus, interfaces]
+    steps: *pytest-steps
+
+  windows-check:
+    # Keep both existing required check names when running the Windows suites separately.
+    name: Test (windows-latest, Python ${{ matrix.python-version }})
+    needs: test-windows
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]
+    steps:
+      - name: Require every Windows suite to pass
+        run: test "${{ needs.test-windows.result }}" = success
 
   lint-and-package:
     name: Lint, type check and package
+    needs: approve-pr-checks
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      - name: Require PR checks approval
+        if: needs.approve-pr-checks.result != 'success' && needs.approve-pr-checks.result != 'skipped'
+        run: exit 1
+
       - name: Checkout
         uses: actions/checkout@v7
 

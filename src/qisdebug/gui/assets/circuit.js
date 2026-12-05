@@ -4,7 +4,7 @@
 import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
-import { basename, sourceLocation } from "./format.js";
+import { basename, piMultiple, sourceLocation } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -82,16 +82,7 @@ function rowsOf(op, wires) {
 }
 
 function number(p) {
-  if (p === 0) return "0";
-  const ratio = p / Math.PI;
-  for (const d of [1, 2, 3, 4, 6, 8]) {
-    const n = Math.round(ratio * d);
-    if (n !== 0 && Math.abs(ratio * d - n) < 1e-9) {
-      const top = n === 1 ? "π" : n === -1 ? "-π" : `${n}π`;
-      return d === 1 ? top : `${top}/${d}`;
-    }
-  }
-  return p.toFixed(2);
+  return piMultiple(p) ?? p.toFixed(2);
 }
 
 // A parameter as drawn: a number as a multiple of π where it is one, a named

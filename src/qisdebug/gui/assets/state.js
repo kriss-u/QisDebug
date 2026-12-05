@@ -5,7 +5,7 @@ import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import htm from "htm";
 import { CopyButton } from "./copy.js";
-import { ket, Qubit } from "./format.js";
+import { ket, piMultiple, Qubit } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -17,7 +17,10 @@ const TABS = [
 ];
 
 function phaseText(phase) {
-  return `${(phase / Math.PI).toFixed(3)}π`;
+  const exact = piMultiple(phase);
+  if (exact !== null) return exact;
+  const coefficient = Number((phase / Math.PI).toFixed(3));
+  return piMultiple(coefficient * Math.PI) ?? `${coefficient}π`;
 }
 
 function phaseColour(phase) {

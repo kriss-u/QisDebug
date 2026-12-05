@@ -13,6 +13,20 @@ export const qubit = (index) => `q${index}`;
 export const ket = (basis) => `|${basis}⟩`;
 export const sourceKey = (at) => at ? `${at.file}:${at.line}` : "";
 
+export function piMultiple(radians) {
+  if (radians === 0) return "0";
+  const ratio = radians / Math.PI;
+  for (const denominator of [1, 2, 3, 4, 6, 8]) {
+    const scaled = ratio * denominator;
+    const numerator = Math.round(scaled);
+    if (numerator !== 0 && Math.abs(scaled - numerator) < 1e-9) {
+      const term = numerator === 1 ? "π" : numerator === -1 ? "-π" : `${numerator}π`;
+      return denominator === 1 ? term : `${term}/${denominator}`;
+    }
+  }
+  return null;
+}
+
 export function sourceLocation(at) {
   const match = /^(.*):(\d+)$/.exec(at || "");
   return match ? { file: match[1], line: Number(match[2]) } : null;

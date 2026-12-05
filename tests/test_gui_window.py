@@ -144,6 +144,9 @@ def drive(window):
     press(window, "Home")
     wait(window, f"{progress}.startsWith('After 0 instructions')")
     out["home"] = window.evaluate_js(progress)
+    click(window, ".state .tabs button", "Amplitudes")
+    wait(window, "!!document.querySelector('.amplitudes tbody td:nth-child(3)')")
+    out["initial_phase"] = window.evaluate_js("document.querySelector('.amplitudes tbody td:nth-child(3)').textContent.trim()")
     choose_color_mode(window, "light")
     wait(window, "getComputedStyle(document.documentElement).colorScheme === 'light'")
     out["pictures"] = []
@@ -303,6 +306,7 @@ class Seen(BaseModel):
     resized: list[float]
     gates: int
     home: str
+    initial_phase: str
     pictures: list[str]
     colors: list[str]
     scrolled: float
@@ -374,6 +378,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2
     assert seen.home.startswith("After 0 instructions")
+    assert seen.initial_phase == "0"
     bloch, drawing, bloch_again, light, dark = seen.pictures
     assert bloch and drawing and bloch != drawing and bloch_again == bloch
     assert seen.colors[:2] == ["light", "dark"] and seen.colors[2] in {"light", "dark"}

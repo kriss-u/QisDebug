@@ -28,6 +28,20 @@ from .model import IgnoreComment, SourceLoc
 MAX_CALLERS = 4
 
 
+def file_digest(path: Path) -> str | None:
+    """Hash a regular file without holding all its bytes in memory."""
+    digest = hashlib.sha256()
+    try:
+        if not path.is_file():
+            return None
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(64 * 1024), b""):
+                digest.update(block)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
 def _library_roots() -> tuple[str, ...]:
     """Return the directories whose files are never user code."""
     roots: set[str] = {str(Path(__file__).resolve().parent.parent)}
@@ -130,10 +144,7 @@ class SourceLocator:
             return self._hashes[filename]
         if filename.startswith("<"):
             return None
-        try:
-            return hashlib.sha256(Path(filename).read_bytes()).hexdigest()
-        except OSError:
-            return None
+        return file_digest(Path(filename))
 
     def user_frames(self, frame: FrameType | None) -> Iterator[FrameType]:
         """Yield the user frames from ``frame`` outward."""

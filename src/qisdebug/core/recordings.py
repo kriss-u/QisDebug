@@ -14,6 +14,7 @@ from .config import Config
 from .errors import QisDebugError
 from .model import Manifest, Run
 from .redact import Redactor
+from .source import file_digest
 
 STAGE_VARIABLE = "QISDEBUG_RECORDING_STAGE"
 RESULT_VARIABLE = "QISDEBUG_RECORDING_RESULT"
@@ -58,16 +59,6 @@ def _trace(run: Run) -> dict[str, Any]:
     )
 
 
-def _baseline(config: Config) -> str | None:
-    if config.baseline is None:
-        return None
-    try:
-        with config.baseline.open("rb") as baseline:
-            return hashlib.file_digest(baseline, "sha256").hexdigest()
-    except OSError:
-        return None
-
-
 def identify(run: Run, name: str | None, config: Config, redactor: Redactor) -> None:
     """Record a fingerprint when this run has identifiable, unredacted inputs."""
     manifest = run.manifest
@@ -84,9 +75,10 @@ def identify(run: Run, name: str | None, config: Config, redactor: Redactor) -> 
         for index, item in enumerate(trace[group])
     }
     settings = config.model_dump(mode="json", exclude={"run_dir", "view"})
+    baseline = file_digest(config.baseline) if config.baseline else None
     manifest.recording_key = _digest([manifest.cwd, manifest.script, manifest.argv, name])
     manifest.recording_fingerprint = _digest(
-        [_normalize_ids(trace, keys), settings, _baseline(config)]
+        [_normalize_ids(trace, keys), settings, baseline]
     )
 
 

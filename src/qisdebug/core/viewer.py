@@ -13,7 +13,6 @@ does) the analysis first.
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import os
 import subprocess
@@ -40,6 +39,7 @@ from .model import (
     Run,
     group_of,
 )
+from .source import file_digest
 
 @dataclass(frozen=True)
 class ChildRun:
@@ -363,14 +363,9 @@ def source_changed(run: Run) -> bool:
                     hashes.setdefault(location.file, location.sha256)
     cwd = Path(run.manifest.cwd)
     for name, recorded in hashes.items():
-        path = cwd / name
-        if path.is_file():
-            try:
-                with path.open("rb") as source:
-                    if hashlib.file_digest(source, "sha256").hexdigest() != recorded:
-                        return True
-            except OSError:
-                continue
+        current = file_digest(cwd / name)
+        if current is not None and current != recorded:
+            return True
     return False
 
 

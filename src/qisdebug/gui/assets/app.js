@@ -413,7 +413,7 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
       </div>
       ${(!file || reading || text?.error) && html`<p class="source-status muted">${text?.error || (reading ? "Reading source…" : "No source recorded.")}</p>`}
       ${file && text && !text.error && html`
-      <div class="code" ref=${body}>
+      <div class="code" ref=${body}><div class="source-lines">
         ${text.lines.map((line, i) => {
           const active = line.marked || findingLines[line.number];
           const kinds = text.instruction_kinds?.[line.number] || [];
@@ -438,7 +438,7 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
               <span class="text" dangerouslySetInnerHTML=${{ __html: text.html[i] || "" }} />
             </div>`;
         })}
-      </div>`}
+      </div></div>`}
     </section>`;
 }
 

@@ -44,13 +44,12 @@ export function paintSourceSelection(code) {
     const ranges = sourceRanges(window.getSelection(), code);
     clear();
     if (!ranges.length) return;
-    const width = code.scrollWidth;
     const lines = ranges.map(({ element, range }, index) => {
       const row = element.parentElement;
       const rowBounds = row.getBoundingClientRect();
       const codeLeft = element.getBoundingClientRect().left;
       const gutter = codeLeft - rowBounds.left;
-      const selectionWidth = Math.max(width, rowBounds.width) - gutter;
+      const selectionWidth = rowBounds.width - gutter;
       const bounds = range.getBoundingClientRect();
       const prefix = document.createRange();
       prefix.setStart(element, 0);
@@ -77,7 +76,7 @@ export function paintSourceSelection(code) {
   document.addEventListener("selectionchange", repaint);
   document.fonts?.addEventListener("loadingdone", repaint);
   const resize = new ResizeObserver(repaint);
-  resize.observe(code);
+  resize.observe(code.firstElementChild);
   repaint();
   return () => {
     document.removeEventListener("selectionchange", repaint);

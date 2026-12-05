@@ -134,9 +134,16 @@ def drive(window):
     out["hovered_line"] = window.evaluate_js("document.querySelector('.line.gate-hover')?.dataset.line")
     window.evaluate_js("document.querySelector('svg.circuit g.op').dispatchEvent(new MouseEvent('mouseleave'))")
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
+    window.evaluate_js("document.querySelector('[data-line=\"19\"] .text').style.minWidth = '2000px'")
     window.evaluate_js("document.querySelector('[data-line=\"10\"] .number-action').click()")
+    wait(window, "document.querySelector('.line.cursor')?.dataset.line === '10'")
     wait(window, f"{progress}.startsWith('After 1 instruction')")
     out["gate_progress"] = window.evaluate_js(progress)
+    out["cursor_fills_rows"] = window.evaluate_js('''(() => {
+        const code = document.querySelector('.source .code');
+        const row = code.querySelector('[data-line="10"].cursor');
+        return code.scrollWidth > code.clientWidth && !!row && row.offsetWidth === code.scrollWidth;
+    })()''')
     out["shaded"] = window.evaluate_js("[...document.querySelectorAll('.line.finding-problem')].map(e => e.dataset.line)")
     out["finding_line_selection"] = window.evaluate_js('''(() => {
         const line = document.querySelector('.line.finding-line');
@@ -207,7 +214,8 @@ def drive(window):
         parseFloat(line.style.getPropertyValue('--selection-gutter')) === line.querySelector('.number').offsetWidth
             && line.style.getPropertyValue('--selection-start') === '0px'
             && line.style.getPropertyValue('--selection-end') === line.style.getPropertyValue('--selection-width')
-            && parseFloat(line.style.getPropertyValue('--selection-width')) + line.querySelector('.number').offsetWidth >= line.parentElement.scrollWidth
+            && Math.abs(parseFloat(line.style.getPropertyValue('--selection-width'))
+                    + line.querySelector('.number').offsetWidth - line.closest('.code').scrollWidth) < 1
     )''')
     wait(window, "!!document.querySelector('.state .tabs .icon-button:not(:disabled)')")
     for pane in (".circuit-head", ".state .tabs", ".finding.selected .finding-head"):
@@ -307,6 +315,7 @@ class Seen(BaseModel):
     shortcuts: str
     hovered_line: str | None
     gate_progress: str
+    cursor_fills_rows: bool
     baseline_action: str
     resized: list[float]
     gates: int
@@ -379,6 +388,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert seen.gutter_aligned
     assert seen.hovered_line == "17"
     assert seen.gate_progress.startswith("After 1 instruction")
+    assert seen.cursor_fills_rows
     before, dragged, reset = seen.resized
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2

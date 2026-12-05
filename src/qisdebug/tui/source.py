@@ -26,11 +26,13 @@ DARK_LINES = {
     "problem": Style(color="#e6edf3", bgcolor="#3e1c1c"),
     "warning": Style(color="#e6edf3", bgcolor="#3b3112"),
     "cursor": Style(bgcolor="#234a7d"),
+    "shown": Style(bgcolor="#33373d"),
 }
 LIGHT_LINES = {
     "problem": Style(color="#1c2027", bgcolor="#f6d7d6"),
     "warning": Style(color="#1c2027", bgcolor="#f7e6b4"),
     "cursor": Style(bgcolor="#cde0fc"),
+    "shown": Style(bgcolor="#d6dae1"),
 }
 SOURCE_MARKERS = {"instruction": ("⊡", "Gate", "cyan"), "measurement": ("◴", "Measurement", "")}
 GUTTER = 8
@@ -42,6 +44,7 @@ class Marks(BaseModel):
     findings: dict[int, str] = Field(default_factory=dict)
     selected: int | None = None
     cursor: int | None = None
+    shown: int | None = None
 
 
 class SourceView(ScrollView):
@@ -91,7 +94,7 @@ class SourceView(ScrollView):
         self.highlighted = []
         if excerpt is not None:
             code = "\n".join(line.text for line in excerpt.lines)
-            theme = "ansi_dark" if self.app.theme == "textual-dark" else "ansi_light"
+            theme = "ansi_dark" if self.app.current_theme.dark else "ansi_light"
             rendered = Syntax(code, "python", theme=theme).highlight(code)
             lines = rendered.split("\n", allow_blank=True)
             self.highlighted = list(lines)[: len(excerpt.lines)]
@@ -133,7 +136,7 @@ class SourceView(ScrollView):
         if index >= len(self.excerpt.lines):
             return Strip.blank(width, base_style)
         line = self.excerpt.lines[index]
-        styles = DARK_LINES if self.app.theme == "textual-dark" else LIGHT_LINES
+        styles = DARK_LINES if self.app.current_theme.dark else LIGHT_LINES
         gutter_style = styles.get(self.marks.findings.get(line.number, ""), base_style)
         gutter = self._gutter(line, gutter_style)
         span = self.text_selection.get_span(index) if self.text_selection else None
@@ -141,6 +144,8 @@ class SourceView(ScrollView):
             span = None
         selected = span is not None or line.number in (self.marks.cursor, self.marks.selected)
         code_style = styles["cursor"] if selected else gutter_style
+        if not selected and line.number == self.marks.shown:
+            code_style = styles["shown"]
         code = self._code(index, scroll.x, width - GUTTER, span)
         return Strip.join([gutter, code.apply_style(base_style + code_style)])
 

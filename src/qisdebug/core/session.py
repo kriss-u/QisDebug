@@ -97,7 +97,7 @@ class Session:
         self.report = self.adapter.install(self.recorder, self.locator, self.config)
         self.recorder.set_hooks(self.report.hooks, self.report.missing)
 
-    def finish(self) -> _Finished:
+    def finish(self, exit_code: int | None = None) -> _Finished:
         """Remove the hooks and finish the recording or hand it to the CLI parent."""
         try:
             self.adapter.uninstall()
@@ -106,6 +106,8 @@ class Session:
                 self.recorder.hook_error("restore", RuntimeError(f"could not restore {name}"))
         redactor = Redactor(self.config.redact_patterns)
         manifest = self._manifest(redactor)
+        if exit_code is not None:
+            manifest.exit_code = exit_code
         manifest.source_hashes = {
             file: digest
             for file, digest in self.locator.fingerprints(manifest.script).items()
@@ -115,7 +117,7 @@ class Session:
         recordings.identify(run, self.origin.name, self.config, redactor)
         target = self._run_path()
         stage = os.environ.get(recordings.STAGE_VARIABLE)
-        if stage:
+        if stage and exit_code is None:
             return _Finished(recordings.Saved(runfile.write(run, Path(stage), redactor)), target)
         saved = recordings.save(run, target, redactor)
         return _Finished(saved, saved.path)
@@ -191,7 +193,7 @@ def end() -> Path | None:
     return stop(os.environ.get(ANALYZE_VARIABLE, "background"))
 
 
-def stop(analysis: str, show: bool = True) -> Path | None:
+def stop(analysis: str, show: bool = True, *, exit_code: int | None = None) -> Path | None:
     """End the session like :func:`end`, with ``analysis`` in place of ``QISDEBUG_ANALYZE``.
 
     ``"background"`` starts the detached analyzer; any other value leaves
@@ -204,7 +206,7 @@ def stop(analysis: str, show: bool = True) -> Path | None:
         session, _STATE.active = _STATE.active, None
     if session is None:
         return None
-    finished = session.finish()
+    finished = session.finish(exit_code)
     path, reused = finished.saved
     report = os.environ.get(REPORT_VARIABLE)
     if report:
@@ -316,7 +318,7 @@ def _uncaught(locator: SourceLocator) -> ScriptError | None:
 
 def _on_sigterm(signum: int, _frame: FrameType | None) -> None:
     if _STATE.active is not None:
-        stop(os.environ.get(ANALYZE_VARIABLE, "background"), show=False)
+        stop(os.environ.get(ANALYZE_VARIABLE, "background"), show=False, exit_code=128 + signum)
     signal.signal(signum, signal.SIG_DFL)
     os.kill(os.getpid(), signum)
 

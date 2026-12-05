@@ -373,8 +373,6 @@ def _finalize_recording(stage: Path, target: Path, code: int) -> Path:
     saved = recordings.save(run, target, Redactor(Config.from_env().redact_patterns))
     status = "unchanged; reusing" if saved.reused else "recorded"
     print(f"qisdebug: {status} -> {saved.path}", file=sys.stderr)
-    if result := os.environ.get(recordings.RESULT_VARIABLE):
-        Path(result).write_text(str(saved.path), encoding="utf-8")
     return saved.path
 
 
@@ -400,9 +398,12 @@ def _record_script(
             code = returncode if returncode >= 0 else 128 - returncode
         except KeyboardInterrupt:
             code = EXIT_INTERRUPTED
-        if report.is_file() and stage.is_file():
+        if report.is_file():
             target = Path(report.read_text(encoding="utf-8"))
-            return _finalize_recording(stage, target, code), code
+            if stage.is_file():
+                return _finalize_recording(stage, target, code), code
+            if target.is_file():
+                return target, code
         return None, code
 
 
@@ -417,6 +418,8 @@ def _run(args: argparse.Namespace) -> int:
     if run_path is None:
         print("qisdebug: the script ended without writing a run file", file=sys.stderr)
         return code
+    if result := os.environ.get(recordings.RESULT_VARIABLE):
+        Path(result).write_text(str(run_path), encoding="utf-8")
     expectations = _expectations(args.expect) if args.expect is not None else None
     if args.gui or args.tui:
         viewer.open_view(run_path, "gui" if args.gui else "tui")

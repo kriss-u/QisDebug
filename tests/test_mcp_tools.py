@@ -6,6 +6,7 @@ import asyncio
 import json
 import math
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -71,11 +72,20 @@ def test_output_is_scrubbed(workspace: tools.Workspace) -> None:
 def test_timeout_stops_the_process_group(workspace: tools.Workspace) -> None:
     """A script past its timeout is stopped (SIGTERM, then SIGKILL) and reported."""
     script = workspace.root / "slow.py"
-    script.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    script.write_text(
+        "import time\nfrom qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\n"
+        "qc.x(0)\ntime.sleep(60)\n",
+        encoding="utf-8",
+    )
     started = time.monotonic()
-    reply = tools.run(workspace, "slow.py", tools.RunRequest(timeout_s=2))
+    reply = tools.run(workspace, "slow.py", tools.RunRequest(timeout_s=4))
     assert reply["timed_out"] is True
     assert time.monotonic() - started < 30
+    if sys.platform != "win32":
+        summaries = query.runs(workspace.run_dir)
+        assert len(summaries) == 1
+        run = query.load(summaries[0].id, workspace.run_dir)[1]
+        assert run.manifest.exit_code == 143 and [op.name for op in run.ops] == ["x"]
 
 
 def test_drill_down_tools(workspace: tools.Workspace) -> None:

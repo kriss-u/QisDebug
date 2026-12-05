@@ -79,7 +79,7 @@ docs = ["sphinx>=7", "qiskit-sphinx-theme>=2.1", "myst-parser>=2", "sphinx-autod
 [project.urls]
 Homepage = "https://github.com/kriss-u/QisDebug"
 Repository = "https://github.com/kriss-u/QisDebug"
-Documentation = "https://qisdebug.readthedocs.io"
+Documentation = "https://qisdebug.nepcodex.com/en/stable/"
 Issues = "https://github.com/kriss-u/QisDebug/issues"
 Changelog = "https://github.com/kriss-u/QisDebug/blob/main/CHANGELOG.md"
 

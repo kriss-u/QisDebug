@@ -1,5 +1,25 @@
 # What's new
 
+## 1.6
+
+- **Compare circuits and runs.** Pick two circuits from one recording or
+  compare two runs in the GUI, TUI, CLI, or MCP. Run comparisons match
+  circuits by name and show parameter changes and differences in recorded
+  outcomes. The comparison views show the state on each side as you step
+  through the circuits.
+- **See what the backend measured.** The state pane shows recorded shots,
+  counts and percentages alongside the ideal states of any remaining
+  unmeasured qubits.
+- **Navigate the recording in either view.** Source tabs let you switch
+  files, and clicking a gate in the terminal selects its instruction.
+  Both views offer System, Light, and Dark color modes. Their run lists
+  let you rerun edited scripts or move recordings to the trash. Repeating
+  an unchanged run can reuse its existing recording.
+- **Run QisDebug in Pyodide.** Browser hosts such as QisPlay can run the CLI
+  and show the debugger through an embedded window using the `wasm` extra.
+
+See {doc}`guide` for the comparison and viewer workflows.
+
 ## 1.5
 
 - **Silence a finding with a comment.** `# qisdebug: ignore[S3]` on the

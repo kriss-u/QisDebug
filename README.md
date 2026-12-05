@@ -4,7 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/qisdebug)](https://pypi.org/project/qisdebug/)
 [![Python versions](https://img.shields.io/pypi/pyversions/qisdebug)](https://pypi.org/project/qisdebug/)
 [![Release](https://github.com/kriss-u/QisDebug/actions/workflows/release.yml/badge.svg)](https://github.com/kriss-u/QisDebug/actions/workflows/release.yml)
-[![Documentation](https://readthedocs.org/projects/qisdebug/badge/?version=stable)](https://qisdebug.readthedocs.io)
+[![Documentation](https://readthedocs.org/projects/qisdebug/badge/?version=stable)](https://qisdebug.nepcodex.com/en/stable/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23373538.svg)](https://doi.org/10.5281/zenodo.23373538)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/kriss-u/QisDebug/blob/main/LICENSE)
 
@@ -19,8 +19,8 @@ behind them and the line of your own Python code that caused it.
 
 > **1.0 is a breaking release**: it replaces 0.2's API, CLI options and MCP
 > tools, and needs Qiskit 2. See
-> [what's new in 1.0](https://qisdebug.readthedocs.io/en/latest/whats-new.html)
-> and the [migration guide](https://qisdebug.readthedocs.io/en/latest/migration.html);
+> [what's new in 1.0](https://qisdebug.nepcodex.com/en/stable/whats-new.html)
+> and the [migration guide](https://qisdebug.nepcodex.com/en/stable/migration.html);
 > 0.2 stays available with `pip install "qisdebug<1"`.
 
 QisDebug 0.2 recorded everything and let you replay it. Replay turned out not
@@ -103,7 +103,7 @@ The checks then look for:
 
 A check that could not run says why (`skipped P3 noisy or non-ideal
 backend`) instead of passing silently. The
-[rule catalogue](https://qisdebug.readthedocs.io/en/latest/rules.html) lists
+[rule catalogue](https://qisdebug.nepcodex.com/en/stable/rules.html) lists
 every rule, the fact it needs and its known false positives.
 
 ## What it will not find on its own
@@ -186,7 +186,7 @@ and scripts outside the root are refused. The skill that ships with the package 
 uses these tools when they are connected, and `qisdebug ... --json` from a
 shell otherwise. `qisdebug skill install --agent claude` (or `codex`,
 `antigravity`; `--global` for all projects) puts it where the agent looks. See the
-[agents guide](https://qisdebug.readthedocs.io/en/latest/agents.html).
+[agents guide](https://qisdebug.nepcodex.com/en/stable/agents.html).
 
 ## Secrets
 
@@ -232,7 +232,8 @@ pre-release, and to `main` when it is ready. See
 
 ## Documentation
 
-The documentation is at [qisdebug.readthedocs.io](https://qisdebug.readthedocs.io).
+See the [release documentation](https://qisdebug.nepcodex.com/en/stable/) and
+[What’s new](https://qisdebug.nepcodex.com/en/stable/whats-new.html).
 To build it locally:
 
 ```bash

@@ -174,12 +174,6 @@ def state_text(view: StateView, program: Program | None = None) -> str:
     return console.export_text()
 
 
-def copy_link(target: str) -> Text:
-    """Return a clickable "⧉ copy" that copies ``target`` (a pane's contents) to the clipboard."""
-    action = {"@click": f"app.copy_pane('{target}')"}
-    return Text("⧉ copy", style=Style(color="cyan", meta=action))
-
-
 def finding_detail(
     detail: FindingDetail, labels: Sequence[str] = (), show_file: bool = False
 ) -> Text:

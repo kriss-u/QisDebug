@@ -190,6 +190,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                     with TabPane(tab_title("1", "Findings"), id="findings"):
                         yield OptionList(id="finding-list")
                         with Pane(id="detail-box"):
+                            yield panes.CopyAction("finding")
                             yield Static("", id="detail")
                     with TabPane(tab_title("2", "Coverage"), id="coverage"):
                         yield CoveragePane()
@@ -203,12 +204,14 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 yield SourceView(widget_id="source")
             yield panes.Divider("right")
             with Vertical(id="right"):
-                yield Static("", id="circuit-head")
+                with Horizontal(id="circuit-toolbar"):
+                    yield Static("", id="circuit-head")
+                    yield panes.CopyAction("circuit")
                 yield Static("No circuit selected", id="status")
                 yield CircuitView(widget_id="circuit")
                 yield panes.Divider("circuit")
                 with Pane(id="state-box"):
-                    yield Static("", id="state-head")
+                    yield panes.CopyAction("state")
                     yield Static("", id="state")
 
     def on_mount(self) -> None:
@@ -259,6 +262,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.shown = Shown(run=run, overview=overview)
         self.query_one("#source", SourceView).show(None, None)
         self.query_one("#source-head", Static).update("Source")
+        for action in self.query(panes.CopyAction):
+            action.display = False
         self.query_one("#top", Static).update(views.header(overview))
         self._fill_findings(run, overview)
         self.query_one(CoveragePane).show(
@@ -420,7 +425,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         )
         self.shown.state = None
         self.query_one("#state", Static).update(views.state(None))
-        self.query_one("#state-head", Static).update("")
+        self.query_one("#copy-state", panes.CopyAction).display = False
         self._compute_state(program, upto)
 
     @work(thread=True, exclusive=True, group="state")
@@ -445,7 +450,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.shown.state = found
         view = self.shown.views.get(found.program)
         self.query_one("#state", Static).update(views.state(found, view.program if view else None))
-        self.query_one("#state-head", Static).update(views.copy_link("state"))
+        self.query_one("#copy-state", panes.CopyAction).display = True
 
     def _draw_circuit(self) -> None:
         """Draw the circuit at the cursor, fitted to the pane's width."""
@@ -485,9 +490,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         head = Text(f"{name} ({program})" if duplicate else name, style="bold")
         if self.pane.qiskit_text:
             head.append("  Qiskit's drawing", style="dim")
-        head.append("  ")
-        head.append_text(views.copy_link("circuit"))
         self.query_one("#circuit-head", Static).update(head)
+        self.query_one("#copy-circuit", panes.CopyAction).display = True
 
     @work(thread=True, exclusive=True, group="qiskit-draw")
     def _draw_qiskit(self, program: str, upto: int, width: int) -> None:
@@ -598,6 +602,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def _select_finding(self, finding: Finding) -> None:
         """Select ``finding``: show its detail and move the cursor to what it points at."""
         self.shown.selected = finding
+        self.query_one("#copy-finding", panes.CopyAction).display = True
         self.query_one("#detail", Static).update(Text("Reading the finding…", style="dim"))
         self._read_detail(finding.id)
         view = self._view(finding.target.program) if finding.target is not None else None
@@ -623,10 +628,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         try:
             found = query.finding_detail(run, finding_id)
             labels = views.finding_qubits(found.finding, run.programs)
-            detail: RenderableType = Text.assemble(
-                views.copy_link("finding"),
-                "\n",
-                views.finding_detail(found, labels, bool(overview and len(overview.files) > 1)),
+            detail: RenderableType = views.finding_detail(
+                found, labels, bool(overview and len(overview.files) > 1)
             )
         except QisDebugError as error:
             detail = Text(str(error), style="yellow")

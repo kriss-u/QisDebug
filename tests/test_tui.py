@@ -698,7 +698,7 @@ def test_circuit_scrolls_and_goes_full_screen(tmp_path: Path) -> None:
         await pilot.press("z")
         await _settle(app, pilot)
         seen["zoomed"] = right.region.width
-        heads.append(_text(app, "#circuit-head"))
+        heads.append(_text(app, "#copy-circuit"))
         await pilot.press("escape")
         await _settle(app, pilot)
         seen["restored"] = right.region.width
@@ -873,11 +873,11 @@ def test_copy_links_copy_the_circuit_state_and_finding(
     seen: dict[str, str] = {}
 
     async def steps(pilot: Pilot[None]) -> None:
-        head = _text(app, "#circuit-head")
-        await pilot.click("#circuit-head", offset=(head.index("⧉ copy") + 3, 0))
+        assert all(not widget.allow_select for widget in app.query(panes.CopyAction))
+        await pilot.click("#copy-circuit", offset=(3, 0))
         await _settle(app, pilot)
-        await pilot.click("#detail", offset=(3, 0))
-        await pilot.click("#state-head", offset=(3, 0))
+        await pilot.click("#copy-finding", offset=(3, 0))
+        await pilot.click("#copy-state", offset=(3, 0))
         divider = app.query_one(".divider", panes.Divider)
         await pilot.mouse_down(divider)
         await pilot.hover("#source", offset=(20, 3))
@@ -902,8 +902,7 @@ def test_over_ssh_the_circuit_is_copied_as_text(
     seen: dict[str, str] = {}
 
     async def steps(pilot: Pilot[None]) -> None:
-        head = _text(app, "#circuit-head")
-        await pilot.click("#circuit-head", offset=(head.index("⧉ copy") + 3, 0))
+        await pilot.click("#copy-circuit", offset=(3, 0))
         await pilot.pause(0.1)
         seen["copied"] = app.clipboard
 

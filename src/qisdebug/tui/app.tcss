@@ -25,7 +25,8 @@ Button.toolbar-action:hover { border: solid $primary; background: $primary 30%; 
 #coverage-pane { height: 1fr; }
 #coverage-list { height: 2fr; min-height: 6; }
 #coverage-detail-box { height: 1fr; padding: 0 1; }
-#source-head, #circuit-head { height: 1; padding: 0 1; background: $panel; }
+#source-head, #circuit-toolbar { height: 1; padding: 0 1; background: $panel; }
+#circuit-head { width: 1fr; height: 1; }
 #source-head { height: auto; min-height: 1; }
 #source { height: 1fr; pointer: text; }
 #circuit { height: auto; max-height: 60%; padding: 0 1 1 1; }

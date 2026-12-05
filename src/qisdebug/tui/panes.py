@@ -11,14 +11,30 @@ from __future__ import annotations
 
 from typing import Literal
 
+from rich.style import Style
+from rich.text import Text
 from textual.events import MouseDown, MouseMove, MouseUp
 from textual.geometry import Region
 from textual.message import Message
 from textual.widget import Widget
+from textual.widgets import Static
 
 Edge = Literal["left", "right", "circuit"]
 MIN_WIDTH = 24
 MIN_HEIGHT = 4
+
+
+class CopyAction(Static):
+    """A clickable copy action that stays outside the pane's text selection."""
+
+    ALLOW_SELECT = False
+    DEFAULT_CSS = "CopyAction { width: auto; height: 1; pointer: pointer; }"
+
+    def __init__(self, target: str) -> None:
+        action = {"@click": f"app.copy_pane({target!r})"}
+        label = Text("⧉ copy", style=Style(color="cyan", meta=action))
+        super().__init__(label, id=f"copy-{target}")
+        self.display = False
 
 
 class Divider(Widget):

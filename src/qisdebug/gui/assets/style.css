@@ -239,8 +239,10 @@ header .color-mode { display: flex; align-items: center; gap: 6px; white-space: 
 .run-trash-dialog h2 { margin: 0; font-size: 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .run-tools { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--muted); }
+.run-tools .select-all-runs { margin-right: auto; }
 .run-trash { color: var(--problem); }
 .run-select { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.run-select:disabled { cursor: default; }
 .shortcut-content { padding: 16px 18px 20px; }
 .shortcut-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .shortcut-heading h2 { margin: 0; font-size: 16px; }

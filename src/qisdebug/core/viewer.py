@@ -59,9 +59,9 @@ class TrashedRuns:
     baseline: str | None
 
 
-def trash_runs(directory: Path, ids: list[str]) -> TrashedRuns:
+def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
     """Move selected runs in this directory to a recoverable, collision-free batch."""
-    directory = directory.resolve()
+    directory = current.parent.resolve()
     candidates = {
         query.run_id(path): path for path in runfile.recent_paths(directory)
         if path.is_file() and not path.is_symlink()
@@ -69,6 +69,8 @@ def trash_runs(directory: Path, ids: list[str]) -> TrashedRuns:
     selected = list(dict.fromkeys(ids))
     if not selected or any(ref not in candidates for ref in selected):
         raise QisDebugError("Select recordings that are still in this runs directory.")
+    if query.run_id(current) in selected:
+        raise QisDebugError("Open a different run before moving the current run to trash.")
     try:
         trash = directory / ".trash"
         trash.mkdir(exist_ok=True)

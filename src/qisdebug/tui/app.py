@@ -28,7 +28,7 @@ from textual.containers import Horizontal, Vertical
 from textual.events import Click, Resize, TextSelected
 from textual.css.scalar import Scalar
 from textual.widget import Widget
-from textual.widgets import OptionList, Static, Tab, TabbedContent, TabPane, Tabs
+from textual.widgets import Button, OptionList, Static, Tab, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
 from ..core import clipboard, drawings, query, runfile, viewer
@@ -185,6 +185,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                     with TabPane("Coverage", id="coverage"):
                         yield CoveragePane()
                     with TabPane("Runs", id="runs"):
+                        yield Button("Select all", id="select-all-runs", disabled=True)
                         yield RunsList()
                         with panes.Pane(id="comparison-box"):
                             yield Static(views.runs_hint(None), id="comparison")
@@ -853,6 +854,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     def _open_run(self, ref: str) -> None:
         """Switch to another run in the same directory."""
+        if self.query_one(RunsList).trashing:
+            return
         try:
             self.path = query.resolve_run(ref, self.path.parent)
         except QisDebugError as error:
@@ -887,14 +890,13 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     @on(RunsList.Trashed)
     def _runs_trashed(self, event: RunsList.Trashed) -> None:
-        if query.run_id(self.path) not in event.result.moved:
-            if self.shown.overview:
-                self.shown.overview.baseline = event.result.baseline
-            self.query_one(RunsList).show_runs(event.remaining, self.path, event.result.baseline)
-        elif event.remaining:
-            self._open_run(event.remaining[0].id)
-        else:
-            self.exit(message="No runs remain. The recordings were moved to trash.")
+        if self.shown.overview:
+            self.shown.overview.baseline = event.result.baseline
+        self.query_one(RunsList).show_runs(event.remaining, self.path, event.result.baseline)
+
+    @on(Button.Pressed, "#select-all-runs")
+    def _select_all_runs(self) -> None:
+        self.query_one(RunsList).action_toggle_all()
 
     @on(OptionList.OptionSelected, "#run-list")
     def _run_chosen(self, event: OptionList.OptionSelected) -> None:

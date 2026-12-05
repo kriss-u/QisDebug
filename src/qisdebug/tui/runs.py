@@ -62,6 +62,7 @@ class RunsList(OptionList):
         Binding("c", "compare", "Compare"),
         Binding("b", "baseline", "Use as baseline"),
         Binding("space", "mark", "Select run"),
+        Binding("ctrl+a", "toggle_all", "Select all other runs"),
         Binding("backspace,delete", "trash", "Move selected runs to trash"),
     ]
 
@@ -74,9 +75,14 @@ class RunsList(OptionList):
 
     def __init__(self) -> None:
         super().__init__(id="run-list")
-        self.directory: Path | None = None
+        self.current: Path | None = None
         self.labels: dict[str, Text] = {}
         self.marked: set[str] = set()
+        self.trashing = False
+
+    def _eligible(self) -> set[str]:
+        current = query.run_id(self.current) if self.current is not None else None
+        return {ref for ref in self.labels if ref != current}
 
     @work(thread=True, exclusive=True, group="run-list")
     def load(self, path: Path, baseline: str | None) -> None:
@@ -89,24 +95,49 @@ class RunsList(OptionList):
         self, found: Sequence[query.RunSummary], path: Path, baseline: str | None,
     ) -> None:
         """Refresh the displayed runs and preserve marks on entries still present."""
-        self.directory = path.parent
+        self.current = path
         here = path.resolve()
         self.labels = {
             row.id: views.run_label(row, Path(row.path) == here, row.path == baseline)
             for row in found
         }
-        self.marked.intersection_update(self.labels)
+        self.marked.intersection_update(self._eligible())
         self.clear_options()
         self.add_options([Option(self._prompt(ref), id=ref) for ref in self.labels])
+        self._update_select_all()
 
     def _prompt(self, ref: str) -> Text:
         mark = "[✓] " if ref in self.marked else "[ ] "
-        checkbox = Text(mark, style=Style(bold=ref in self.marked, meta={"run_mark": ref}))
+        if self.current is not None and ref == query.run_id(self.current):
+            checkbox = Text(mark, style="dim")
+        else:
+            checkbox = Text(mark, style=Style(bold=ref in self.marked, meta={"run_mark": ref}))
         return checkbox.append_text(self.labels[ref]).append("\n ")
 
     def _toggle(self, ref: str) -> None:
-        self.marked.symmetric_difference_update({ref})
-        self.replace_option_prompt(ref, self._prompt(ref))
+        if not self.trashing and (self.current is None or ref != query.run_id(self.current)):
+            self.marked.symmetric_difference_update({ref})
+            self.replace_option_prompt(ref, self._prompt(ref))
+            self._update_select_all()
+
+    def _update_select_all(self) -> None:
+        button = self.screen.query_one("#select-all-runs", Button)
+        eligible = self._eligible()
+        button.disabled = self.trashing or not eligible
+        all_selected = bool(self.marked) and self.marked == eligible
+        button.label = "Clear selection" if all_selected else "Select all"
+
+    def action_toggle_all(self) -> None:
+        """Select every other run, or clear the selection."""
+        if self.trashing:
+            return
+        eligible = self._eligible()
+        previous = self.marked
+        self.marked = set() if previous == eligible else eligible
+        for ref in previous ^ self.marked:
+            self.replace_option_prompt(ref, self._prompt(ref))
+        self._update_select_all()
+        self.focus()
 
     async def on_click(self, event: Click) -> None:
         """A click on a checkbox toggles it instead of opening the run."""
@@ -123,29 +154,38 @@ class RunsList(OptionList):
     def action_trash(self) -> None:
         """Ask before moving the selected recordings."""
         refs = [ref for ref in self.labels if ref in self.marked]
-        directory = self.directory
-        if not refs or directory is None:
+        current = self.current
+        if self.trashing or not refs or current is None:
             return
 
         def confirm(accepted: bool | None) -> None:
             if accepted:
-                self._trash(directory, refs)
+                self.trashing = True
+                self._update_select_all()
+                self._trash(current, refs)
 
         self.app.push_screen(TrashRunsPrompt(len(refs)), confirm)
 
     @work(thread=True, exclusive=True, group="run-trash")
-    def _trash(self, directory: Path, refs: list[str]) -> None:
+    def _trash(self, current: Path, refs: list[str]) -> None:
         try:
-            result = viewer.trash_runs(directory, refs)
+            result = viewer.trash_runs(current, refs)
+            remaining = query.runs(current.parent)
         except QisDebugError as error:
             self.app.call_from_thread(self.app.notify, str(error), severity="error")
             return
+        finally:
+            self.app.call_from_thread(self._finish_trashing)
         if result.errors:
             self.app.call_from_thread(self.app.notify, ". ".join(result.errors), severity="warning")
         elif result.moved:
             note = f"Moved {len(result.moved)} to the run trash"
             self.app.call_from_thread(self.app.notify, note)
-        self.post_message(self.Trashed(result, query.runs(directory)))
+        self.post_message(self.Trashed(result, remaining))
+
+    def _finish_trashing(self) -> None:
+        self.trashing = False
+        self._update_select_all()
 
     class Compare(Message):
         """Compare the open run with the highlighted one."""

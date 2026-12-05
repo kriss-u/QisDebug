@@ -298,14 +298,17 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
   const [marked, setMarked] = useState(new Set());
   const [trashing, setTrashing] = useState(false);
   const dialog = useRef(null);
-  const selected = (list?.runs ?? []).filter((run) => marked.has(run.id));
+  const eligible = (list?.runs ?? []).filter((run) => run.path !== list.current);
+  const selected = eligible.filter((run) => marked.has(run.id));
   const count = selected.length;
+  const allSelected = count > 0 && count === eligible.length;
   // Listed again when the open run is analysed anew (a new baseline), not only when it changes.
   useEffect(() => {
     let live = true;
     api.runs().then((reply) => live && setList(reply));
     return () => { live = false; };
   }, [ov.path, ov.baseline, ov.problems, ov.warnings]);
+  useEffect(() => setMarked(new Set()), [ov.path]);
   useEffect(() => {
     const trashKey = (event) => {
       if (!["Backspace", "Delete"].includes(event.key) || !count || trashing || dialog.current?.open
@@ -345,6 +348,10 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
   return html`
     ${externalBaseline && html`<p class="baseline-note">Baseline <code class="inline">${basename(ov.baseline)}</code></p>`}
     <div class="run-tools">
+      <button type="button" class="small select-all-runs" disabled=${!eligible.length || trashing}
+              onClick=${() => setMarked(new Set(allSelected ? [] : eligible.map((run) => run.id)))}>
+        ${allSelected ? "Clear selection" : "Select all"}
+      </button>
       ${count > 0 && html`<span>${count} selected</span>`}
       <button type="button" class="small run-trash" disabled=${!count || trashing}
               title="Move selected runs to trash (Backspace)" aria-keyshortcuts="Backspace Delete"
@@ -368,8 +375,9 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
         return html`
           <li key=${r.id} class=${`run ${current ? "current" : ""}`} title=${r.id}>
             <div class="run-top">
-              <input class="run-select" type="checkbox" checked=${marked.has(r.id)}
-                     aria-label=${`Select run ${r.id}`} disabled=${trashing}
+              <input class="run-select" type="checkbox" checked=${!current && marked.has(r.id)}
+                     aria-label=${`Select run ${r.id}`} disabled=${current || trashing}
+                     title=${current ? "Open a different run to move this one to trash" : undefined}
                      onChange=${(event) => toggle(r.id, event.currentTarget.checked)} />
               <div class="run-identity">
                 <strong class="run-when">${whenText(r.started)}</strong>
@@ -857,15 +865,7 @@ function App({ api, preference }) {
   const runsTrashed = (result) => {
     if (result.error) { setMessage(result.error); return; }
     setDiff(null);
-    if (result.empty) {
-      generation.current += 1;
-      setCursor(null);
-      setOv(null);
-      setMessage("No runs remain. The recordings were moved to trash.");
-      return;
-    }
-    if (result.overview) start(result.overview);
-    else setOv((current) => ({ ...current, baseline: result.baseline }));
+    setOv((current) => ({ ...current, baseline: result.baseline }));
     if (result.errors.length) setMessage(result.errors.join(". "));
     else setMessage(null);
   };

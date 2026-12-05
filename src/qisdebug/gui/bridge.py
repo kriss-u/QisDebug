@@ -239,18 +239,9 @@ class Bridge:  # pylint: disable=too-many-public-methods
 
     @_reported
     def trash_runs(self, ids: list[str]) -> Payload:
-        """Move selected runs to trash and open the next recording when needed."""
-        result = viewer.trash_runs(self._path.parent, ids)
+        """Move selected recordings other than the one currently open to trash."""
+        result = viewer.trash_runs(self._path, ids)
         updated = self.runs()
-        if query.run_id(self._path) in result.moved:
-            found = updated["runs"]
-            if found:
-                self._path = Path(found[0]["path"])
-                updated["current"] = str(self._path)
-                updated["overview"] = self.overview()
-            else:
-                updated["current"] = None
-                updated["empty"] = True
         updated.update(moved=result.moved, errors=result.errors, baseline=result.baseline)
         return updated
 

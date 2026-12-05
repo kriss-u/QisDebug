@@ -28,6 +28,7 @@ Screen.compact-panes #right { width: 40fr; }
 #finding-list { height: 1fr; min-height: 4; }
 #detail-box { height: 1fr; margin-top: 1; padding: 0 1; }
 #run-list { height: 1fr; min-height: 4; }
+#select-all-runs { min-width: 0; height: 1; padding: 0 1; border: none; background: $panel; }
 #comparison-box { height: auto; max-height: 40%; padding: 0 1; }
 #coverage-pane { height: 1fr; }
 #coverage-list { height: 1fr; min-height: 6; }

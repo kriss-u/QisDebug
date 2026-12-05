@@ -23,30 +23,30 @@ def _recordings(tmp_path: Path) -> tuple[Path, Path, Path]:
     return first, Path(copy2(first, second)), Path(copy2(first, third))
 
 
-def test_gui_trashes_multiple_runs_and_selects_the_next_recording(
+def test_gui_trashes_multiple_runs_and_protects_the_open_recording(
     recordings: tuple[Path, Path, Path],
 ) -> None:
-    """Only exact local IDs move, their contents survive, and the remaining run opens."""
+    """Only exact local IDs move, their contents survive, and the open run stays in place."""
     first, second, third = recordings
     bridge = Bridge(first)
     assert bridge.trash_runs([str(third)]).get("error")
-    contents = {path.name: path.read_bytes() for path in (first, second)}
-    reply = bridge.trash_runs([query.run_id(first), query.run_id(second)])
-    assert not reply["errors"] and reply["overview"]["path"] == str(third)
+    assert "current run" in bridge.trash_runs([query.run_id(first), query.run_id(second)])["error"]
+    contents = {path.name: path.read_bytes() for path in (second, third)}
+    reply = bridge.trash_runs([query.run_id(second), query.run_id(third)])
+    assert not reply["errors"] and reply["current"] == str(first)
     recovered = first.parent.glob(".trash/*/*.qdrun")
     assert {path.name: path.read_bytes() for path in recovered} == contents
-    assert [run["path"] for run in reply["runs"]] == [str(third)]
-    assert bridge.trash_runs([query.run_id(third)])["empty"]
+    assert [run["path"] for run in reply["runs"]] == [str(first)]
 
 
 def test_analyzing_run_stays_in_place_when_other_marked_runs_move(
     recordings: tuple[Path, Path, Path],
 ) -> None:
     """A writer's claim prevents the run from being recreated after deletion."""
-    first, second, _ = recordings
+    first, second, third = recordings
     with analyzer.claim_if_idle(first) as claimed:
         assert claimed
-        reply = Bridge(first).trash_runs([query.run_id(first), query.run_id(second)])
+        reply = Bridge(third).trash_runs([query.run_id(first), query.run_id(second)])
     assert first.exists() and not second.exists()
     assert reply["moved"] == [query.run_id(second)] and len(reply["errors"]) == 1
 
@@ -54,7 +54,7 @@ def test_analyzing_run_stays_in_place_when_other_marked_runs_move(
 def test_tui_marks_multiple_runs_and_asks_before_moving_them(
     recordings: tuple[Path, Path, Path],
 ) -> None:
-    """Space marks and Backspace confirms without opening the highlighted recording."""
+    """Select all skips the open run, and Backspace moves the other marked recordings."""
     first, second, third = recordings
     app = QisDebugApp(first)
 
@@ -62,15 +62,17 @@ def test_tui_marks_multiple_runs_and_asks_before_moving_them(
         await pilot.press("3")
         listed = app.query_one(RunsList)
         listed.focus()
-        for path in (first, second):
-            listed.highlighted = listed.get_option_index(query.run_id(path))
-            await pilot.press("space")
+        listed.highlighted = listed.get_option_index(query.run_id(first))
+        await pilot.press("space")
+        assert not listed.marked
+        assert await pilot.click("#select-all-runs")
+        assert listed.marked == {query.run_id(second), query.run_id(third)}
         await pilot.press("backspace", "escape")
         assert first.exists() and second.exists() and len(listed.marked) == 2
         await pilot.press("backspace")
         assert await pilot.click("#confirm-run-trash")
         await _settle(app, pilot)
-        assert app.path == third and listed.option_count == 1
-        assert not first.exists() and not second.exists()
+        assert app.path == first and listed.option_count == 1
+        assert first.exists() and not second.exists() and not third.exists()
 
     _drive(app, steps)

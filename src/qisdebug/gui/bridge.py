@@ -235,7 +235,10 @@ class Bridge:  # pylint: disable=too-many-public-methods
         """Return the runs in this run's directory, newest first."""
         path = self._path
         found = query.runs(path.parent)
-        return {"runs": [r.model_dump(mode="json") for r in found], "current": str(path.resolve())}
+        return {
+            "runs": [r.model_dump(mode="json") for r in found], "current": str(path.resolve()),
+            "trash_recovery": viewer.trash_recovery(),
+        }
 
     @_reported
     def trash_runs(self, ids: list[str]) -> Payload:

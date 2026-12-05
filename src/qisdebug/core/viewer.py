@@ -56,10 +56,47 @@ class TrashedRuns:
     moved: list[str]
     errors: list[str]
     baseline: str | None
+    recovery: str
+
+
+_SYSTEM_RECOVERY = "the system trash"
+_LOCAL_RECOVERY = "the .trash folder in the runs directory"
+
+
+def _system_trash() -> Callable[[str], None] | None:
+    if sys.platform in ("emscripten", "wasi"):
+        return None
+    try:
+        from send2trash import send2trash
+    except ImportError:
+        return None
+    return send2trash
+
+
+def trash_recovery() -> str:
+    """Describe the recovery location before the user confirms a batch."""
+    return _SYSTEM_RECOVERY if _system_trash() is not None else _LOCAL_RECOVERY
+
+
+def _local_trash(directory: Path) -> Callable[[str], None]:
+    trash = directory / ".trash"
+    try:
+        trash.mkdir(exist_ok=True)
+        if trash.is_symlink():
+            raise OSError("the run trash is a symbolic link")
+        batch = Path(tempfile.mkdtemp(prefix="runs-", dir=trash))
+    except OSError as error:
+        raise QisDebugError(f"Could not open the run trash: {error}") from error
+
+    def move(filename: str) -> None:
+        path = Path(filename)
+        path.replace(batch / path.name)
+
+    return move
 
 
 def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
-    """Send selected runs other than the open one to the operating system's trash."""
+    """Move selected runs other than the open one to a recoverable trash location."""
     directory = current.parent.resolve()
     candidates = {
         query.run_id(path): path for path in runfile.recent_paths(directory)
@@ -70,10 +107,11 @@ def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
         raise QisDebugError("Select recordings that are still in this runs directory.")
     if query.run_id(current) in selected:
         raise QisDebugError("Open a different run before moving the current run to trash.")
-    try:
-        from send2trash import send2trash
-    except ImportError as error:
-        raise QisDebugError("Install Send2Trash to use your system's trash.") from error
+    send_to_trash = _system_trash()
+    recovery = _SYSTEM_RECOVERY
+    if send_to_trash is None:
+        send_to_trash = _local_trash(directory)
+        recovery = _LOCAL_RECOVERY
 
     moved, errors = [], []
     for ref in selected:
@@ -83,7 +121,7 @@ def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
                 if not claimed:
                     errors.append(f"{ref} is being analysed")
                     continue
-                send2trash(str(path))
+                send_to_trash(str(path))
                 moved.append(ref)
         except OSError as error:
             errors.append(f"{ref}: {error.strerror or str(error)}")
@@ -91,7 +129,7 @@ def trash_runs(current: Path, ids: list[str]) -> TrashedRuns:
     if baseline is not None and Path(baseline).resolve() in {candidates[ref] for ref in moved}:
         os.environ.pop("QISDEBUG_BASELINE", None)
         baseline = None
-    return TrashedRuns(moved, errors, baseline)
+    return TrashedRuns(moved, errors, baseline, recovery)
 
 
 Runner = Callable[[list[str], Path], int | ChildRun]

@@ -47,6 +47,8 @@ def _claim_path(path: Path) -> Path:
 def _process_alive(pid: int) -> bool:
     if pid <= 0:
         return False
+    if sys.platform in ("emscripten", "wasi"):
+        return pid == os.getpid()
     if sys.platform == "win32":
         result = subprocess.run(
             ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False

@@ -2,13 +2,14 @@
 
 from pathlib import Path
 from shutil import copy2
+from types import SimpleNamespace
 
 import pytest
 from _helpers import CORPUS, record_script
 from test_tui import _drive, _settle
 from textual.pilot import Pilot
 
-from qisdebug.core import analyzer, query
+from qisdebug.core import analyzer, query, viewer
 from qisdebug.gui.bridge import Bridge
 from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.runs import RunsList
@@ -60,6 +61,23 @@ def test_analyzing_run_stays_in_place_when_other_marked_runs_move(
         reply = Bridge(third).trash_runs([query.run_id(first), query.run_id(second)])
     assert first.exists() and not second.exists()
     assert reply["moved"] == [query.run_id(second)] and len(reply["errors"]) == 1
+
+
+@pytest.mark.parametrize("platform", ["emscripten", "wasi"])
+def test_webassembly_uses_recoverable_project_trash(
+    platform: str, recordings: tuple[Path, Path, Path], system_trash: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Runs can be recovered locally without asking the browser for a system trash."""
+    first, second, third = recordings
+    monkeypatch.setattr(viewer, "sys", SimpleNamespace(platform=platform))
+    bridge = Bridge(first)
+    assert ".trash folder" in bridge.runs()["trash_recovery"]
+    contents = {path.name: path.read_bytes() for path in (second, third)}
+    assert not bridge.trash_runs([query.run_id(second), query.run_id(third)])["errors"]
+    recovered = first.parent.glob(".trash/*/*.qdrun")
+    assert {path.name: path.read_bytes() for path in recovered} == contents
+    assert first.is_file() and not list(system_trash.iterdir())
 
 
 def test_tui_marks_multiple_runs_and_asks_before_moving_them(

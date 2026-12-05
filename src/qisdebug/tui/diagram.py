@@ -385,10 +385,10 @@ class _Step(NamedTuple):
 
     def fill(self, indices: range) -> Style | None:
         """Return the background for one gate or folded function."""
-        if self.upto - 1 in indices:
-            return CURSOR_FILL
         if self.target and indices.start <= self.target[1] and indices.stop > self.target[0]:
             return FINDING_FILL[self.severity]
+        if self.upto - 1 in indices:
+            return CURSOR_FILL
         return None
 
 

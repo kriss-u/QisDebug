@@ -732,9 +732,11 @@ svg.circuit { display: block; }
 .op.hover .control, .op:hover .control { fill: var(--accent); }
 .op.target-problem { --target-color: var(--problem); --target-fill: var(--problem-soft); }
 .op.target-warning { --target-color: var(--warning); --target-fill: var(--warning-soft); }
+.op.target { opacity: 1; }
 .op.target .gate, .op.target .plus { fill: var(--target-fill); stroke: var(--target-color); }
-.op.target .gate-label, .op.target .control { fill: var(--target-color); }
-.op.target .wire-link, .op.target .swap, .op.target .barrier { stroke: var(--target-color); }
+.op.target .gate-label, .op.target .control, .op.target .measure-arrow { fill: var(--target-color); }
+.op.target .wire-link, .op.target .swap, .op.target .barrier,
+.op.target .plus-cross, .op.target .measure-line { stroke: var(--target-color); }
 .collapsed-group rect { fill: var(--accent-soft); stroke: var(--line-strong); }
 .collapsed-group text { fill: var(--accent); font: 600 10px var(--mono); text-anchor: middle; }
 .group-bar { cursor: pointer; }

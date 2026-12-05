@@ -42,6 +42,16 @@ def test_cz_uses_filled_circles_on_both_wires() -> None:
     assert [rows[row].plain[center] for row in (4, 5, 7, 8)] == ["│"] * 4
 
 
+def test_warning_gate_and_its_connector_keep_their_color_at_the_cursor() -> None:
+    """The cursor can sit on a warning without masking the warning's color."""
+    view = _view([_op(0, "cx", [0, 2], "")], [])
+    rows = diagram.draw_window(view, 1, 60, diagram.Options(target=(0, 0), severity="warning")).rows
+    center = rows[3].plain.index("●")
+    color = diagram.FINDING_FILL["warning"].bgcolor
+    console = Console()
+    assert all(row.get_style_at_offset(console, center).bgcolor == color for row in rows[3:10])
+
+
 def test_cursor_fills_only_the_gate_at_the_current_instruction() -> None:
     """Parallel gates share a column. Moving the cursor changes only the gate it fills."""
     view = _view([_op(0, "h", [0], ""), _op(1, "h", [1], "")], [])

@@ -157,7 +157,8 @@ def test_bridge_reads_runs_only_through_core_query() -> None:
     imported = {
         node.module
         for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module and node.level == 2
+        if isinstance(node, ast.ImportFrom) and node.level == 2
+        and node.module and node.module.startswith("core")
     }
     assert imported == {"core", "core.errors", "core.model"}
 

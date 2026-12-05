@@ -9,6 +9,7 @@ moves the cursor there.
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
+from rich.segment import Segment
 from rich.style import Style
 from rich.syntax import Syntax
 from rich.text import Text
@@ -21,12 +22,18 @@ from textual.strip import Strip
 
 from ..core.query import SourceExcerpt, SourceLine
 
-LINE_STYLES = {
-    "problem": Style(bgcolor="#3e1c1c"),
-    "warning": Style(bgcolor="#3b3112"),
+DARK_LINES = {
+    "problem": Style(color="#e6edf3", bgcolor="#3e1c1c"),
+    "warning": Style(color="#e6edf3", bgcolor="#3b3112"),
+    "cursor": Style(color="#e6edf3", bgcolor="#234a7d", bold=True),
+    "shown": Style(color="#e6edf3", bgcolor="#33373d"),
 }
-CURSOR_LINE = Style(bgcolor="#234a7d", bold=True)
-SHOWN_LINE = Style(bgcolor="#33373d")
+LIGHT_LINES = {
+    "problem": Style(color="#1c2027", bgcolor="#f6d7d6"),
+    "warning": Style(color="#1c2027", bgcolor="#f7e6b4"),
+    "cursor": Style(color="#1c2027", bgcolor="#cde0fc", bold=True),
+    "shown": Style(color="#1c2027", bgcolor="#d6dae1"),
+}
 CURSOR_MARK = "▶ "
 GUTTER = 7
 
@@ -69,15 +76,23 @@ class SourceView(ScrollView):
     def show(self, file: str | None, excerpt: SourceExcerpt | None, notice: str = "") -> None:
         """Show ``excerpt`` of ``file``, or ``notice`` when there is nothing to show."""
         self.file, self.excerpt, self.notice = file, excerpt, notice
+        width = max((len(line.text) for line in excerpt.lines), default=0) if excerpt else 0
+        self.virtual_size = Size(width + GUTTER + 1, len(excerpt.lines) if excerpt else 1)
+        self._highlight()
+
+    def on_mount(self) -> None:
+        """Update the syntax colors when the app changes theme."""
+        self.watch(self.app, "theme", self._highlight, init=False)
+
+    def _highlight(self) -> None:
+        excerpt = self.excerpt
         self.highlighted = []
         if excerpt is not None:
             code = "\n".join(line.text for line in excerpt.lines)
-            lines = Syntax(code, "python", theme="ansi_dark").highlight(code).split(
-                "\n", allow_blank=True
-            )
+            theme = "ansi_dark" if self.app.theme == "textual-dark" else "ansi_light"
+            rendered = Syntax(code, "python", theme=theme).highlight(code)
+            lines = rendered.split("\n", allow_blank=True)
             self.highlighted = list(lines)[: len(excerpt.lines)]
-        width = max((len(line.text) for line in excerpt.lines), default=0) if excerpt else 0
-        self.virtual_size = Size(width + GUTTER + 1, len(excerpt.lines) if excerpt else 1)
         self.refresh()
 
     def mark(
@@ -108,21 +123,24 @@ class SourceView(ScrollView):
         """
         width = self.size.width
         if self.excerpt is None:
-            text = Text(self.notice if y == 0 else "", style="dim")
-            return Strip(list(text.render(self.app.console))).extend_cell_length(width)
+            if y == 0:
+                notice = Strip([Segment(self.notice, Style(dim=True))])
+                return notice.crop_extend(0, width, Style.null())
+            return Strip.blank(width, Style.null())
         scroll_x, scroll_y = self.scroll_offset
         index = scroll_y + y
         if index >= len(self.excerpt.lines):
-            return Strip.blank(width)
+            return Strip.blank(width, Style.null())
         line = self.excerpt.lines[index]
         strip = Strip.join([self._gutter(line), self._code(index, scroll_x, width - GUTTER)])
+        styles = DARK_LINES if self.app.theme == "textual-dark" else LIGHT_LINES
         severity = self.marks.findings.get(line.number)
         if line.number == self.marks.cursor:
-            strip = strip.apply_style(CURSOR_LINE)
+            strip = strip.apply_style(styles["cursor"])
         elif severity is not None:
-            strip = strip.apply_style(LINE_STYLES.get(severity, LINE_STYLES["warning"]))
+            strip = strip.apply_style(styles.get(severity, styles["warning"]))
         elif line.number == self.marks.shown:
-            strip = strip.apply_style(SHOWN_LINE)
+            strip = strip.apply_style(styles["shown"])
         return strip
 
     def _gutter(self, line: SourceLine) -> Strip:
@@ -132,7 +150,7 @@ class SourceView(ScrollView):
         else:
             gutter = Text("● " if line.marked else "  ", style="cyan")
         gutter.append(f"{line.number:>4} ", style="dim")
-        return Strip(list(gutter.render(self.app.console))).extend_cell_length(GUTTER)
+        return Strip(list(gutter.render(self.app.console))).extend_cell_length(GUTTER, Style.null())
 
     def _code(self, index: int, scroll_x: int, room: int) -> Strip:
         """Return line ``index``'s code, scrolled, with its selection shaded and offsets set."""

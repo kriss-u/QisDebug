@@ -4,7 +4,7 @@
 // state after it. Every piece of data comes from the bridge, which only calls
 // core.query; this file holds view state and nothing else.
 import { h, render } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { Circuit } from "./circuit.js";
 import { CompareView } from "./compare.js";
@@ -13,10 +13,12 @@ import { StatePane } from "./state.js";
 
 const html = htm.bind(h);
 const WATCH_MS = 3000;
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+document.documentElement.dataset.color = systemDark.matches ? "dark" : "light";
 
 function whenReady() {
   return new Promise((resolve) => {
-    if (window.pywebview && window.pywebview.api) resolve(window.pywebview.api);
+    if (typeof window.pywebview?.api?.color_mode === "function") resolve(window.pywebview.api);
     else window.addEventListener("pywebviewready", () => resolve(window.pywebview.api), { once: true });
   });
 }
@@ -94,7 +96,7 @@ function stepFunction(groups, upto, direction) {
 
 // The run's script and when it started on the left; its verdict and Rerun on
 // the right. The window's title bar carries the name QisDebug.
-function Header({ ov, busy, onRerun }) {
+function Header({ ov, busy, onRerun, colorMode, onColorMode }) {
   const analysing = ov.analysis.state === "pending" || ov.analysis.state === "running";
   return html`
     <header>
@@ -108,6 +110,13 @@ function Header({ ov, busy, onRerun }) {
         : html`<span class="run-verdict"><${Verdict} analysis=${ov.analysis.state} problems=${ov.problems} warnings=${ov.warnings} ignored=${ov.ignored} /></span>`}
       <button disabled=${busy || !ov.can_rerun} title=${ov.rerun_refused || "run the script again with qisdebug run"}
               onClick=${onRerun}>${busy ? "Running…" : "Rerun"}</button>
+      <label class="color-mode">Color mode
+        <select value=${colorMode} onChange=${(event) => onColorMode(event.currentTarget.value)}>
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
     </header>`;
 }
 
@@ -355,7 +364,11 @@ function Source({ api, file, focus, findingLine, findingLines, cursorLine, shown
     </section>`;
 }
 
-function App({ api }) {
+function App({ api, preference }) {
+  const [colorMode, setColorMode] = useState(preference.mode);
+  const [prefersDark, setPrefersDark] = useState(systemDark.matches);
+  const dark = colorMode === "dark" || (colorMode === "system" && prefersDark);
+  const colorRevision = useRef(preference.revision);
   const [ov, setOv] = useState(null);
   const [cursor, setCursor] = useState(null);
   const [views, setViews] = useState({});
@@ -382,6 +395,26 @@ function App({ api }) {
   const [newer, setNewer] = useState([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.color = dark ? "dark" : "light";
+  }, [dark]);
+
+  useEffect(() => {
+    const match = () => setPrefersDark(systemDark.matches);
+    systemDark.addEventListener("change", match);
+    match();
+    return () => systemDark.removeEventListener("change", match);
+  }, []);
+
+  const changeColorMode = (mode) => {
+    setColorMode(mode);
+    const revision = ++colorRevision.current;
+    api.color_mode(mode, revision).then((reply) => {
+      if (reply.error && revision === colorRevision.current) setMessage(reply.error);
+    }).catch(() => {
+      if (revision === colorRevision.current) setMessage("Could not save the color mode.");
+    });
+  };
   const loaded = useRef(new Map());
   // Bumped by every start(); a cursor move whose circuit arrives after a
   // newer start (the analysis finishing, a rerun) is dropped, not applied.
@@ -644,7 +677,7 @@ function App({ api }) {
   const cursorLine = cursorAt && cursorAt.startsWith(file + ":") ? lineNumber(cursorAt) : null;
 
   return html`
-    <${Header} ov=${ov} busy=${busy} onRerun=${rerun} />
+    <${Header} ov=${ov} busy=${busy} onRerun=${rerun} colorMode=${colorMode} onColorMode=${changeColorMode} />
     ${newer.length > 0 && html`
       <div class="banner">A newer run of this script was recorded (${whenText(newer[0].started)}).
         <button onClick=${() => openRun(newer[0].id)}>Open it</button></div>`}
@@ -713,7 +746,7 @@ function App({ api }) {
         <${Splitter} rows onDrag=${(x, y) => dragCircuit(y)} onReset=${() => setSizes({ ...sizes, circuit: null })} />
         ${cursor && html`
           <${StatePane} program=${cursor.program} upto=${cursor.upto} state=${state}
-                        api=${{ bloch: (...a) => api.bloch(...a), drawing: (...a) => api.drawing(...a) }}
+                        api=${api} dark=${dark}
                         onCopy=${() => copied(api.copy("state", cursor.program, cursor.upto))} />`}
       </section>
     </main>
@@ -744,4 +777,7 @@ function App({ api }) {
     </footer>`;
 }
 
-whenReady().then((api) => render(html`<${App} api=${api} />`, document.getElementById("app")));
+whenReady().then(async (api) => {
+  const preference = await api.color_mode().catch(() => ({ mode: "system", revision: 0 }));
+  render(html`<${App} api=${api} preference=${preference} />`, document.getElementById("app"));
+});

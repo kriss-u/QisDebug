@@ -1,9 +1,8 @@
-"""The window's ``js_api``: one method per ``core.query`` call, returning JSON-ready dicts.
+"""The window's ``js_api``: run queries and viewer preferences as JSON-ready dicts.
 
 The page holds every piece of view state (the cursor, the selected finding,
-collapsed groups). The bridge only remembers which run file the window is
-showing, so a reload or a second window reads the same thing. Errors a
-reader can cause (an unknown finding, a point that does not resolve) come
+collapsed groups). The bridge reads the current run and the project's color
+preference. Errors such as an unknown finding or an unresolved point come
 back as ``{"error": message}`` instead of a rejected promise.
 
 ``overview`` returns at once, even while the run is still being analysed,
@@ -18,8 +17,10 @@ import base64
 import functools
 from collections.abc import Callable
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
+from .._appearance import ColorMode, color_mode_path, load_color_mode, save_color_mode
 from ..core import clipboard, comparison, drawings, query, runfile, viewer
 from ..core.errors import QisDebugError
 from ..core.model import Run
@@ -48,12 +49,38 @@ class Bridge:
 
     def __init__(self, run_path: Path, runner: viewer.Runner = viewer.run_child) -> None:
         self._path = run_path
+        self._color_mode_path = color_mode_path(run_path)
+        self._color_mode_lock = Lock()
+        self._color_mode_revision = 0
         self._runner = runner
         self._latest = viewer.Latest()
         self._compared: comparison.Comparison | None = None
 
     def _run(self) -> Run:
         return query.load(self._path)[1]
+
+    def color_mode(self, mode: str | None = None, revision: int = 0) -> Payload:
+        """Read or save the viewer color preference."""
+        if mode is None:
+            with self._color_mode_lock:
+                return {
+                    "mode": load_color_mode(self._color_mode_path).value,
+                    "revision": self._color_mode_revision,
+                }
+        try:
+            selected = ColorMode(mode)
+        except ValueError:
+            return {"error": "Choose System, Light, or Dark."}
+        # pywebview dispatches calls on worker threads. Honor the latest selection
+        # even if two calls reach Python out of order.
+        with self._color_mode_lock:
+            if revision >= self._color_mode_revision:
+                self._color_mode_revision = revision
+                try:
+                    save_color_mode(self._color_mode_path, selected)
+                except OSError:
+                    return {"error": "Could not save the color mode."}
+        return {"mode": mode}
 
     @_reported
     def overview(self) -> Payload:

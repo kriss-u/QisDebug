@@ -128,6 +128,12 @@ window opens before the checks finish ("Analysing the run…") and fills in
 when they do. Drag the bars between the panes (and the one between the
 circuit and the state) to resize them; double-click a bar to reset it.
 
+In the window header, **Color mode** offers **System**, **Light**, and
+**Dark**. System follows the desktop appearance. The window and terminal
+viewer share the preference in `.qisdebug/color-mode` alongside the run
+directory. For a run outside a `.qisdebug` directory, the viewers use
+`.qisdebug` in the current directory.
+
 Selecting text copies it, as in a terminal: drag over a finding, the source
 (the line numbers stay out) or the state, and a note says what was copied.
 A drag that selects never moves the cursor. The copy icon in a pane's
@@ -156,7 +162,10 @@ state just after it, and the two states' fidelity (`--json` has it as
 
 Without a display (an SSH session, a container, a remote cluster), use
 `--tui` instead of `--gui`. It has the same three panes, cursor and keys,
-drawn in the terminal (the `tui` extra, which needs Textual):
+drawn in the terminal (the `tui` extra, which needs Textual).
+
+Press `t` to open **Color mode**. Use the arrow keys and Enter to choose
+**System**, **Light**, or **Dark**. System uses the terminal's colors.
 
 ![The terminal view on examples/bug_1.py: the failed assertion, the source with the cursor's line highlighted, the circuit drawn in text and the state as bars](images/qisdebug-terminal.png)
 

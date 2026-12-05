@@ -17,6 +17,9 @@ algorithm comes from expectations the agent writes.
 
 ## The MCP server
 
+Appearance is controlled by the MCP client. Use the client's theme settings
+to choose Light, Dark, or System where available.
+
 ```bash
 pip install "qisdebug[mcp]"
 qisdebug-mcp --root /path/to/project

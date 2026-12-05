@@ -15,8 +15,6 @@ const TABS = [
   ["drawing", "Qiskit drawing"],
 ];
 
-const dark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
-
 function phaseText(phase) {
   return `${(phase / Math.PI).toFixed(3)}π`;
 }
@@ -67,14 +65,14 @@ function Table({ state }) {
     </table>`;
 }
 
-function Picture({ load, args }) {
+function Picture({ api, tab, program, upto, dark }) {
   const [image, setImage] = useState(null);
   useEffect(() => {
     let live = true;
     setImage(null);
-    load(...args, dark()).then((reply) => live && setImage(reply));
+    api[tab](program, upto, dark).then((reply) => live && setImage(reply));
     return () => { live = false; };
-  }, args);
+  }, [api, tab, program, upto, dark]);
   if (image === null) return html`<p class="muted">Drawing…</p>`;
   if (image.error || image.skipped) return html`<p class="muted">Not drawn: ${image.error || image.skipped}</p>`;
   return html`
@@ -82,7 +80,7 @@ function Picture({ load, args }) {
     <img class="picture" src=${`data:image/png;base64,${image.png_b64}`} alt="" />`;
 }
 
-export function StatePane({ api, program, upto, state, onCopy }) {
+export function StatePane({ api, program, upto, state, dark, onCopy }) {
   const [tab, setTab] = useState("bars");
   let body;
   if (state === null) body = html`<p class="muted">Computing the state…</p>`;
@@ -90,11 +88,9 @@ export function StatePane({ api, program, upto, state, onCopy }) {
   else if (state.skipped && tab !== "drawing") body = html`<p class="muted">State not computed: ${state.skipped}</p>`;
   else if (tab === "bars") body = html`<${Bars} state=${state} />`;
   else if (tab === "table") body = html`<${Table} state=${state} />`;
-  // Each picture tab gets its own instance (key): with one shared instance,
-  // switching between Bloch and the drawing kept the first picture, since the
-  // circuit and position it loads for had not changed.
-  else if (tab === "bloch") body = html`<${Picture} key="bloch" load=${api.bloch} args=${[program, upto]} />`;
-  else body = html`<${Picture} key="drawing" load=${api.drawing} args=${[program, upto]} />`;
+  // Replace the previous picture immediately when switching tabs or palettes.
+  else body = html`<${Picture} key=${`${tab}-${dark}`} api=${api} tab=${tab}
+                             program=${program} upto=${upto} dark=${dark} />`;
   return html`
     <section class="state">
       <div class="tabs">

@@ -24,10 +24,12 @@ from qisdebug import tui
 from qisdebug.core import drawings, query, viewer
 from qisdebug.core.model import Program
 from qisdebug.core.query import OpGroup, OpView, ProgramView
+from qisdebug.gui.bridge import Bridge
 from qisdebug.tui import app as app_module
 from qisdebug.tui import cursor, diagram, panes, views
 from qisdebug.tui import source as source_module
 from qisdebug.tui.app import QisDebugApp
+from qisdebug.tui.appearance import ColorModeScreen
 from qisdebug.tui.circuit import CircuitView
 from qisdebug.tui.source import SourceView
 
@@ -185,6 +187,41 @@ def _circuit(app: QisDebugApp) -> str:
 
 def _options(widget: OptionList) -> list[str]:
     return [str(widget.get_option_at_index(i).prompt) for i in range(widget.option_count)]
+
+
+def test_color_mode_is_shared_with_window(runs: dict[str, Path], tmp_path: Path) -> None:
+    """The picker reads the GUI choice and writes the next choice beside the recordings."""
+    home = tmp_path / ".qisdebug"
+    directory = home / "runs"
+    directory.mkdir(parents=True)
+    path = directory / runs["buggy"].name
+    shutil.copy(runs["buggy"], path)
+    bridge = Bridge(path)
+    assert bridge.color_mode()["mode"] == "system"
+    assert bridge.color_mode("dark", revision=2) == {"mode": "dark"}
+    bridge.color_mode("light", revision=1)
+    app = QisDebugApp(path)
+
+    async def steps(pilot: Pilot[None]) -> None:
+        assert app.theme == "textual-dark"
+        status = _text(app, "#status")
+        await pilot.press("t")
+        assert isinstance(app.screen, ColorModeScreen)
+        listed = app.screen.query_one(OptionList)
+        assert _options(listed) == ["System", "Light", "Dark"]
+        assert listed.highlighted == 2
+        await pilot.press("up", "enter")
+        assert app.theme == "textual-light"
+        assert _text(app, "#status") == status
+        assert bridge.color_mode()["mode"] == "light"
+        await pilot.press("t", "up", "escape")
+        assert app.theme == "textual-light"
+        await pilot.press("t", "up", "enter")
+        assert app.theme in {"ansi-dark", "textual-ansi"}
+
+    _drive(app, steps)
+    assert (home / "color-mode").read_text(encoding="utf-8").strip() == "system"
+    assert bridge.color_mode()["mode"] == "system"
 
 
 def test_opens_on_the_finding_and_steps(runs: dict[str, Path]) -> None:

@@ -8,12 +8,8 @@ and every piece of data comes from ``core.query`` and ``core.viewer``.
 Nothing has focus at start, so the arrow keys move the cursor. Tab moves
 into the findings or runs list, where the arrows pick an entry and Enter
 opens it; Escape gives the keys back to the cursor.
-
-Selecting text with the mouse copies it, as in Claude Code and Codex: the
-finding's detail, the source (without line numbers), the state.
-
-Reading a run, analysing it and computing states happen on worker threads,
-so the screen opens at once and keeps answering keys.
+Selecting text with the mouse copies it. Workers read and analyse the run
+and compute states while the screen keeps answering keys.
 """
 
 from __future__ import annotations
@@ -43,6 +39,7 @@ from ..core.model import Finding, Run
 from ..core.query import ProgramView, RunDiff, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
+from .appearance import ColorModeScreen, restore_color_mode
 from .circuit import CircuitView
 from .compare import ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
@@ -203,6 +200,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         Binding("minus", "resize('right', -4)", "narrower right pane", show=False),
         Binding("plus,equals_sign", "resize('right', 4)", "wider right pane", show=False),
         Binding("0", "reset_panes", "reset pane sizes", show=False),
+        Binding("t", "change_theme", "color mode"),
         Binding("tab", "tab_key(1)", "lists / next tab", key_display="Tab", priority=True),
         Binding("shift+tab", "tab_key(-1)", "previous tab", show=False, priority=True),
         Binding("escape", "release", "cursor keys", show=False),
@@ -260,11 +258,16 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         instead of stepping); tabs switch with 1 2 3 or a click. The key line
         in the status bar follows whichever list, if any, has the keyboard.
         """
+        restore_color_mode(self, self.path)
         for tabs in self.query(Tabs):
             tabs.can_focus = False
         self.watch(self.screen, "focused", self._keys_moved)
         self._load()
         self.set_interval(WATCH_SECONDS, self._poll_runs)
+
+    def action_change_theme(self) -> None:
+        """Open the color mode picker from the footer or command palette."""
+        self.push_screen(ColorModeScreen(self.path))
 
     def _keys_moved(self, focused: Widget | None) -> None:
         """Say in the status bar where the arrow keys go now."""

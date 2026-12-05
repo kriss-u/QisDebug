@@ -30,17 +30,17 @@ export function Qubit({ index }) {
   return html`<span class="qubit-reference" aria-label=${`Qubit ${index}`}>q<sub>${index}</sub></span>`;
 }
 
-const TOKENS = /(`[^`]+`)|(\|[01+−\-…]+[>⟩〉〉])|([<⟨〈〈][01+−\-…]+\|)|(\bqubits?\s+(\d+(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+)*))|((?:[^\s`<>"'(),;]+\.py:|\bline\s+)\d+)/gi;
+const TOKENS = /(`[^`]+`)|(\|[01+−\-…]+[>⟩〉〉])|([<⟨〈〈][01+−\-…]+\|)|(\b[Qq]ubits?\s+(\d+(?:(?:,\s*(?:and\s+)?|\s+and\s+)\d+)*))|((?:[^\s`<>"'(),;]+\.py:|\b[Ll]ine\s+)\d+)|(\b(?:(?:Ancilla|Classical|Quantum)Register|QuantumCircuit|DensityMatrix|(?:Aer|Basic|Statevector)Simulator|Statevector(?:Estimator|Sampler)|(?:Backend)?(?:Estimator|Sampler)V\d+)\b(?:\.[A-Za-z_]\w*)*|\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\(\))/g;
 
 export function formatted(text, showFile = false) {
   if (!text) return text;
   const parts = [];
   let end = 0;
   for (const match of text.matchAll(TOKENS)) {
-    const [part, code, ketText, bra, qubits, indices, line] = match;
+    const [part, code, ketText, bra, qubits, indices, line, identifier] = match;
     parts.push(text.slice(end, match.index));
-    if (code) {
-      const content = code.slice(1, -1);
+    if (code || identifier) {
+      const content = identifier || code.slice(1, -1);
       parts.push(html`<code class="inline">${content.replace(/\|([01+−\-…]+)[>〉〉]/g, "|$1⟩")}</code>`);
     } else if (ketText || bra) {
       parts.push(html`<span class="state-reference">${ketText ? ket(ketText.slice(1, -1)) : `⟨${bra.slice(1)}`}</span>`);

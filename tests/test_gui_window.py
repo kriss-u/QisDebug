@@ -17,6 +17,8 @@ import pytest
 from _helpers import CORPUS, record_script, unanalysed_copy
 from pydantic import BaseModel
 
+from qisdebug.gui.bridge import Bridge
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("QISDEBUG_TEST_GUI") != "1" or importlib.util.find_spec("webview") is None,
     reason="opens a window: set QISDEBUG_TEST_GUI=1 on a machine with a display",
@@ -40,6 +42,22 @@ def wait(window, js, tries=100):
             return
         time.sleep(0.2)
 
+def wait_for_color_mode(mode):
+    path = Path(sys.argv[1]).parent.parent / "color-mode"
+    for _ in range(100):
+        if path.exists() and path.read_text(encoding="utf-8").strip() == mode:
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"Color mode {mode} was not saved")
+
+def choose_color_mode(window, mode):
+    window.evaluate_js(f'''(() => {{
+        const mode = document.querySelector('.color-mode select');
+        mode.value = '{mode}';
+        mode.dispatchEvent(new Event('change', {{bubbles: true}}));
+    }})()''')
+    wait_for_color_mode(mode)
+
 def press(window, key):
     window.evaluate_js(f"window.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}'}}))")
     time.sleep(0.8)
@@ -50,17 +68,20 @@ def click(window, selector, text):
     )
     time.sleep(1.5)
 
-SELECT = '''(() => {
-  const text = document.querySelector('.source [data-line="10"] .text');
+SELECT = '''((first, after) => {
+  const code = document.querySelector('.source .code');
+  const line = (number) => code.querySelector(`[data-line="${number}"] .text`);
+  const text = line(first);
   const range = document.createRange();
-  range.selectNodeContents(text);
+  range.setStart(text, 0);
+  range.setEnd(line(after), 0);
   getSelection().removeAllRanges();
   getSelection().addRange(range);
   const box = text.getBoundingClientRect();
   const at = (type, dx) => text.dispatchEvent(new MouseEvent(type, {bubbles: true, clientX: box.left + dx, clientY: box.top + 3}));
   at('mousedown', 2); at('mouseup', 60); at('click', 60);
-  return text.innerText;
-})()'''
+  return Array.from({ length: after - first }, (_, i) => line(first + i).textContent).join("\\n");
+})'''
 
 RESIZE = '''(() => {
   const bar = document.querySelector('.splitter.cols');
@@ -72,21 +93,75 @@ RESIZE = '''(() => {
 })()'''
 
 def drive(window):
-    wait(window, "document.querySelector('.finding .rule') !== null && document.querySelector('.state-body') !== null")
+    wait(window, "document.querySelector('.finding .check-id') !== null && document.querySelector('.state-body') !== null")
     time.sleep(1.5)
-    footer = "document.querySelector('footer').innerText"
-    out["findings"] = window.evaluate_js("[...document.querySelectorAll('.finding .rule')].map(e => e.innerText)")
+    progress = "document.querySelector('.state-body > p').innerText"
+    out["findings"] = window.evaluate_js("[...document.querySelectorAll('.finding .check-id')].map(e => e.innerText)")
     out["finding_line"] = window.evaluate_js("document.querySelector('.line.finding-line')?.dataset.line")
-    out["legend"] = window.evaluate_js("document.querySelector('.legend').innerText")
-    out["shaded"] = window.evaluate_js("[...document.querySelectorAll('.line.finding-problem')].map(e => e.dataset.line)")
+    out["source_header"] = window.evaluate_js("document.querySelector('.source-head').innerText")
+    out["finding_location"] = window.evaluate_js("document.querySelector('.finding .line-reference').innerText.trim()")
+    out["finding_severity"] = window.evaluate_js("document.querySelector('.finding-severity').innerText")
+    out["next_step_weights"] = window.evaluate_js(
+        "[...document.querySelectorAll('.finding .next-step, .finding .next-step code')].map(el => getComputedStyle(el).fontWeight)"
+    )
+    out["has_footer"] = window.evaluate_js("!!document.querySelector('footer')")
+    out["circuit_names"] = window.evaluate_js("[...document.querySelectorAll('.circuit-head option')].map(o => o.text)")
+    out["gate_preview"] = window.evaluate_js("document.querySelector('[data-line=\"10\"] .gate-preview').getAttribute('aria-label')")
+    out["gutter_aligned"] = window.evaluate_js('''(() => {
+        const offsets = (number) => {
+            const cell = document.querySelector(`[data-line="${number}"] .number`);
+            const gutter = cell.getBoundingClientRect();
+            const digit = cell.querySelector("span").getBoundingClientRect();
+            return [digit.top - gutter.top, gutter.right - digit.right, gutter.height];
+        };
+        const active = offsets(10);
+        return offsets(12).every((value, i) => Math.abs(value - active[i]) < 0.1);
+    })()''')
+    window.evaluate_js("document.querySelector('.finding-toggle').click()")
+    out["finding_collapsed"] = window.evaluate_js("document.querySelector('.finding-toggle').getAttribute('aria-expanded') === 'false'")
+    window.evaluate_js("document.querySelector('.finding-toggle').click()")
+    window.evaluate_js("document.querySelector('.shortcut-help').click()")
+    out["shortcuts"] = window.evaluate_js("document.querySelector('.shortcut-dialog').open && document.querySelector('.shortcut-dialog').innerText")
+    window.evaluate_js("document.querySelector('.shortcut-close').click()")
+    window.evaluate_js("document.querySelector('svg.circuit g.op').dispatchEvent(new MouseEvent('mouseenter'))")
+    wait(window, "!!document.querySelector('.line.gate-hover')")
+    out["hovered_line"] = window.evaluate_js("document.querySelector('.line.gate-hover')?.dataset.line")
+    window.evaluate_js("document.querySelector('svg.circuit g.op').dispatchEvent(new MouseEvent('mouseleave'))")
     out["gates"] = window.evaluate_js("document.querySelectorAll('svg.circuit g.op').length")
+    window.evaluate_js("document.querySelector('[data-line=\"10\"] .gate-preview').click()")
+    wait(window, f"{progress}.startsWith('After 1 instruction')")
+    out["gate_progress"] = window.evaluate_js(progress)
+    out["shaded"] = window.evaluate_js("[...document.querySelectorAll('.line.finding-problem')].map(e => e.dataset.line)")
+    out["finding_line_selection"] = window.evaluate_js('''(() => {
+        const line = document.querySelector('.line.finding-line');
+        const row = getComputedStyle(line);
+        const number = getComputedStyle(line.querySelector('.number'));
+        return row.outlineStyle === "none" && row.backgroundColor !== number.backgroundColor;
+    })()''')
+    window.evaluate_js("document.querySelector('[data-line=\"16\"] .number').click()")
+    wait(window, "document.querySelector('.line.cursor')?.dataset.line === '16'")
     press(window, "Home")
-    out["home"] = window.evaluate_js(footer)
+    wait(window, f"{progress}.startsWith('After 0 instructions')")
+    out["home"] = window.evaluate_js(progress)
+    choose_color_mode(window, "light")
+    wait(window, "getComputedStyle(document.documentElement).colorScheme === 'light'")
     out["pictures"] = []
     for label in ("Bloch", "Qiskit drawing", "Bloch"):
         click(window, ".state .tabs button", label)
-        time.sleep(2)
+        wait(window, "!!document.querySelector('.state-body img')")
         out["pictures"].append(window.evaluate_js("document.querySelector('.state-body img')?.src.slice(-80) || ''"))
+    out["colors"] = []
+    picture = "document.querySelector('.state-body img')?.src"
+    for mode in ("light", "dark", "system"):
+        choose_color_mode(window, mode)
+        expected = (
+            "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'"
+            if mode == "system" else repr(mode)
+        )
+        wait(window, f"getComputedStyle(document.documentElement).colorScheme === ({expected}) && !!({picture})")
+        out["colors"].append(window.evaluate_js("getComputedStyle(document.documentElement).colorScheme"))
+        if mode != "system":
+            out["pictures"].append(window.evaluate_js(f"{picture} || ''"))
     out["down"] = []
     for _ in range(4):
         press(window, "ArrowDown")
@@ -99,8 +174,10 @@ def drive(window):
     out["scrolled"] = window.evaluate_js("document.querySelector('.source .code').scrollTop") - top
     window.evaluate_js("document.querySelector('.source .code').style.maxHeight = ''")
     press(window, "Home")
+    wait(window, f"{progress}.startsWith('After 0 instructions')")
     press(window, "ArrowRight")
-    out["right"] = window.evaluate_js(footer)
+    wait(window, "document.querySelector('.state-body').innerText.includes('measures or resets')")
+    out["right"] = window.evaluate_js(progress)
     out["state"] = window.evaluate_js("document.querySelector('.state-body').innerText")
     out["resized"] = window.evaluate_js(RESIZE)
     time.sleep(0.5)
@@ -108,25 +185,51 @@ def drive(window):
     window.evaluate_js("document.querySelector('.splitter.cols').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))")
     time.sleep(0.5)
     out["resized"].append(window.evaluate_js("document.querySelector('aside.left').getBoundingClientRect().width"))
-    before = window.evaluate_js(footer)
-    out["selected"] = window.evaluate_js(SELECT)
+    before = window.evaluate_js(progress)
+    out["selected"] = window.evaluate_js(f"{SELECT}(10, 11)")
     time.sleep(0.8)
-    out["kept_cursor"] = window.evaluate_js(footer) == before
+    out["kept_cursor"] = window.evaluate_js(progress) == before
+    out["selected_block"] = window.evaluate_js(f"{SELECT}(12, 16)")
+    wait(window, "document.querySelectorAll('.line.selected-text').length === 4")
+    out["painted_lines"] = window.evaluate_js(
+        "[...document.querySelectorAll('.line.selected-text')].map(line => Number(line.dataset.line))"
+    )
+    out["selection_fills_rows"] = window.evaluate_js('''[...document.querySelectorAll('.line.selected-text')].every(line =>
+        parseFloat(line.style.getPropertyValue('--selection-gutter')) === line.querySelector('.number').offsetWidth
+            && line.style.getPropertyValue('--selection-start') === '0px'
+            && line.style.getPropertyValue('--selection-end') === line.style.getPropertyValue('--selection-width')
+            && parseFloat(line.style.getPropertyValue('--selection-width')) + line.querySelector('.number').offsetWidth >= line.parentElement.scrollWidth
+    )''')
+    wait(window, "!!document.querySelector('.state .tabs .icon-button:not(:disabled)')")
     for pane in (".circuit-head", ".state .tabs", ".finding.selected .finding-head"):
         window.evaluate_js(f"document.querySelector('{pane} .icon-button').click()")
         time.sleep(0.4)
     out["checked"] = window.evaluate_js("document.querySelectorAll('.icon-button.done').length")
     out["note"] = window.evaluate_js("document.querySelector('.note')?.innerText || ''")
+    click(window, ".tabs button", "Coverage")
+    out["structure_rules"] = window.evaluate_js(
+        "[...document.querySelectorAll('.coverage .checks:first-of-type .rule')].map(rule => rule.innerText)"
+    )
     click(window, ".tabs button", "Runs")
+    out["baseline_action"] = window.evaluate_js("document.querySelector('.run-baseline').innerText")
     click(window, ".runs button", "Compare")
     out["compare"] = window.evaluate_js("document.querySelector('.comparison')?.innerText")
-    window.destroy()
+
+def check_window(window):
+    try:
+        drive(window)
+    except Exception as error:
+        out["driver_error"] = str(error)
+    finally:
+        window.destroy()
 
 window = webview.create_window(
     "qisdebug test", url=str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])), width=1440, height=900,
     text_select=True,
 )
-webview.start(drive, window, private_mode=True)
+webview.start(check_window, window, private_mode=True)
+if "driver_error" in out:
+    raise RuntimeError(out["driver_error"])
 print(json.dumps(out))
 """
 
@@ -136,12 +239,26 @@ class Seen(BaseModel):
 
     findings: list[str]
     finding_line: str | None
+    finding_line_selection: bool
     shaded: list[str]
-    legend: str
+    source_header: str
+    finding_location: str
+    finding_severity: str
+    next_step_weights: list[str]
+    has_footer: bool
+    circuit_names: list[str]
+    gate_preview: str
+    gutter_aligned: bool
+    finding_collapsed: bool
+    shortcuts: str
+    hovered_line: str | None
+    gate_progress: str
+    baseline_action: str
     resized: list[float]
     gates: int
     home: str
     pictures: list[str]
+    colors: list[str]
     scrolled: float
     down: list[str | None]
     right: str
@@ -149,6 +266,10 @@ class Seen(BaseModel):
     compare: str | None
     copied: list[str]
     selected: str
+    selected_block: str
+    painted_lines: list[int]
+    selection_fills_rows: bool
+    structure_rules: list[str]
     kept_cursor: bool
     note: str
     checked: int
@@ -169,10 +290,18 @@ def _drive(run: Path) -> Seen:
     return Seen.model_validate_json(driven.stdout.strip().splitlines()[-1])
 
 
+def _check_circuit_names(run: Path, names: list[str]) -> None:
+    programs = [program for program in Bridge(run).overview()["programs"] if program["ops"] > 0]
+    assert len(set(names)) == len(programs) == len(names)
+    for name, program in zip(names, programs):
+        sdk_name = program["name"] or program["id"]
+        assert name in {sdk_name, f"{sdk_name} ({program['id']})"}
+
+
 @pytest.mark.parametrize("analysed", [True, False], ids=["analysed", "unanalysed"])
 def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     """The p01 run opens on its S1 finding (after analysing it if needed); keys step; Compare."""
-    runs = tmp_path / "runs"
+    runs = tmp_path / ".qisdebug" / "runs"
     buggy = record_script("buggy.py", CORPUS / "p01_compose_not_inplace", runs)
     record_script("fixed.py", CORPUS / "p01_compose_not_inplace", runs)
     if not analysed:
@@ -180,22 +309,42 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     seen = _drive(buggy)
     assert seen.findings == ["S1"]
     assert seen.finding_line == "16"
+    assert seen.finding_line_selection
     assert seen.shaded == ["16"]
-    assert "added gates" in seen.legend and "problem" in seen.legend
+    assert seen.source_header == "Source"
+    assert seen.finding_location == "Line 16"
+    assert seen.finding_severity == "Problem"
+    assert seen.finding_collapsed and not seen.has_footer
+    assert "Keyboard shortcuts" in seen.shortcuts and "Step through instructions" in seen.shortcuts
+    _check_circuit_names(buggy, seen.circuit_names)
+    assert seen.next_step_weights == ["400", "400"]
+    assert "h" in seen.gate_preview and "q0" in seen.gate_preview
+    assert seen.gutter_aligned
+    assert seen.hovered_line == "17"
+    assert seen.gate_progress.startswith("After 1 instruction")
     before, dragged, reset = seen.resized
     assert abs(dragged - before - 120) < 3 and abs(reset - before) < 3
     assert seen.gates == 2
-    assert "after 0 of 2 instructions" in seen.home
-    bloch, drawing, bloch_again = seen.pictures
+    assert seen.home.startswith("After 0 instructions")
+    bloch, drawing, bloch_again, light, dark = seen.pictures
     assert bloch and drawing and bloch != drawing and bloch_again == bloch
+    assert seen.colors[:2] == ["light", "dark"] and seen.colors[2] in {"light", "dark"}
+    assert light and dark and light != dark
+    assert (runs.parent / "color-mode").read_text(encoding="utf-8").strip() == "system"
     assert seen.down == ["10", "11", "16", "17"]
-    assert "after 1 of 2 instructions" in seen.right
+    assert seen.right.startswith("After 1 instruction")
     assert seen.scrolled > 0
     assert "measures or resets" in seen.state
-    assert "Finding gone: S1 buggy.py:16" in (seen.compare or "")
+    assert "Finding gone S1" in (seen.compare or "") and "line 16" in (seen.compare or "").lower()
+    assert seen.baseline_action == "Use as baseline"
     # Each copy is its own bridge call on its own thread, so they finish in
     # any order; each pane's text must be there.
     assert seen.selected in seen.copied and seen.kept_cursor
+    assert seen.selected_block in seen.copied and "\n\n\n" in seen.selected_block
+    assert seen.painted_lines == [12, 13, 14, 15]
+    assert seen.selection_fills_rows
+    assert seen.structure_rules.index("S1") < seen.structure_rules.index("S2")
+    assert seen.structure_rules.index("S2") < seen.structure_rules.index("S10")
     assert len(seen.images) == 1 and seen.images[0] > 1000
     assert any(text.startswith("State after 1 instruction") for text in seen.copied)
     assert any(text.startswith("PROBLEM S1 buggy.py:16") for text in seen.copied)

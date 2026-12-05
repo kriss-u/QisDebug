@@ -74,6 +74,8 @@ def test_source_tabs_scroll_without_moving_the_circuit_cursor(multi_file_run: Pa
                 break
         await _settle(app, pilot)
         assert app.focused is tabs and source.file == "main.py"
+        active, inactive = tabs.get_tab("source-file-0"), tabs.get_tab("source-file-1")
+        assert active and inactive and active.styles.background != inactive.styles.background
         cursor = app.shown.cursor
         await pilot.press(*(["right"] * 8))
         await _settle(app, pilot)

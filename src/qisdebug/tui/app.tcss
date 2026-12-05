@@ -18,13 +18,13 @@ Screen.compact-panes #right { width: 40fr; }
 .divider:hover { background: $panel-lighten-3; }
 .divider.dragging { background: $accent; }
 #tabs { height: 1fr; }
-#tabs Tabs { background: $panel; }
+#tabs Tabs { height: 1; background: $panel; }
 #tabs ContentTab { padding: 0 1; margin-right: 1; background: $panel; color: $foreground 75%; }
 #tabs ContentTab:last-of-type { margin-right: 0; }
 #tabs ContentTab:hover { color: $foreground; }
-#tabs ContentTab.-active { color: $foreground; text-style: bold; }
-#tabs ContentTab:focus { background: $primary 55%; color: $foreground; text-style: bold; }
-#tabs Underline > .underline--bar { color: $primary; background: $panel; }
+#tabs ContentTab:focus { background: $foreground 18%; color: $foreground; text-style: bold reverse; }
+#tabs ContentTab:focus:ansi { background: ansi_bright_black; color: ansi_bright_white; }
+#tabs Underline { display: none; }
 #finding-list { height: 1fr; min-height: 4; }
 #detail-box { height: 1fr; padding: 0 1; }
 #run-list { height: 1fr; min-height: 4; }
@@ -40,8 +40,13 @@ Screen.compact-panes #right { width: 40fr; }
 #source-files Underline { display: none; }
 #source-files Tab { margin-right: 1; background: $foreground 12%; color: $foreground 85%; }
 #source-files Tab:hover { background: $foreground 20%; color: $foreground; }
-#source-files Tab.-active { background: $background; color: $foreground; text-style: bold; }
-#source-files:focus Tab.-active { text-style: bold underline; }
+#tabs ContentTab.-active, #source-files Tab.-active {
+    background: $primary 40%; color: $foreground; text-style: bold;
+}
+#tabs ContentTab.-active:ansi, #source-files Tab.-active:ansi {
+    background: ansi_blue; color: ansi_bright_white;
+}
+#tabs ContentTab.-active:focus, #source-files:focus Tab.-active { text-style: bold reverse; }
 #source { height: 1fr; pointer: text; }
 #source-key { height: auto; padding: 0 1; background: $panel; display: none; }
 #circuit { height: auto; max-height: 60%; padding: 0 1 1 1; }

@@ -317,7 +317,7 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline }) {
                   <span class="run-script" title=${r.script}>${basename(r.script)}</span>`}
               </div>
               ${current
-                ? html`<span class="pill accent">Open</span>`
+                ? html`<span class="pill accent">Currently open</span>`
                 : html`<button class="run-open" onClick=${() => onOpen(r.id)}>Open</button>`}
             </div>
             <div class="run-verdict">

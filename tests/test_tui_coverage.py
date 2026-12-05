@@ -67,6 +67,7 @@ def test_coverage_warning_contrast_with_row_highlight(monkeypatch: pytest.Monkey
                 warning = app.screen.get_style_at(x + 4, y + 2)
                 assert warning.bgcolor == title.bgcolor != heading.bgcolor
                 assert warning.color != title.color
+                assert _contrast(title) >= 4.5
                 assert _contrast(warning) >= 4.5
                 assert listed.highlighted == highlighted
                 assert pane.opened == {"S1"}
@@ -74,7 +75,11 @@ def test_coverage_warning_contrast_with_row_highlight(monkeypatch: pytest.Monkey
                 app.screen.set_focus(None)
                 await pilot.pause()
                 blurred = app.screen.get_style_at(x + 4, y + 2)
-                assert blurred.bgcolor != warning.bgcolor
+                assert blurred.bgcolor is not None and warning.bgcolor is not None
+                assert _luminance(warning.bgcolor) > _luminance(blurred.bgcolor)
+                if theme != system:
+                    assert heading.bgcolor is not None
+                    assert _luminance(blurred.bgcolor) > _luminance(heading.bgcolor)
                 assert blurred.color == warning.color
                 assert _contrast(blurred) >= 4.5
 

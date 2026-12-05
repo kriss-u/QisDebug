@@ -28,7 +28,7 @@ class CoveragePane(Vertical):
     COMPONENT_CLASSES = {"coverage--ok", "coverage--problem", "coverage--warning"}
     DEFAULT_CSS = """
     CoveragePane > .coverage--ok { color: $text-success; }
-    CoveragePane > .coverage--problem { color: #f3a8b2; }
+    CoveragePane > .coverage--problem { color: #f8b2bc; }
     CoveragePane > .coverage--warning { color: $text-warning; }
     CoveragePane:light > .coverage--ok { color: #134e2c; }
     CoveragePane:light > .coverage--problem { color: #842539; }

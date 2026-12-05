@@ -24,7 +24,7 @@ SHORTCUTS = (
     ("n / N", "Next or previous finding"),
     ("p / P", "Next or previous circuit"),
     ("1 / 2 / 3", "Findings, Coverage, or Runs"),
-    ("Tab / Shift+Tab", "Focus a list or switch lists"),
+    ("Tab / Shift+Tab", "Next or previous pane"),
     ("Enter", "Open the selected list item"),
     ("Esc", "Return the arrow keys to the circuit"),
     ("f", "Fold or unfold the current function"),

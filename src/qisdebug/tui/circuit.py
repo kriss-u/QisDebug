@@ -11,7 +11,10 @@ names stay on the left wherever the window is.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from rich.text import Text
+from textual.binding import Binding, BindingType
 from textual.events import (
     MouseScrollDown,
     MouseScrollLeft,
@@ -132,3 +135,20 @@ class CircuitView(Widget):
             self.post_message(self.Sideways(direction * SIDEWAYS_STEP))
         else:
             self.scroll_rows(direction * ROWS_PER_QUBIT)
+
+
+class SteppingCircuitView(CircuitView):
+    """The main diagram accepts keyboard focus and scrolls vertically with the arrow keys."""
+
+    can_focus = True
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("up", f"scroll_rows(-{ROWS_PER_QUBIT})", show=False),
+        Binding("down", f"scroll_rows({ROWS_PER_QUBIT})", show=False),
+    ]
+
+    def focus_on_click(self) -> bool:
+        return False
+
+    def action_scroll_rows(self, rows: int) -> None:
+        """Scroll the diagram while leaving the debugger cursor in place."""
+        self.scroll_rows(rows)

@@ -521,7 +521,7 @@ def test_pane_sizes_stay_within_limits() -> None:
 
 
 def test_clicking_a_pane_leaves_the_arrows_on_the_cursor(runs: dict[str, Path]) -> None:
-    """Panes never take the keyboard, so after clicking one, the arrow keys still step."""
+    """Clicking the source or details leaves the arrow keys on the debugger cursor."""
     app = QisDebugApp(runs["buggy"])
     steps_seen: list[tuple[str | None, int, int]] = []
 
@@ -636,12 +636,8 @@ def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> No
     assert swept == {0: "ry(theta (4 values))"}
 
 
-def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path]) -> None:
-    """Clicks and picks hand the arrows back to the cursor; Tab enters the lists, then cycles tabs.
-
-    Clicking a finding, a tab header, or picking a coverage line must leave
-    the arrow keys stepping the cursor.
-    """
+def test_tab_cycles_keyboard_focus_through_each_pane(runs: dict[str, Path]) -> None:
+    """Tab visits all four panes, Shift+Tab reverses, and Escape releases focus."""
     app = QisDebugApp(runs["buggy"])
     focus: list[str | None] = []
 
@@ -668,19 +664,21 @@ def test_arrows_go_to_the_cursor_unless_a_list_is_entered(runs: dict[str, Path])
         await pilot.press("1", "tab")
         await _settle(app, pilot)
         note()
-        await pilot.press("tab")
+        for key in ("tab", "tab", "tab", "tab", "shift+tab", "shift+tab"):
+            await pilot.press(key)
+            note()
+        await pilot.press("right")
         await _settle(app, pilot)
-        note()
-        await pilot.press("shift+tab")
-        await _settle(app, pilot)
-        note()
+        assert app.shown.cursor is not None and app.shown.cursor.upto == 1
         await pilot.press("escape")
         await _settle(app, pilot)
         note()
 
     _drive(app, steps)
-    lists = ["finding-list", "coverage-list", "finding-list"]
-    assert focus == [None, None, "coverage-list", None, *lists, None]
+    assert focus == [
+        None, None, "coverage-list", None, "finding-list",
+        "source", "circuit", "state-box", "finding-list", "state-box", "circuit", None,
+    ]
 
 
 def test_d_shows_qiskits_own_text_drawing(runs: dict[str, Path]) -> None:

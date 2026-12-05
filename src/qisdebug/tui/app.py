@@ -25,7 +25,7 @@ from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.events import Resize, TextSelected
 from textual.css.scalar import Scalar
 from textual.widgets import OptionList, Static, TabbedContent, TabPane, Tabs
@@ -38,7 +38,7 @@ from ..core.query import ProgramView, RunDiff, StateView
 from . import cursor as stepping
 from . import diagram, panes, views
 from .appearance import ColorModeScreen, restore_color_mode
-from .circuit import CircuitView
+from .circuit import CircuitView, SteppingCircuitView
 from .compare import ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
@@ -56,15 +56,6 @@ def tab_title(key: str, name: str) -> str:
 
 
 TAB_LISTS = {"findings": "finding-list", "coverage": "coverage-list", "runs": "run-list"}
-
-
-class Pane(VerticalScroll):
-    """A scrolling pane that never takes the keyboard, so the arrow keys keep moving the cursor.
-
-    The mouse wheel still scrolls it.
-    """
-
-    can_focus = False
 
 
 class Shown(BaseModel):
@@ -161,8 +152,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         Binding("0", "reset_panes", "reset pane sizes", show=False),
         Binding("t", "change_theme", "color mode"),
         Binding("question_mark", "show_shortcuts", "Keyboard shortcuts"),
-        Binding("tab", "tab_key(1)", "lists / next tab", key_display="Tab", priority=True),
-        Binding("shift+tab", "tab_key(-1)", "previous tab", show=False, priority=True),
+        Binding("tab", "tab_key(1)", "next pane", priority=True),
+        Binding("shift+tab", "tab_key(-1)", "previous pane", show=False, priority=True),
         Binding("escape", "release", "cursor keys", show=False),
         Binding("q", "quit", "quit"),
     ]
@@ -188,14 +179,14 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                 with TabbedContent(id="tabs"):
                     with TabPane(tab_title("1", "Findings"), id="findings"):
                         yield OptionList(id="finding-list")
-                        with Pane(id="detail-box"):
+                        with panes.Pane(id="detail-box"):
                             yield panes.CopyAction("finding")
                             yield Static("", id="detail")
                     with TabPane(tab_title("2", "Coverage"), id="coverage"):
                         yield CoveragePane()
                     with TabPane(tab_title("3", "Runs"), id="runs"):
                         yield RunsList(id="run-list")
-                        with Pane(id="comparison-box"):
+                        with panes.Pane(id="comparison-box"):
                             yield Static(views.runs_hint(None), id="comparison")
             yield panes.Divider("left")
             with Vertical(id="middle"):
@@ -207,10 +198,12 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                     yield Static("", id="circuit-head")
                     yield panes.CopyAction("circuit")
                 yield Static("No circuit selected", id="status")
-                yield CircuitView(widget_id="circuit")
+                yield SteppingCircuitView(widget_id="circuit")
                 yield panes.Divider("circuit")
-                with Pane(id="state-box"):
-                    yield panes.CopyAction("state")
+                with panes.StatePane(id="state-box"):
+                    with Horizontal(id="state-toolbar"):
+                        yield Static("State", id="state-title")
+                        yield panes.CopyAction("state")
                     yield Static("", id="state")
         yield QuickActions()
 
@@ -540,6 +533,8 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         if self.pane.zoomed:
             self.pane.unzoomed_width = right.styles.inline.width
             right.styles.width = None
+            if self.focused is not None:
+                self.query_one("#circuit", CircuitView).focus(scroll_visible=False)
         else:
             right.styles.width = self.pane.unzoomed_width
         self.screen.set_class(self.pane.zoomed, "zoomed")
@@ -769,29 +764,28 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
     def action_tab(self, tab: str) -> None:
         """Show one of the left-hand tabs."""
         self.query_one("#tabs", TabbedContent).active = tab
+        if self.focused is not None and self.focused.id in TAB_LISTS.values():
+            self.call_after_refresh(self._enter_list, tab)
 
     def action_release(self) -> None:
-        """Take focus off the lists so the arrow keys move the cursor again; close full screen."""
-        if self.focused is None and self.pane.zoomed:
+        """Return focus to the debugger cursor and close the enlarged circuit."""
+        if self.pane.zoomed:
             self.action_zoom()
         self.set_focus(None)
 
     def action_tab_key(self, direction: int) -> None:
-        """Tab: from the cursor, enter the open tab's list; in a list, go to the next tab's.
-
-        Shift+Tab goes to the previous tab. The keys stay in the left pane,
-        in the new tab's list, until Escape (or picking an entry) gives them
-        back to the cursor. A list gets its first entry highlighted so the
-        change is visible straight away.
-        """
-        tabs = self.query_one("#tabs", TabbedContent)
-        if self.focused is None:
-            self._enter_list(tabs.active)
+        """Cycle keyboard focus between the lists, source, diagram and state."""
+        if self.pane.zoomed:
             return
-        order = list(TAB_LISTS)
-        tabs.active = order[(order.index(tabs.active) + direction) % len(order)]
-        # The new tab's list is shown on the next refresh; it can take focus after that.
-        self.call_after_refresh(self._enter_list, tabs.active)
+        active = self.query_one("#tabs", TabbedContent).active
+        order = (TAB_LISTS[active], "source", "circuit", "state-box")
+        current = self.focused.id if self.focused is not None else None
+        index = order.index(current) if current in order else (-1 if direction > 0 else 0)
+        next_pane = order[(index + direction) % len(order)]
+        if next_pane == order[0]:
+            self._enter_list(active)
+        else:
+            self.query_one(f"#{next_pane}").focus(scroll_visible=False)
 
     def _enter_list(self, tab: str) -> None:
         """Give the arrow keys to ``tab``'s list, with an entry highlighted."""

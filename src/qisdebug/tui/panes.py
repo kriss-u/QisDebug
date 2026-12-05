@@ -13,6 +13,7 @@ from typing import Literal
 
 from rich.style import Style
 from rich.text import Text
+from textual.containers import VerticalScroll
 from textual.events import MouseDown, MouseMove, MouseUp
 from textual.geometry import Region
 from textual.message import Message
@@ -22,6 +23,21 @@ from textual.widgets import Static
 Edge = Literal["left", "right", "circuit"]
 MIN_WIDTH = 24
 MIN_HEIGHT = 4
+
+
+class Pane(VerticalScroll):
+    """A detail pane that scrolls with the mouse."""
+
+    can_focus = False
+
+
+class StatePane(Pane):
+    """The state output can also take keyboard focus for scrolling."""
+
+    can_focus = True
+
+    def focus_on_click(self) -> bool:
+        return False
 
 
 class CopyAction(Static):

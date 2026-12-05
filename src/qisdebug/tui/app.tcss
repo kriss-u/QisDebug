@@ -35,6 +35,10 @@ Screen.zoomed #left, Screen.zoomed #middle, Screen.zoomed .divider, Screen.zoome
 Screen.zoomed #right { width: 1fr; }
 Screen.zoomed #circuit { height: 1fr; max-height: 100%; }
 #state-box { height: 1fr; padding: 0 1; }
+#state-toolbar { height: 1; background: $panel; }
+#state-title { width: 1fr; height: 1; }
+#tabs:focus-within Tabs, #middle:focus-within #source-head, #state-box:focus #state-toolbar { background: $primary 24%; }
+#circuit:focus { background: $primary 16%; }
 #status { width: 1fr; height: 1; padding: 0 1; }
 OptionList { border: none; }
 #tabs OptionList:focus { border: none; background-tint: $foreground 0%; }

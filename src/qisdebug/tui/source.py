@@ -1,9 +1,8 @@
 """The source pane: the script's lines, with the cursor's line and findings' lines marked.
 
-It draws one line at a time, so long files stay fast. It never takes the
-keyboard (the arrow keys move the cursor, not the view); the mouse wheel
-scrolls it, and a click on a line that added instructions or has a finding
-moves the cursor there.
+It draws one line at a time, so long files stay fast. The mouse wheel and
+the focused pane's arrow keys scroll it. Clicking a line that added
+instructions or has a finding moves the cursor there.
 """
 
 from __future__ import annotations
@@ -50,12 +49,14 @@ class Marks(BaseModel):
 class SourceView(ScrollView):
     """A source file with a gutter, drawn a line at a time so long files stay fast.
 
-    It never takes the keyboard (the arrow keys move the cursor, not the
-    view); the mouse wheel scrolls it, and a click on a line that added
-    instructions or has a finding moves the cursor there.
+    Use Tab to focus the pane for keyboard scrolling. Clicking a line can
+    move the debugger cursor without changing the pane's keyboard focus.
     """
 
-    can_focus = False
+    can_focus = True
+
+    def focus_on_click(self) -> bool:
+        return False
 
     class Picked(Message):
         """A line that added instructions, or has a finding, was clicked."""

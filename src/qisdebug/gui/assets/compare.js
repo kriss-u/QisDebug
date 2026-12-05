@@ -16,7 +16,7 @@ const NONE = new Set();
 function Outcomes({ side }) {
   if (side.outcomes_skipped) return html`<p class="muted">Outcomes: ${side.outcomes_skipped}</p>`;
   return html`
-    <div class="bars">
+    <div class="bars comparison-outcomes">
       ${side.outcomes.map(([key, p]) => html`
         <div class="bar-row">
           <code class="basis">${key}</code>

@@ -482,6 +482,56 @@ webview.start(drive, private_mode=True)
 """
 
 
+PROBABILITY_DRIVER = r"""
+import json
+import sys
+import time
+from pathlib import Path
+
+import webview
+from qisdebug.gui.bridge import Bridge
+from qisdebug.gui.window import ASSETS
+
+window = webview.create_window(
+    "QisDebug probabilities", str(ASSETS / "index.html"), js_api=Bridge(Path(sys.argv[1])),
+)
+MODES = ("light", "dark")
+
+def wait(selector):
+    for _ in range(100):
+        if window.evaluate_js(f"!!document.querySelector({selector!r})"):
+            return
+        time.sleep(0.05)
+    raise AssertionError(selector)
+
+def colors(mode, selectors):
+    return window.evaluate_js(f'''(() => {{
+        document.documentElement.dataset.color = {mode!r};
+        return {json.dumps(selectors)}.map(selector =>
+            getComputedStyle(document.querySelector(selector)).backgroundColor);
+    }})()''')
+
+def drive():
+    try:
+        wait("svg.circuit g.op")
+        window.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown', {key:'Home'}))")
+        current_bar = ".state-body > .bars .bar"
+        wait(current_bar)
+        current = {mode: colors(mode, [current_bar]) for mode in MODES}
+        window.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowRight'}))")
+        wait(".conditional-state .bar")
+        sections = [
+            ".measurement-histogram .bar", ".conditional-state .bar",
+            ".conditional-state .marginal-fill",
+        ]
+        print(json.dumps([current[mode] + colors(mode, sections) for mode in MODES]), flush=True)
+    finally:
+        window.destroy()
+
+webview.start(drive, private_mode=True)
+"""
+
+
 class Seen(BaseModel):
     """What the driver read off the page."""
 
@@ -622,6 +672,16 @@ def test_window_arrows_move_between_visible_circuit_items(tmp_path: Path) -> Non
     """The window cursor visits a folded group in one step and follows its visible box."""
     run = record_script("buggy.py", CORPUS / "p21_ancilla_not_uncomputed", tmp_path / "runs")
     assert json.loads(_window_result(run, FOLD_DRIVER)) == {"stepped": True}
+
+
+def test_window_probability_bar_colors(tmp_path: Path) -> None:
+    """Current, measured and remaining distributions use different fills in both themes."""
+    runs = tmp_path / ".qisdebug" / "runs"
+    run = record_script("buggy.py", CORPUS / "p01_compose_not_inplace", runs)
+    palettes = json.loads(_window_result(run, PROBABILITY_DRIVER))
+    assert len(palettes) == 2
+    for current, measured, remaining, marginal in palettes:
+        assert len({current, measured, remaining}) == 3 and marginal == remaining
 
 
 def test_window_file_tabs_scroll_and_follow_the_source(multi_file_run: Path) -> None:

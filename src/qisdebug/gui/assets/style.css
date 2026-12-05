@@ -12,6 +12,8 @@
   --accent: #2f6fde;
   --accent-fg: #ffffff;
   --accent-soft: #e8f0fd;
+  --measurement-bar: #008978;
+  --remaining-state-bar: #9062c9;
   --tab-active: #234d98;
   --tab-active-fg: #ffffff;
   --select: #cde0fc;
@@ -800,8 +802,10 @@ svg.circuit { display: block; }
 }
 .measurement-histogram code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .measurement-histogram .bar { min-width: 0; }
+.measurement-histogram .bar, .comparison-outcomes .bar { background: var(--measurement-bar); }
 .measurement-heading { color: var(--muted); font-size: 11px; }
 .conditional-state { margin-top: 16px; }
+.conditional-state :is(.bar, .marginal-fill) { background: var(--remaining-state-bar); }
 .conditional-state > p { margin: 0 0 8px; font-size: 12px; }
 .conditional-outcome { margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .conditional-outcome h5 {

@@ -87,6 +87,29 @@ def test_both_view_payloads_include_histogram_data_and_remaining_state(measured_
     assert "Bloch (0.000, 0.000, -1.000)" in views.state_text(state)
 
 
+def test_terminal_uses_distinct_probability_bar_colors(measured_run: Path) -> None:
+    """Measurement bars keep their color in the narrow layout."""
+    _, run = query.load(measured_run)
+    program = run.programs[0]
+
+    def colors(upto: int, width: int) -> set[str]:
+        console = Console(file=io.StringIO(), width=width, color_system="truecolor")
+        rendered = views.state(query.state(run, program.id, upto), program)
+        return {
+            segment.style.color.name
+            for segment in console.render(rendered)
+            if "█" in segment.text and segment.style is not None and segment.style.color is not None
+        }
+
+    current = colors(2, 50)
+    measured = colors(4, 26)
+    assert current == {views.STATE_BAR_COLOR}
+    assert measured == {views.MEASUREMENT_BAR_COLOR}
+    after = colors(4, 50)
+    assert after == {views.MEASUREMENT_BAR_COLOR, views.REMAINING_BAR_COLOR}
+    assert len(current | after) == 3
+
+
 def test_copy_includes_all_outcomes_beyond_the_preview(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

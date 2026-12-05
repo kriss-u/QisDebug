@@ -34,7 +34,6 @@ from .circuit import CircuitView
 from .help import QuickActions, ShortcutsScreen
 
 STATE_TOP_K = 8
-BAR_WIDTH = 20
 
 
 def outcomes(side: comparison.Side) -> Text:
@@ -43,10 +42,10 @@ def outcomes(side: comparison.Side) -> Text:
         return Text(f"Outcomes not computed: {side.outcomes_skipped}", style="dim")
     text = Text("outcomes\n", style="bold")
     for key, probability in side.outcomes:
-        filled = round(probability * BAR_WIDTH)
         text.append(f"{key}  ")
-        text.append("█" * filled, style="cyan")
-        text.append("░" * (BAR_WIDTH - filled), style="dim")
+        text.append_text(
+            views.probability_bar(probability, views.BAR_WIDTH, views.MEASUREMENT_BAR_COLOR)
+        )
         text.append(f" {probability:.3f}\n")
     return text
 

@@ -28,6 +28,9 @@ from .notation import indexed_name, phase_label, qubit_labels
 from .source import SOURCE_MARKERS
 
 BAR_WIDTH = 20
+STATE_BAR_COLOR = "#397bd8"
+MEASUREMENT_BAR_COLOR = "#008978"
+REMAINING_BAR_COLOR = "#9062c9"
 SEVERITY_STYLE = {"problem": "bold red", "warning": "bold yellow"}
 SOURCE_LINK_STYLE = Style(underline=True)
 
@@ -427,27 +430,27 @@ def _qubit_order(labels: list[str], width: int | None) -> str:
     return f"|{_middle(full, max(width - 2, 0))}⟩"
 
 
-def _bar(probability: float, width: int) -> Text:
+def probability_bar(probability: float, width: int, color: str) -> Text:
+    """Draw a probability bar in the color of its distribution."""
     filled = round(probability * width)
-    out = Text("█" * filled, style="cyan")
+    out = Text("█" * filled, style=color)
     out.append("░" * (width - filled), style="dim")
     return out
 
 
-def _probability(probability: float, width: int) -> Text:
-    out = _bar(probability, width)
+def _probability(probability: float, width: int, color: str) -> Text:
+    out = probability_bar(probability, width, color)
     out.append(f" {probability:.3f}" if width else f"{probability:.3f}")
     return out
 
 
-def _amplitudes(view: StateSummary, width: int, abbreviate: bool) -> Table:
+def _amplitudes(view: StateSummary, width: int, abbreviate: bool, bar_color: str) -> Table:
     values = [f"{a.magnitude:.3f} ∠ {phase_label(a.phase)}" for a in view.top]
     value_width = max(9, max(map(len, values), default=0))
     basis_size = max(5, max((len(a.basis) + 2 for a in view.top), default=0))
-    stacked = width < value_width + min(basis_size, 9) + 15
     table = Table(box=None, pad_edge=False, expand=False)
     table.add_column("basis", style="bold", no_wrap=True)
-    if stacked:
+    if width < value_width + min(basis_size, 9) + 15:
         heading = "Pr / amplitude"
         table.add_column(heading)
         room = width - max(value_width, len(heading)) - 2
@@ -462,7 +465,7 @@ def _amplitudes(view: StateSummary, width: int, abbreviate: bool) -> Table:
     table.add_column("amplitude", justify="right", style="dim", no_wrap=True)
     for amplitude, value in zip(view.top, values):
         basis = _middle(amplitude.basis, max(room - 2, 1)) if abbreviate else amplitude.basis
-        table.add_row(f"|{basis}⟩", _probability(amplitude.probability, bars), value)
+        table.add_row(f"|{basis}⟩", _probability(amplitude.probability, bars, bar_color), value)
     return table
 
 
@@ -490,7 +493,7 @@ class _StateOutput:
         del console
         width = options.max_width
         yield Text(_qubit_order(self.labels, width if self.abbreviate else None), style="bold")
-        yield _amplitudes(self.view, width, self.abbreviate)
+        yield _amplitudes(self.view, width, self.abbreviate, STATE_BAR_COLOR)
         if self.view.bloch:
             yield Text("")
             yield _marginals(self.view, self.labels)
@@ -536,9 +539,9 @@ class _MeasurementOutput:
         for branch in remaining.branches:
             yield Text()
             bits = _middle(branch.bits, max(options.max_width - 17, 1))
-            yield Text.assemble(("Measured ", "dim"), (bits, "bold cyan"),
+            yield Text.assemble(("Measured ", "dim"), (bits, "bold"),
                                 (f"  {branch.probability:.2%}", "dim"))
-            yield _amplitudes(branch, options.max_width, True)
+            yield _amplitudes(branch, options.max_width, True, REMAINING_BAR_COLOR)
             yield Text("Bloch vectors (x, y, z)", style="dim")
             for label, (x, y, z) in zip(labels, branch.bloch):
                 yield Text(f"{label}  ({x:.2f}, {y:.2f}, {z:.2f})")
@@ -559,7 +562,9 @@ def _measurement_histogram(result: measurements.MeasurementView, width: int) -> 
         table.add_column("Count", justify="right", no_wrap=True)
     table.add_column("Percent", justify="right", no_wrap=True)
     for row in result.outcomes:
-        cells: list[str | Text] = [_middle(row.bits, room), _bar(row.probability, bars)]
+        cells: list[str | Text] = [
+            _middle(row.bits, room), probability_bar(row.probability, bars, MEASUREMENT_BAR_COLOR)
+        ]
         if row.count is not None:
             cells.append(f"{row.count:,}")
         table.add_row(*cells, f"{row.probability:.2%}")
@@ -574,7 +579,9 @@ def _compact_histogram(result: measurements.MeasurementView, width: int) -> Text
         details = f"{count}  {row.probability:.2%}"
         bits = _middle(row.bits, max(width - len(details), 1))
         group = Text.assemble((bits, "bold"), details, "\n")
-        group.append_text(_bar(row.probability, min(BAR_WIDTH, width)))
+        group.append_text(
+            probability_bar(row.probability, min(BAR_WIDTH, width), MEASUREMENT_BAR_COLOR)
+        )
         groups.append(group)
     return Text("\n").join(groups)
 

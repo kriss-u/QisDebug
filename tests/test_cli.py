@@ -254,6 +254,8 @@ class _Terminal(io.StringIO):
 def test_colour_only_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     """emit colours text on a terminal, and never in a pipe or with NO_COLOR."""
     pytest.importorskip("rich")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
     text = "PROBLEM  S1  buggy.py:16  compose() returned a new circuit"
     plain = io.StringIO()
     render.emit(text, plain)

@@ -10,6 +10,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 import qisdebug
 from qisdebug.core.model import Op, Program, Run
 
@@ -79,6 +81,23 @@ def run_cli(
     )
 
 
+CorpusRecorder = Callable[[Path, str], subprocess.CompletedProcess[str]]
+
+
+def corpus_case(directory: Path, *fields: str) -> Any:
+    """Keep all assertions for one corpus directory on the same pytest worker."""
+    return pytest.param(
+        directory, *fields,
+        id="-".join((directory.name, *fields)),
+        marks=pytest.mark.xdist_group(f"corpus-{directory.name}"),
+    )
+
+
+def run_summary(stdout: str) -> dict[str, Any]:
+    """Pull the recording summary out of the CLI's JSON output."""
+    return json.loads(stdout[stdout.index('{\n  "run"') :])
+
+
 def run_pattern(directory: Path, script: str, run_dir: Path) -> subprocess.CompletedProcess[str]:
     """Run a corpus script with ``qisdebug run --json`` as its ``expected.json`` describes.
 
@@ -93,7 +112,7 @@ def run_pattern(directory: Path, script: str, run_dir: Path) -> subprocess.Compl
             cwd=directory,
         )
         assert recorded.returncode == 0, recorded.stderr
-        summary = json.loads(recorded.stdout[recorded.stdout.index('{\n  "run"') :])
+        summary = run_summary(recorded.stdout)
         compare = ["--baseline-run", str(summary["run"])]
     return run_cli(
         ["run", "--json", "--dir", str(run_dir), *compare, script, *expected.get("argv", [])],
@@ -128,7 +147,7 @@ def record_script(script: str, cwd: Path, run_dir: Path, *args: str) -> Path:
     """Record ``script`` with ``qisdebug run --json`` and return the run file's path."""
     result = run_cli(["run", "--json", "--dir", str(run_dir), script, *args], cwd=cwd)
     assert result.returncode == 0, result.stderr
-    return Path(json.loads(result.stdout[result.stdout.index('{\n  "run"') :])["run"])
+    return Path(run_summary(result.stdout)["run"])
 
 
 def unanalysed_copy(run_path: Path, destination: Path) -> Path:

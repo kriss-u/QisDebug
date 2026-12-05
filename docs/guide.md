@@ -106,7 +106,9 @@ many of its instructions have been applied.
   run, with gates after the cursor faded and the finding's gates shaded. A
   named parameter shows the value the run bound it to (`zeta=π/2`).
   Hover over a gate to highlight its visible source line, or click it to move
-  the cursor after it. When a circuit was built by
+  the cursor after it. Wires use the register name and local bit index when
+  recorded. Each classical register uses a double wire, with each measurement
+  showing the destination bit index. When a circuit was built by
   several functions, the bar above it names them; click a name to collapse
   that function's gates into one box. The qubit names stay on the left while
   the circuit scrolls sideways or down. **Enlarge** shows the circuit over

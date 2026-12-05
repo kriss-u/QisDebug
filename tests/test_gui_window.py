@@ -8,6 +8,7 @@ stepping keys move the cursor, and the state and comparison panes fill.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -233,6 +234,46 @@ if "driver_error" in out:
 print(json.dumps(out))
 """
 
+REGISTER_DRIVER = r"""
+import json
+import sys
+import time
+from pathlib import Path
+
+import webview
+from qisdebug.gui.bridge import Bridge
+from qisdebug.gui.window import ASSETS
+
+run = Path(sys.argv[1])
+window = webview.create_window("QisDebug registers", str(ASSETS / "index.html"), js_api=Bridge(run))
+
+def read():
+    try:
+        for _ in range(100):
+            if window.evaluate_js(
+                "document.querySelectorAll('.measure-index').length === 3 && "
+                "!!document.querySelector('.state .icon-button:not(:disabled)')"
+            ):
+                break
+            time.sleep(0.1)
+        print(json.dumps(window.evaluate_js(r'''({
+            labels: [...document.querySelectorAll('.wire-label-q')].map(wire => [
+                wire.querySelector("title").textContent,
+                wire.querySelector("tspan").textContent,
+            ]),
+            buses: [...document.querySelectorAll('.classical-bus')].map(bus => bus.querySelectorAll('line').length),
+            destinations: [...document.querySelectorAll('.op:has(.measure-index)')].map(op => [
+                op.querySelector('.measure-index').textContent,
+                op.querySelector('title').textContent.split('\n')[0],
+            ]),
+            square_gates: [...document.querySelectorAll('rect.gate')].every(gate => !gate.hasAttribute('rx')),
+        })''')), flush=True)
+    finally:
+        window.destroy()
+
+webview.start(read, private_mode=True)
+"""
+
 
 class Seen(BaseModel):
     """What the driver read off the page."""
@@ -276,10 +317,10 @@ class Seen(BaseModel):
     images: list[int]
 
 
-def _drive(run: Path) -> Seen:
-    """Open the window on ``run`` in a child process, drive it, and return what it showed."""
+def _window_result(run: Path, driver: str) -> str:
+    """Open the native window in a child process and return its last output line."""
     driven = subprocess.run(
-        [sys.executable, "-c", DRIVER, str(run)],
+        [sys.executable, "-c", driver, str(run)],
         env={**os.environ, "MPLBACKEND": "Agg"},
         capture_output=True,
         text=True,
@@ -287,7 +328,8 @@ def _drive(run: Path) -> Seen:
         check=False,
     )
     assert driven.returncode == 0, driven.stderr
-    return Seen.model_validate_json(driven.stdout.strip().splitlines()[-1])
+    assert driven.stdout.strip(), driven.stderr
+    return driven.stdout.strip().splitlines()[-1]
 
 
 def _check_circuit_names(run: Path, names: list[str]) -> None:
@@ -306,7 +348,7 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     record_script("fixed.py", CORPUS / "p01_compose_not_inplace", runs)
     if not analysed:
         buggy = unanalysed_copy(buggy, buggy.with_name("2000-01-01T00-00-00-000-buggy.qdrun"))
-    seen = _drive(buggy)
+    seen = Seen.model_validate_json(_window_result(buggy, DRIVER))
     assert seen.findings == ["S1"]
     assert seen.finding_line == "16"
     assert seen.finding_line_selection
@@ -350,3 +392,31 @@ def test_window_renders_and_steps(tmp_path: Path, analysed: bool) -> None:
     assert any(text.startswith("PROBLEM S1 buggy.py:16") for text in seen.copied)
     assert seen.note.startswith("Copied")
     assert seen.checked >= 1
+
+
+def test_window_uses_local_register_indices(tmp_path: Path) -> None:
+    """Named wires use local indices and measurements land on the right classical bus."""
+    script = tmp_path / "registers.py"
+    script.write_text(
+        "from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister\n"
+        "search = QuantumRegister(2, 'search')\n"
+        "flag = QuantumRegister(1, 'flag')\n"
+        "result = ClassicalRegister(3, 'result')\n"
+        "other = ClassicalRegister(2, 'other')\n"
+        "qc = QuantumCircuit(search, flag, result, other)\n"
+        "qc.h(search[0])\n"
+        "qc.measure(search[0], result[2])\n"
+        "qc.measure(search[1], result[0])\n"
+        "qc.measure(flag[0], other[1])\n",
+        encoding="utf-8",
+    )
+    run = record_script(script.name, tmp_path, tmp_path / ".qisdebug" / "runs")
+    seen = json.loads(_window_result(run, REGISTER_DRIVER))
+    assert seen["labels"] == [["search_0", "0"], ["search_1", "1"], ["flag_0", "0"]]
+    assert seen["buses"] == [2, 2]
+    assert seen["destinations"] == [
+        ["2", "measure on search_0 into result_2"],
+        ["0", "measure on search_1 into result_0"],
+        ["1", "measure on flag_0 into other_1"],
+    ]
+    assert seen["square_gates"]

@@ -4,7 +4,7 @@
 import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
-import { basename, qubit, sourceLocation } from "./format.js";
+import { basename, sourceLocation } from "./format.js";
 
 const html = htm.bind(h);
 
@@ -14,6 +14,7 @@ const LEFT = 56;
 const BAR = 24;
 const BOX = 34;
 const OVERSCAN = 8;
+const CLASSICAL_GAP = 4;
 
 const TARGET = {
   cx: "x", ccx: "x", c3x: "x", c4x: "x", mcx: "x", rccx: "x",
@@ -29,9 +30,55 @@ function controlCount(op) {
   return CONTROLS[op.name] ?? 1;
 }
 
-function rowsOf(op, numQubits) {
-  const rows = [...op.qubits, ...op.clbits.map((c) => numQubits + c)];
-  return [Math.min(...rows), Math.max(...rows)];
+function registerBits(count, registers) {
+  const bits = Array(count).fill(null);
+  for (const register of registers || []) {
+    if (!register.name) continue;
+    register.bits.forEach((bit, index) => {
+      if (bits[bit] === null) bits[bit] = { register, index };
+    });
+  }
+  return bits;
+}
+
+export function circuitWires({ program, ops }) {
+  const { num_qubits, num_clbits, qregs, cregs } = program;
+  const labels = registerBits(num_qubits, qregs).map((bit, index) => ({
+    kind: "q", name: bit?.register.name || "q", index: bit?.index ?? index,
+  }));
+
+  // As in Qiskit, operations other than measurements that use classical bits
+  // need individual wires. Loose bits also keep their own wire.
+  const bundle = !ops.some((op) => op.name !== "measure" && op.clbits.length);
+  const buses = new Map();
+  const destinations = registerBits(num_clbits, cregs).map((bit, flat) => {
+    const register = bit?.register;
+    const name = register?.name || "c";
+    const index = bit?.index ?? flat;
+    if (bundle && register) {
+      if (!buses.has(register)) {
+        buses.set(register, labels.length);
+        labels.push({ kind: "c", name, size: register.bits.length });
+      }
+      return { row: buses.get(register), name, index, bundled: true };
+    }
+    const row = labels.length;
+    labels.push({ kind: "c", name, index });
+    return { row, name, index, bundled: false };
+  });
+  return { labels, destinations };
+}
+
+function operationRows(op, wires) {
+  return [
+    ...op.qubits,
+    ...op.clbits.flatMap((bit) => wires.destinations[bit] ? [wires.destinations[bit].row] : []),
+  ];
+}
+
+function rowsOf(op, wires) {
+  const rows = operationRows(op, wires);
+  return rows.length ? [Math.min(...rows), Math.max(...rows)] : [0, 0];
 }
 
 function number(p) {
@@ -65,7 +112,7 @@ const LABEL_CHAR = 7.3;
 // Each column is as wide as its widest gate needs, never narrower than COL,
 // so a parameter with its bound value is never cut off. Returns where each
 // column starts and how wide it is.
-export function columnGeometry(placed, bindings) {
+export function columnGeometry(placed, bindings, left = LEFT) {
   const widths = new Array(placed.columns).fill(COL);
   for (const item of placed.items) {
     if (item.kind !== "op") continue;
@@ -74,16 +121,15 @@ export function columnGeometry(placed, bindings) {
     widths[item.col] = Math.max(widths[item.col], Math.ceil(need));
   }
   const starts = [];
-  let at = LEFT;
+  let at = left;
   for (const w of widths) { starts.push(at); at += w; }
   return { widths, starts, end: at };
 }
 
 // Each op goes in the first column free on every row it spans; groups are
 // fenced so that one function's gates never interleave with the next one's.
-export function layout(view, collapsed) {
-  const nq = view.program.num_qubits;
-  const free = new Array(nq + view.program.num_clbits).fill(0);
+export function layout(view, collapsed, wires = circuitWires(view)) {
+  const free = new Array(Math.max(1, wires.labels.length)).fill(0);
   const position = new Map(view.ops.map((op, i) => [op.index, i]));
   const items = [];
   const spans = [];
@@ -96,7 +142,7 @@ export function layout(view, collapsed) {
       let lo = Infinity;
       let hi = -Infinity;
       for (const op of ops) {
-        const [a, b] = rowsOf(op, nq);
+        const [a, b] = rowsOf(op, wires);
         lo = Math.min(lo, a);
         hi = Math.max(hi, b);
       }
@@ -108,7 +154,7 @@ export function layout(view, collapsed) {
     }
     let end = floor;
     for (const op of ops) {
-      const [lo, hi] = rowsOf(op, nq);
+      const [lo, hi] = rowsOf(op, wires);
       let col = floor;
       for (let r = lo; r <= hi; r++) col = Math.max(col, free[r]);
       for (let r = lo; r <= hi; r++) free[r] = col + 1;
@@ -155,7 +201,7 @@ function box(cx, y1, y2, label, params) {
     ${params && html`<text class="gate-param" x=${cx} y=${(y1 + y2) / 2 + 11}>${params}</text>`}`;
 }
 
-function drawOp(op, cx, y, bindings) {
+function drawOp(op, cx, y, bindings, wires) {
   const params = op.params.length ? paramsOf(op, bindings) : "";
   const label = op.name.length > 5 ? op.name.slice(0, 4) + "…" : op.name;
   if (op.name === "barrier") {
@@ -165,13 +211,20 @@ function drawOp(op, cx, y, bindings) {
   }
   if (op.name === "measure") {
     const yq = y(op.qubits[0]);
-    const yc = y(null, op.clbits[0]);
-    return html`<line class="measure-line" x1=${cx} x2=${cx} y1=${yq} y2=${yc - 4} />
-      <path class="measure-arrow" d=${`M${cx - 4} ${yc - 8} L${cx + 4} ${yc - 8} L${cx} ${yc - 2} Z`} />
-      ${box(cx, yq, yq, "M", "")}`;
+    const gate = box(cx, yq, yq, "M", "");
+    const destination = wires.destinations[op.clbits[0]];
+    if (!destination) return gate;
+    const yc = y(destination.row);
+    return html`
+      ${[-1.5, 1.5].map((offset) => html`<line class="measure-line" x1=${cx + offset} x2=${cx + offset}
+                                               y1=${yq} y2=${yc - 6} />`)}
+      <path class="measure-arrow" d=${`M${cx - 5} ${yc - 8} H${cx + 5} L${cx} ${yc + 1} Z`} />
+      ${destination.bundled && html`<text class="measure-index" x=${cx + 6} y=${yc + 14}>${destination.index}</text>`}
+      ${gate}`;
   }
   const controls = controlCount(op);
-  const ys = op.qubits.map((q) => y(q));
+  const ys = operationRows(op, wires).map(y);
+  if (!ys.length) return null;
   const lo = Math.min(...ys);
   const hi = Math.max(...ys);
   const target = TARGET[op.name] ?? op.name;
@@ -201,14 +254,17 @@ export function Circuit(props) {
   const { view, name, showFile, collapsed, onPick, onToggle, onHover } = props;
   const scroller = useRef(null);
   const [viewport, setViewport] = useState([0, 60]);
-  const placed = layout(view, collapsed);
+  const wires = circuitWires(view);
+  const placed = layout(view, collapsed, wires);
   const nq = view.program.num_qubits;
-  const nc = view.program.num_clbits;
   const showBar = view.groups.length > 1;
   const top = showBar ? BAR : 6;
-  const y = (q, c) => top + (c === undefined || c === null ? q : nq + c) * ROW + ROW / 2;
+  const y = (row) => top + row * ROW + ROW / 2;
+  const labelText = wires.labels.map(({ name }) => fit(name, CHAR * 22));
+  const left = Math.max(LEFT, ...wires.labels.map(({ index, size }, row) =>
+    Math.ceil(25 + LABEL_CHAR * (labelText[row].length + String(index ?? size).length + Number(Boolean(size))))));
   const bindings = view.bindings || {};
-  const geo = columnGeometry(placed, bindings);
+  const geo = columnGeometry(placed, bindings, left);
   const x = (col) => geo.starts[col] + geo.widths[col] / 2;
   const spanX = (start, end) => [geo.starts[start], geo.starts[end] + geo.widths[end] - geo.starts[start]];
   // The first column whose right edge is past ``px``, for drawing only what is in view.
@@ -222,7 +278,7 @@ export function Circuit(props) {
     return lo;
   };
   const width = geo.end + COL;
-  const height = top + (nq + nc) * ROW + 8;
+  const height = top + wires.labels.length * ROW + 8;
 
   // The labels live outside the scrolling drawing so they stay on the left
   // when it scrolls sideways; they follow its vertical scroll.
@@ -245,26 +301,24 @@ export function Circuit(props) {
     // Before the first instruction there is no gate to follow: go to the start.
     if (!current) { if (props.upto === 0) el.scrollLeft = 0; return; }
     const cx = x(current.col);
-    if (cx < el.scrollLeft + LEFT || cx > el.scrollLeft + el.clientWidth - COL) {
+    if (cx < el.scrollLeft + left || cx > el.scrollLeft + el.clientWidth - COL) {
       el.scrollLeft = Math.max(0, cx - el.clientWidth / 2);
     }
   }, [props.upto, view]);
 
   const [first, last] = viewport;
   const visible = placed.items.filter((item) => item.col >= first && item.col <= last);
-  const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : LEFT;
+  const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : left;
 
-  const labels = [
-    ...Array.from({ length: nq }, (_, q) => ({ kind: "q", index: q, at: y(q) })),
-    ...Array.from({ length: nc }, (_, c) => ({ kind: "c", index: c, at: y(null, c) })),
-  ];
+  const bitName = (wire) => `${wire.name}_${wire.index}`;
   const instructionTitle = (op) => {
     const where = sourceLocation(op.at);
     const location = where
       ? `\n${showFile ? `${basename(where.file)}, line` : "Line"} ${where.line}` : "";
     const label = op.name + (op.params.length ? `(${paramsOf(op, bindings)})` : "");
-    const wires = op.qubits.length ? ` on ${op.qubits.map(qubit).join(", ")}` : "";
-    return `${label}${wires}${location}`;
+    const qubits = op.qubits.map((q) => wires.labels[q]).filter(Boolean).map(bitName);
+    const clbits = op.clbits.map((c) => wires.destinations[c]).filter(Boolean).map(bitName);
+    return `${label}${qubits.length ? ` on ${qubits.join(", ")}` : ""}${clbits.length ? ` into ${clbits.join(", ")}` : ""}${location}`;
   };
   return html`
     <div class="circuit-frame">
@@ -278,9 +332,14 @@ export function Circuit(props) {
             <text x=${spanX(s.start, s.end)[0] + 6} y=${BAR - 9}>${fit(s.group.function.split(".").pop(), spanX(s.start, s.end)[1] - 12)}</text>
           </g>`)}
         ${Array.from({ length: nq }, (_, q) => html`
-          <line class="wire" x1=${LEFT - 6} x2=${width} y1=${y(q)} y2=${y(q)} />`)}
-        ${Array.from({ length: nc }, (_, c) => html`
-          <line class="cwire" x1=${LEFT - 6} x2=${width} y1=${y(null, c)} y2=${y(null, c)} />`)}
+          <line class="wire" x1=${left - 6} x2=${width} y1=${y(q)} y2=${y(q)} />`)}
+        ${wires.labels.slice(nq).map((wire, index) => html`
+          <g class=${wire.size ? "classical-wire classical-bus" : "classical-wire"}>
+            ${[-CLASSICAL_GAP / 2, CLASSICAL_GAP / 2].map((offset) => {
+              const at = y(nq + index) + offset;
+              return html`<line class="cwire" x1=${left - 6} x2=${width} y1=${at} y2=${at} />`;
+            })}
+          </g>`)}
         ${visible.map((item) => item.kind === "group"
           ? html`<g class=${`collapsed-group op ${item.group.op_end >= props.upto ? "future" : ""}`}
                     onClick=${() => onPick(item.group.op_end + 1)}>
@@ -295,15 +354,19 @@ export function Circuit(props) {
                     onMouseEnter=${onHover ? () => onHover(item.op.at) : undefined}
                     onMouseLeave=${onHover ? () => onHover(null) : undefined}>
               <title>${instructionTitle(item.op)}</title>
-              ${drawOp(item.op, x(item.col), y, bindings)}
+              ${drawOp(item.op, x(item.col), y, bindings, wires)}
             </g>`)}
         <line class="cursor-line" x1=${cursorX} x2=${cursorX} y1=${top - 2} y2=${height - 4} />
       </svg>
     </div>
-    <svg class="circuit-labels" width=${LEFT - 8} height=${height} aria-hidden="true"
+    <svg class="circuit-labels" width=${left - 8} height=${height} aria-hidden="true"
          style=${{ transform: `translateY(${-scrollTop}px)` }}>
-      ${labels.map(({ kind, index, at }) => html`
-        <text class=${`wire-label wire-label-${kind}`} x="8" y=${at + 3}>${kind}<tspan dy="3" font-size="9">${index}</tspan></text>`)}
+      ${wires.labels.map((wire, row) => html`
+        <text class=${`wire-label wire-label-${wire.kind}`} x="8" y=${y(row) + 3}>
+          <title>${wire.size ? `${wire.name} (${wire.size} bits)` : bitName(wire)}</title>
+          ${labelText[row]}${wire.index !== undefined && html`<tspan dy="3" font-size="9">${wire.index}</tspan>`}
+        </text>
+        ${wire.size && html`<text class="wire-size" x=${left - 12} y=${y(row) + 3}>${wire.size}/</text>`}`)}
     </svg>
     </div>`;
 }

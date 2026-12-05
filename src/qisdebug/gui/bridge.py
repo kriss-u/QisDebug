@@ -55,7 +55,7 @@ def _reported(method: Callable[..., Payload]) -> Callable[..., Payload]:
     return wrapper
 
 
-class Bridge:
+class Bridge:  # pylint: disable=too-many-public-methods
     """The object pywebview exposes to the page as ``window.pywebview.api``."""
 
     def __init__(self, run_path: Path, runner: viewer.Runner = viewer.run_child) -> None:
@@ -236,6 +236,23 @@ class Bridge:
         path = self._path
         found = query.runs(path.parent)
         return {"runs": [r.model_dump(mode="json") for r in found], "current": str(path.resolve())}
+
+    @_reported
+    def trash_runs(self, ids: list[str]) -> Payload:
+        """Move selected runs to trash and open the next recording when needed."""
+        result = viewer.trash_runs(self._path.parent, ids)
+        updated = self.runs()
+        if query.run_id(self._path) in result.moved:
+            found = updated["runs"]
+            if found:
+                self._path = Path(found[0]["path"])
+                updated["current"] = str(self._path)
+                updated["overview"] = self.overview()
+            else:
+                updated["current"] = None
+                updated["empty"] = True
+        updated.update(moved=result.moved, errors=result.errors, baseline=result.baseline)
+        return updated
 
     @_reported
     def watch_runs(self) -> Payload:

@@ -43,7 +43,7 @@ from .compare import ComparisonScreen
 from .diagram import ROWS_PER_QUBIT as QUBIT_ROWS
 from .coverage import CoveragePane
 from .help import QuickActions, ShortcutsScreen
-from .runs import RunsList
+from .runs import RunsList, TrashRunsPrompt
 from .source import SourceTabs, SourceView
 
 WATCH_SECONDS = 3.0
@@ -182,7 +182,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                     with TabPane("Coverage", id="coverage"):
                         yield CoveragePane()
                     with TabPane("Runs", id="runs"):
-                        yield RunsList(id="run-list")
+                        yield RunsList()
                         with panes.Pane(id="comparison-box"):
                             yield Static(views.runs_hint(None), id="comparison")
             yield panes.Divider("left")
@@ -297,7 +297,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Disable (and hide) the main screen's keys while the comparison screen is open."""
-        if isinstance(self.screen, ComparisonScreen):
+        if isinstance(self.screen, (ComparisonScreen, TrashRunsPrompt)):
             return action in ("quit", "command_palette")
         if action == "enter_tab":
             return isinstance(self.focused, Tab)
@@ -877,26 +877,21 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         self.shown.newer, self.shown.source_changed = newer, changed
         self._show_banner()
 
-    @work(thread=True, exclusive=True, group="runs")
     def _list_runs(self) -> None:
         """Fill the runs tab."""
-        found = query.runs(self.path.parent)
         baseline = self.shown.overview.baseline if self.shown.overview else None
-        here = self.path.resolve()
-        options = [
-            Option(
-                views.run_label(r, Path(r.path) == here, r.path == baseline),
-                id=r.id,
-            )
-            for r in found
-        ]
-        self.call_from_thread(self._fill_runs, options)
+        self.query_one(RunsList).load(self.path, baseline)
 
-    def _fill_runs(self, options: list[Option]) -> None:
-        """Replace the runs tab's entries."""
-        runs = self.query_one("#run-list", RunsList)
-        runs.clear_options()
-        runs.add_options(options)
+    @on(RunsList.Trashed)
+    def _runs_trashed(self, event: RunsList.Trashed) -> None:
+        if query.run_id(self.path) not in event.result.moved:
+            if self.shown.overview:
+                self.shown.overview.baseline = event.result.baseline
+            self.query_one(RunsList).show_runs(event.remaining, self.path, event.result.baseline)
+        elif event.remaining:
+            self._open_run(event.remaining[0].id)
+        else:
+            self.exit(message="No runs remain. The recordings were moved to trash.")
 
     @on(OptionList.OptionSelected, "#run-list")
     def _run_chosen(self, event: OptionList.OptionSelected) -> None:

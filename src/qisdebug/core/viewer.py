@@ -49,6 +49,54 @@ class ChildRun:
     path: Path | None
 
 
+@dataclass(frozen=True)
+class TrashedRuns:
+    """Which selected recordings moved, and which could not be moved."""
+
+    moved: list[str]
+    errors: list[str]
+    directory: Path
+    baseline: str | None
+
+
+def trash_runs(directory: Path, ids: list[str]) -> TrashedRuns:
+    """Move selected runs in this directory to a recoverable, collision-free batch."""
+    directory = directory.resolve()
+    candidates = {
+        query.run_id(path): path for path in runfile.recent_paths(directory)
+        if path.is_file() and not path.is_symlink()
+    }
+    selected = list(dict.fromkeys(ids))
+    if not selected or any(ref not in candidates for ref in selected):
+        raise QisDebugError("Select recordings that are still in this runs directory.")
+    try:
+        trash = directory / ".trash"
+        trash.mkdir(exist_ok=True)
+        if trash.is_symlink():
+            raise OSError("the run trash is a symbolic link")
+        batch = Path(tempfile.mkdtemp(prefix="runs-", dir=trash))
+    except OSError as error:
+        raise QisDebugError(f"Could not open the run trash: {error}") from error
+
+    moved, errors = [], []
+    for ref in selected:
+        path = candidates[ref]
+        try:
+            with analyzer.claim_if_idle(path) as claimed:
+                if not claimed:
+                    errors.append(f"{ref} is being analysed")
+                    continue
+                path.replace(batch / path.name)
+                moved.append(ref)
+        except OSError as error:
+            errors.append(f"{ref}: {error.strerror or str(error)}")
+    baseline = os.environ.get("QISDEBUG_BASELINE")
+    if baseline is not None and Path(baseline).resolve() in {candidates[ref] for ref in moved}:
+        os.environ.pop("QISDEBUG_BASELINE", None)
+        baseline = None
+    return TrashedRuns(moved, errors, batch, baseline)
+
+
 Runner = Callable[[list[str], Path], int | ChildRun]
 View = Literal["gui", "tui"]
 

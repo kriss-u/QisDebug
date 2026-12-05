@@ -22,6 +22,8 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from importlib import metadata
 from pathlib import Path
 
@@ -30,7 +32,7 @@ from .adapter import load_adapter
 from .budget import Budget
 from .checks import Baseline, CheckContext, RunIndex, run_checks
 from .config import Config
-from .errors import QisDebugError
+from .errors import QisDebugError, RunNotFoundError
 from .model import AnalysisState, Run
 from .redact import Redactor
 
@@ -79,6 +81,17 @@ def _try_claim(path: Path) -> bool:
 
 def _release(path: Path) -> None:
     _claim_path(path).unlink(missing_ok=True)
+
+
+@contextmanager
+def claim_if_idle(path: Path) -> Iterator[bool]:
+    """Take the run's writer claim without waiting for a running analysis."""
+    claimed = _try_claim(path)
+    try:
+        yield claimed
+    finally:
+        if claimed:
+            _release(path)
 
 
 def is_running(path: Path) -> bool:
@@ -131,6 +144,8 @@ def analyze(path: Path, *, force: bool = False, config: Config | None = None) ->
         run = run.model_copy(
             update={"manifest": run.manifest.model_copy(update={"analysis": state})}
         )
+        if not path.exists():
+            raise RunNotFoundError(f"no run file at {path}")
         runfile.replace(run, path, redactor)
     finally:
         _release(path)

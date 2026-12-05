@@ -322,7 +322,7 @@ def _plural(number: int, word: str) -> str:
 
 def runs_hint(baseline: str | None) -> Text:
     """Return the runs tab's hint: its keys, and which baseline findings compare with."""
-    text = Text("Highlight a run: Enter opens it, c compares, b makes it the baseline (E2).")
+    text = Text("Enter opens, c compares, b sets the baseline. Space selects, Delete trashes.")
     if baseline:
         text.append("\nFindings compare with the baseline ")
         text.append(Path(baseline).name, style=CODE_STYLE)

@@ -293,15 +293,63 @@ function Verdict({ analysis, problems, warnings, ignored = 0 }) {
     ${quiet}`;
 }
 
-function Runs({ api, ov, onOpen, onCompared, onBaseline }) {
+function Runs({ api, ov, onOpen, onCompared, onBaseline, onTrashed }) {
   const [list, setList] = useState(null);
+  const [marked, setMarked] = useState(new Set());
+  const [trashing, setTrashing] = useState(false);
+  const dialog = useRef(null);
   // Listed again when the open run is analysed anew (a new baseline), not only when it changes.
-  useEffect(() => { api.runs().then(setList); }, [ov.path, ov.baseline, ov.problems, ov.warnings]);
+  useEffect(() => {
+    let live = true;
+    api.runs().then((reply) => live && setList(reply));
+    return () => { live = false; };
+  }, [ov.path, ov.baseline, ov.problems, ov.warnings]);
   if (list === null) return html`<p class="muted">Listing runs…</p>`;
   if (list.error) return html`<p class="muted">${list.error}</p>`;
+  const selected = list.runs.filter((run) => marked.has(run.id));
+  const count = selected.length;
+  const toggle = (id, checked) => setMarked((previous) => {
+    const next = new Set(previous);
+    if (checked) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+  const moveToTrash = async () => {
+    setTrashing(true);
+    try {
+      const result = await api.trash_runs(selected.map((run) => run.id));
+      if (!result.error) {
+        setList(result);
+        setMarked(new Set());
+      }
+      dialog.current?.close();
+      onTrashed(result);
+    } catch {
+      dialog.current?.close();
+      onTrashed({ error: "Could not move the selected runs to trash." });
+    } finally {
+      setTrashing(false);
+    }
+  };
   const externalBaseline = ov.baseline && !list.runs.some((run) => run.path === ov.baseline);
   return html`
     ${externalBaseline && html`<p class="baseline-note">Baseline <code class="inline">${basename(ov.baseline)}</code></p>`}
+    <div class="run-tools">
+      ${count > 0 && html`<span>${count} selected</span>`}
+      <button type="button" class="small run-trash" disabled=${!count || trashing}
+              onClick=${() => dialog.current.showModal()}>Move to trash</button>
+    </div>
+    <dialog class="run-trash-dialog" aria-labelledby="run-trash-title" ref=${dialog}
+            onCancel=${(event) => { if (trashing) event.preventDefault(); }}>
+      <h2 id="run-trash-title">Move ${count} ${count === 1 ? "run" : "runs"} to trash?</h2>
+      <p>Recordings can be recovered from <code>.trash</code> inside the runs directory.</p>
+      <div class="dialog-actions">
+        <button type="button" autofocus disabled=${trashing} onClick=${() => dialog.current.close()}>Cancel</button>
+        <button type="button" class="run-trash" disabled=${trashing} onClick=${moveToTrash}>
+          ${trashing ? "Moving…" : "Move to trash"}
+        </button>
+      </div>
+    </dialog>
     <ul class="runs">
       ${list.runs.map((r) => {
         const current = r.path === list.current;
@@ -309,6 +357,9 @@ function Runs({ api, ov, onOpen, onCompared, onBaseline }) {
         return html`
           <li key=${r.id} class=${`run ${current ? "current" : ""}`} title=${r.id}>
             <div class="run-top">
+              <input class="run-select" type="checkbox" checked=${marked.has(r.id)}
+                     aria-label=${`Select run ${r.id}`} disabled=${trashing}
+                     onChange=${(event) => toggle(r.id, event.currentTarget.checked)} />
               <div class="run-identity">
                 <strong class="run-when">${whenText(r.started)}</strong>
                 ${r.script && r.script !== ov.script && html`
@@ -792,9 +843,25 @@ function App({ api, preference }) {
 
   const openRun = (ref) => api.open_run(ref).then(start);
 
+  const runsTrashed = (result) => {
+    if (result.error) { setMessage(result.error); return; }
+    setDiff(null);
+    if (result.empty) {
+      generation.current += 1;
+      setCursor(null);
+      setOv(null);
+      setMessage("No runs remain. The recordings were moved to trash.");
+      return;
+    }
+    if (result.overview) start(result.overview);
+    else setOv((current) => ({ ...current, baseline: result.baseline }));
+    if (result.errors.length) setMessage(result.errors.join(". "));
+    else setMessage(null);
+  };
+
   useLayoutEffect(() => {
     const onKey = (event) => {
-      if (comparing || document.querySelector(".shortcut-dialog[open]") || !cursor || !view || view.error
+      if (comparing || document.querySelector("dialog[open]") || !cursor || !view || view.error
           || ["INPUT", "TEXTAREA"].includes(event.target.tagName)) return;
       if (event.key === "Escape" && full) { setFull(false); return; }
       if (event.key === "F" && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -932,7 +999,7 @@ function App({ api, preference }) {
                                 onLocate=${(item) => selectFinding(item, false)} onSource=${goTo}
                                 onCompare=${setComparing} onCopy=${(id) => copied(api.copy("finding", id))} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} showFile=${showFile} onGo=${goTo} />`}
-          ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff}
+          ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${setDiff} onTrashed=${runsTrashed}
                                            onBaseline=${(ref) => api.use_baseline(ref).then((done) => (done.error ? setMessage(done.error) : start(done)))} />`}
         </div>
       </aside>

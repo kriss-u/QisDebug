@@ -125,19 +125,23 @@ def dump_json(path: Path) -> str:
     return json.dumps(read_raw(path), indent=2)
 
 
-def latest(run_dir: Path) -> Path:
-    """Return the most recently modified run file in ``run_dir``.
+def recent_paths(run_dir: Path) -> list[Path]:
+    """List paths by modification time and name, newest first."""
+    entries = []
+    for path in run_dir.glob(f"*{SUFFIX}"):
+        try:
+            entries.append((path.stat().st_mtime_ns, path.name, path))
+        except FileNotFoundError:
+            continue
+    return [path for _, _, path in sorted(entries, reverse=True)]
 
-    Files written within the file system's timestamp resolution share a
-    time; their names start with when they were recorded, so the later
-    name wins.
-    """
-    candidates = sorted(
-        run_dir.glob(f"*{SUFFIX}"), key=lambda p: (p.stat().st_mtime_ns, p.name)
-    )
+
+def latest(run_dir: Path) -> Path:
+    """Return the most recently modified run file in ``run_dir``."""
+    candidates = recent_paths(run_dir)
     if not candidates:
         raise RunNotFoundError(f"no run files in {run_dir}")
-    return candidates[-1]
+    return candidates[0]
 
 
 BASELINES = "baselines"

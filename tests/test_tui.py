@@ -448,7 +448,7 @@ def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
     async def steps(pilot: Pilot[None]) -> None:
         await pilot.press("3")
         listed = app.query_one("#run-list", OptionList)
-        current = [row.split()[0] for row in _options(listed) if "Currently open" in row]
+        current = [row.split()[2] for row in _options(listed) if "Currently open" in row]
         assert current == ["buggy.py"]
         listed.focus()
         listed.highlighted = listed.get_option_index(query.run_id(runs["fixed"]))
@@ -457,7 +457,7 @@ def test_runs_tab_compares_and_opens(runs: dict[str, Path]) -> None:
         assert "Finding gone: S1 buggy.py:16" in _text(app, "#comparison")
         await pilot.press("enter")
         await _settle(app, pilot)
-        current = [row.split()[0] for row in _options(listed) if "Currently open" in row]
+        current = [row.split()[2] for row in _options(listed) if "Currently open" in row]
         assert current == ["fixed.py"]
         top = _text(app, "#top")
         assert "fixed.py" in top and "No findings" in top

@@ -49,7 +49,10 @@ class Divider(Widget):
 
     def on_mouse_down(self, event: MouseDown) -> None:
         """Start dragging and keep the mouse until the button is released."""
+        if event.button != 1:
+            return
         self.dragging = True
+        self.add_class("dragging")
         self.capture_mouse()
         event.stop()
 
@@ -61,6 +64,7 @@ class Divider(Widget):
     def on_mouse_up(self, event: MouseUp) -> None:
         """Stop dragging."""
         self.dragging = False
+        self.remove_class("dragging")
         self.release_mouse()
         event.stop()
 

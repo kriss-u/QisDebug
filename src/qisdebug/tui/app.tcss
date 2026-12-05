@@ -10,6 +10,7 @@
 .divider { width: 1; height: 1fr; background: $panel-lighten-2; pointer: ew-resize; }
 .divider.horizontal { width: 1fr; height: 1; pointer: ns-resize; }
 .divider:hover { background: $panel-lighten-3; }
+.divider.dragging { background: $accent; }
 #tabs { height: 1fr; }
 #tabs ContentTab.-active { background: $primary 26%; color: $foreground; text-style: bold; }
 #finding-list { height: 1fr; min-height: 4; }

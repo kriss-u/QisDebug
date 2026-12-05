@@ -9,9 +9,9 @@ the given width are drawn, chosen so the cursor's column is visible.
 Each qubit takes three rows, so a gate is a box around its label (the
 box's top, the wire through its middle, its bottom); controls, targets of a
 CX, swaps and barriers are single marks on the wire. Instructions already
-applied are drawn normally, later ones dimmed, the one under the cursor
-reversed and those a finding points at in red. Only labels take those
-styles: box lines stay the colour of the wire.
+applied are drawn normally and later ones are dimmed. The instruction at
+the cursor and instructions a finding points at have a colored background
+covering their boxes and any connecting lines.
 """
 
 from __future__ import annotations
@@ -20,8 +20,10 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from rich.cells import cell_len
+from rich.style import Style
 from rich.text import Text
 
+from ..core.model import Severity
 from ..core.query import OpView, ProgramView
 from .notation import indexed_name, pi_multiple, qubit_labels, register_positions
 
@@ -54,10 +56,12 @@ ONE_CONTROL = frozenset(
 TWO_CONTROLS = frozenset({"ccx", "ccz", "rccx", "toffoli"})
 NOT_TARGETS = frozenset({"x", "cnot"})
 FIXED = {"barrier": "░", "reset": "|0⟩", "swap": "×"}
-STYLE_DONE = ""
 STYLE_LATER = "dim"
-STYLE_CURSOR = "reverse bold"
-STYLE_FINDING = "bold red"
+CURSOR_FILL = Style(color="#ffffff", bgcolor="#2857a5", bold=True, dim=False)
+FINDING_FILL = {
+    "problem": Style(color="#ffffff", bgcolor="#a52b32", bold=True, dim=False),
+    "warning": Style(color="#ffffff", bgcolor="#86560c", bold=True, dim=False),
+}
 ROWS_PER_QUBIT = 3
 # Marks drawn on the wire itself; anything else is a label drawn in a box.
 MARKS = frozenset({"■", "⊕", "×", "░"})
@@ -236,14 +240,7 @@ def _pack(view: ProgramView, wires: Wires, indices: list[int], segment: int) -> 
         for r in rows:
             level[r] = at + 1
     for column in packed:
-        column.width = max(
-            (
-                _drawn_width(text)
-                for i in column.ops
-                for text in cells(view.ops[i], view.bindings).values()
-            ),
-            default=3,
-        )
+        column.width = max(_op_width(view.ops[i], view.bindings) for i in column.ops)
     return packed
 
 
@@ -257,14 +254,9 @@ def _drawn_width(text: str) -> int:
     return len(text) + 4 if _boxed(text) else len(text) + 2
 
 
-def _style(indices: list[int], upto: int, target: tuple[int, int] | None) -> str:
-    """Return the style for instructions ``indices`` given the cursor and a finding's range."""
-    in_target = target is not None and any(target[0] <= i <= target[1] for i in indices)
-    if upto - 1 in indices:
-        return f"{STYLE_CURSOR} red" if in_target else STYLE_CURSOR
-    if in_target:
-        return STYLE_FINDING
-    return STYLE_DONE if max(indices) < upto else STYLE_LATER
+def _op_width(op: OpView, bindings: Bindings) -> int:
+    """Return the width of an instruction's own box or wire marks."""
+    return max((_drawn_width(text) for text in cells(op, bindings).values()), default=3)
 
 
 def _cursor_column(columns: list[Column], upto: int) -> int:
@@ -318,8 +310,7 @@ def _centre(text: str, width: int, pad: str) -> str:
 def _put(row: Text, glyph: str, width: int, pad: str, styles: tuple[str, str]) -> None:
     """Append ``glyph`` centred in ``width`` cells of ``pad``, styled ``styles[0]``.
 
-    The padding gets ``styles[1]`` (the plain wire's), so a highlighted gate
-    in a wide column stays the size of its label instead of filling it.
+    The padding gets ``styles[1]`` (the plain wire's).
     """
     left = (width - len(glyph)) // 2
     row.append(pad * left, style=styles[1])
@@ -333,6 +324,12 @@ class _ColumnCells(NamedTuple):
     measurement: tuple[int, int, int] | None = None
 
 
+def _fold_span(view: ProgramView, column: Column) -> range:
+    """Return the qubit rows occupied by a folded function box."""
+    touched = [qubit for index in column.ops for qubit in view.ops[index].qubits] or [0]
+    return range(min(touched), max(touched) + 1)
+
+
 def _column_cells(view: ProgramView, wires: Wires, column: Column) -> _ColumnCells:
     """Return what ``column`` draws per qubit, and the qubits whose link goes on to the next.
 
@@ -341,10 +338,10 @@ def _column_cells(view: ProgramView, wires: Wires, column: Column) -> _ColumnCel
     marks: dict[int, str] = {}
     links: set[int] = set()
     if column.folded is not None:
-        touched = sorted({q for i in column.ops for q in view.ops[i].qubits}) or [0]
-        for q in range(touched[0], touched[-1] + 1):
-            marks[q] = column.folded if q == touched[0] else FOLD * (column.width - 4)
-        links.update(range(touched[0], touched[-1]))
+        span = _fold_span(view, column)
+        for q in span:
+            marks[q] = column.folded if q == span.start else FOLD * (column.width - 4)
+        links.update(range(span.start, span.stop - 1))
         return _ColumnCells(marks, links)
     measurement = None
     for index in column.ops:
@@ -360,12 +357,44 @@ def _column_cells(view: ProgramView, wires: Wires, column: Column) -> _ColumnCel
     return _ColumnCells(marks, links, measurement)
 
 
-class _Look(NamedTuple):
-    """The styles of one column: its labels, its wire and box lines, and its links."""
+class _Step(NamedTuple):
+    """The cursor position and the finding whose instructions are marked."""
 
-    label: str
-    wire: str
-    link: str
+    upto: int
+    target: tuple[int, int] | None
+    severity: Severity
+
+    def fill(self, indices: range) -> Style | None:
+        """Return the background for one gate or folded function."""
+        if self.upto - 1 in indices:
+            return CURSOR_FILL
+        if self.target and indices.start <= self.target[1] and indices.stop > self.target[0]:
+            return FINDING_FILL[self.severity]
+        return None
+
+
+class _Placement(NamedTuple):
+    """An instruction's wire span, own width and original instruction indices."""
+
+    rows: range
+    width: int
+    indices: range
+
+
+def _placements(view: ProgramView, wires: Wires, column: Column) -> list[_Placement]:
+    """Return the independent instructions occupying the same drawn column."""
+    if column.folded is not None:
+        return [
+            _Placement(
+                _fold_span(view, column), column.width, range(column.ops[0], column.ops[-1] + 1)
+            )
+        ]
+    return [
+        _Placement(
+            _span(view.ops[i], wires), _op_width(view.ops[i], view.bindings), range(i, i + 1)
+        )
+        for i in column.ops
+    ]
 
 
 class _WireCell(NamedTuple):
@@ -387,66 +416,81 @@ def _box_edges(text: str, up: bool, down: bool, double: bool = False) -> tuple[s
     return edge("┌", "┐", up, "┴"), edge("└", "┘", down, "╥" if double else "┬")
 
 
-def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, look: _Look) -> None:
+def _draw_qubit(rows: list[Text], q: int, width: int, cell: _WireCell, style: str) -> None:
     """Append one column's three rows for qubit ``q``: what is on it, and links above and below."""
     mark, up, down, double = cell
     top, wire, bottom = rows[3 * q : 3 * q + 3]
     if mark is not None and _boxed(mark):
         edges = _box_edges(mark, up, down, double)
-        _put(top, edges[0], width, " ", (look.wire, ""))
+        _put(top, edges[0], width, " ", (style, ""))
         left = (width - len(mark) - 4) // 2
-        wire.append(WIRE * left + "┤", style=look.wire)
-        wire.append(f" {mark} ", style=look.label)
-        wire.append("├" + WIRE * (width - len(mark) - 4 - left), style=look.wire)
-        _put(bottom, edges[1], width, " ", (look.wire, ""))
+        wire.append(
+            WIRE * left + f"┤ {mark} ├" + WIRE * (width - len(mark) - 4 - left), style=style
+        )
+        _put(bottom, edges[1], width, " ", (style, ""))
     else:
         if mark is not None:
-            _put(wire, mark, width, WIRE, (look.label, look.wire))
+            _put(wire, mark, width, WIRE, (style, style))
         elif up and down:
-            _put(wire, "╫" if double else "┼", width, WIRE, (look.link, look.wire))
+            _put(wire, "╫" if double else "┼", width, WIRE, (style, style))
         else:
-            wire.append(WIRE * width, style=look.wire)
+            wire.append(WIRE * width, style=style)
         through = "░" if mark == "░" else ("║" if double else "│")
-        _put(top, through if up or mark == "░" else " ", width, " ", (look.link, ""))
-        _put(bottom, through if down or mark == "░" else " ", width, " ", (look.link, ""))
-    wire.append(WIRE, style=look.wire)
+        _put(top, through if up or mark == "░" else " ", width, " ", (style, ""))
+        _put(bottom, through if down or mark == "░" else " ", width, " ", (style, ""))
+    wire.append(WIRE, style=style)
     top.append(" ")
     bottom.append(" ")
 
 
 def _draw_classical(
-    rows: list[Text], row: int, width: int, measurement: tuple[int, int, int] | None, look: _Look
+    rows: list[Text], row: int, width: int, measurement: tuple[int, int, int] | None, style: str
 ) -> None:
     top, wire, bottom = rows[3 * row : 3 * row + 3]
     destination = measurement[1] if measurement else -1
-    _put(top, "║" if row <= destination else " ", width, " ", (look.link, ""))
+    _put(top, "║" if row <= destination else " ", width, " ", (style, ""))
     glyph = "╩" if row == destination else ("╬" if row < destination else CLASSICAL_WIRE)
-    _put(wire, glyph, width, CLASSICAL_WIRE, (look.link, look.wire))
+    _put(wire, glyph, width, CLASSICAL_WIRE, (style, style))
     if measurement is not None and row == destination:
         tail = str(measurement[2])
     else:
         tail = "║" if row < destination else " "
-    _put(bottom, tail, width, " ", (look.label, ""))
+    _put(bottom, tail, width, " ", (style, ""))
     top.append(" ")
-    wire.append(CLASSICAL_WIRE, style=look.wire)
+    wire.append(CLASSICAL_WIRE, style=style)
     bottom.append(" ")
 
 
 def _draw_column(
-    view: ProgramView, wires: Wires, column: Column, rows: list[Text], style: str
+    view: ProgramView, wires: Wires, column: Column, rows: list[Text], step: _Step
 ) -> None:
     """Append ``column`` to the quantum and classical wires."""
-    marks, links, measurement = _column_cells(view, wires, column)
-    wire = STYLE_LATER if style == STYLE_LATER else ""
-    look = _Look(style, wire, style.replace("reverse", "").strip())
-    source = measurement[0] if measurement else view.program.num_qubits
+    drawn = _column_cells(view, wires, column)
+    placements = _placements(view, wires, column)
+    upcoming = {q for item in placements if item.indices.start >= step.upto for q in item.rows}
+    source = drawn.measurement[0] if drawn.measurement else view.program.num_qubits
     for q in range(view.program.num_qubits):
         cell = _WireCell(
-            marks.get(q), q - 1 in links or q > source, q in links or q >= source, q >= source
+            drawn.marks.get(q), q - 1 in drawn.links or q > source,
+            q in drawn.links or q >= source, q >= source,
         )
-        _draw_qubit(rows, q, column.width, cell, look)
+        _draw_qubit(rows, q, column.width, cell, STYLE_LATER if q in upcoming else "")
     for row in range(view.program.num_qubits, len(wires.labels)):
-        _draw_classical(rows, row, column.width, measurement, look)
+        style = STYLE_LATER if row in upcoming else ""
+        _draw_classical(rows, row, column.width, drawn.measurement, style)
+    for item in placements:
+        fill = step.fill(item.indices)
+        if fill is not None:
+            _fill_gate(rows, column.width, item, fill)
+
+
+def _fill_gate(rows: list[Text], column_width: int, item: _Placement, fill: Style) -> None:
+    """Color only this gate, including the cells around its control and target links."""
+    padding = (column_width - item.width) // 2
+    start, stop = item.rows.start * ROWS_PER_QUBIT, item.rows.stop * ROWS_PER_QUBIT
+    for row in rows[start:stop]:
+        left = len(row) - column_width - 1 + padding
+        row.stylize(fill, left, left + item.width)
 
 
 def _segment_spans(columns: list[Column]) -> list[tuple[int, int]]:
@@ -490,6 +534,7 @@ class Options(NamedTuple):
     target: tuple[int, int] | None = None
     folded: set[int] | None = None
     first: int | None = None
+    severity: Severity = "problem"
 
 
 def draw_window(view: ProgramView, upto: int, width: int, options: Options = Options()) -> Drawn:
@@ -504,15 +549,16 @@ def draw_window(view: ProgramView, upto: int, width: int, options: Options = Opt
     columns = _layout(view, wires, options.folded)
     prefix = max((cell_len(label) for label in wires.labels), default=2) + 1
     focus = _cursor_column(columns, upto)
-    start, end = _window(columns, max(focus, 0), max(width - prefix - 4, 8), options.first)
+    window = _window(columns, max(focus, 0), max(width - prefix - 4, 8), options.first)
     rows = _wires(wires.labels, prefix)
     marker = Text(" " * (prefix + 2), style="bold")
-    for position in range(start, end):
+    step = _Step(upto, options.target, options.severity)
+    for position in range(*window):
         column = columns[position]
         marker.append(_centre("▼" if position == focus else " ", column.width, " ") + " ")
-        _draw_column(view, wires, column, rows, _style(column.ops, upto, options.target))
-    head = _titles(segments(view), columns, (start, end), prefix, width)
-    return Drawn([head, marker, *rows], start, end, len(columns))
+        _draw_column(view, wires, column, rows, step)
+    head = _titles(segments(view), columns, window, prefix, width)
+    return Drawn([head, marker, *rows], *window, len(columns))
 
 
 def _wires(labels: list[str], prefix: int) -> list[Text]:

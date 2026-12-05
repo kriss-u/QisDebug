@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from _helpers import CORPUS, record_script, unanalysed_copy
+from rich.console import Console
 from textual.geometry import Region
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
@@ -112,6 +113,43 @@ def test_layout_packs_within_groups_and_folds() -> None:
     folded = diagram.layout(_view(OPS, GROUPS), {1})
     expected = [([0, 1], None), ([2, 3], "entangle"), ([4], None)]
     assert [(c.ops, c.folded) for c in folded] == expected
+
+
+def test_cursor_fills_only_the_gate_at_the_current_instruction() -> None:
+    """Parallel gates share a column. Moving the cursor changes only the gate it fills."""
+    view = _view([_op(0, "h", [0], ""), _op(1, "h", [1], "")], [])
+    console = Console()
+    for upto, selected in ((1, 3), (2, 6)):
+        rows = diagram.draw(view, upto, 60)
+        offset = rows[selected].plain.index("┤")
+        for row in rows[selected - 1 : selected + 2]:
+            assert all(
+                row.get_style_at_offset(console, i).bgcolor == diagram.CURSOR_FILL.bgcolor
+                for i in range(offset, offset + 5)
+            )
+            assert row.get_style_at_offset(console, offset + 5).bgcolor is None
+        other = rows[6 if selected == 3 else 3]
+        assert other.get_style_at_offset(console, offset + 2).bgcolor is None
+
+
+def test_cursor_fills_the_whole_controlled_phase_gate() -> None:
+    """The control, target and connecting wires share one gate-sized colored region."""
+    phase = _op(0, "cp", [2, 0], "", params=[1.5707963267948966])
+    other = _op(1, "h", [3], "")
+    view = _view([phase, other], [], qubits=4)
+    rows = diagram.draw(view, 1, 70)
+    console = Console()
+    left = rows[3].plain.index("┤")
+    right = rows[3].plain.index("├") + 1
+    assert "p(π/2)" in rows[3].plain and "■" in rows[9].plain and "┼" in rows[6].plain
+    for row in rows[2:11]:
+        assert all(
+            row.get_style_at_offset(console, cell).bgcolor == diagram.CURSOR_FILL.bgcolor
+            for cell in range(left, right)
+        )
+    assert all(
+        rows[12].get_style_at_offset(console, cell).bgcolor is None for cell in range(left, right)
+    )
 
 
 def test_draw_keeps_the_cursor_in_view() -> None:

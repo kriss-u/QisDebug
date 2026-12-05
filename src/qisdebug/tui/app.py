@@ -473,6 +473,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
                     self.shown.target(),
                     self.shown.folded.get(program),
                     self.pane.scrolled[0] if self.pane.scrolled else None,
+                    self.shown.selected.severity if self.shown.selected else "problem",
                 ),
             )
             pane.show([row.copy() for row in self.pane.window.rows], pinned=2)

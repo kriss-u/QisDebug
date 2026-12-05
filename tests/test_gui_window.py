@@ -334,6 +334,11 @@ def toggle(name):
         .find(bar => bar.querySelector('title').textContent.endsWith('{name}'))
         .dispatchEvent(new MouseEvent('click', {{bubbles: true}}))''')
 
+def click_fold(toolbar, label):
+    control = f"document.querySelector('{toolbar} .fold-all:enabled')"
+    wait(f"{control}?.textContent === '{label}'")
+    window.evaluate_js(f"{control}.click()")
+
 def drive():
     try:
         wait("document.querySelectorAll('.group-bar').length === 4")
@@ -363,6 +368,13 @@ def drive():
         press("ArrowRight", 13)
         press("F", 13)
         wait("document.querySelectorAll('.collapsed-group').length === 0")
+        click_fold(".circuit-head", "Fold all")
+        wait("document.querySelectorAll('.collapsed-group').length === 4")
+        window.evaluate_js("document.querySelector('.circuit-head .enlarge').click()")
+        click_fold(".overlay-head", "Unfold all")
+        wait("document.querySelectorAll('.overlay .collapsed-group').length === 0")
+        press("Escape", 13)
+        wait("document.querySelector('.circuit-head .fold-all').textContent === 'Fold all'")
         print(json.dumps({"stepped": True}), flush=True)
     finally:
         window.destroy()

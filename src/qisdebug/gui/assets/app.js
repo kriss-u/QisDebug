@@ -76,6 +76,13 @@ function Shortcuts() {
     </dialog>`;
 }
 
+function FoldAllButton({ allFolded, disabled, onClick }) {
+  const label = allFolded ? "Unfold all" : "Fold all";
+  return html`<button class="small fold-all" type="button" disabled=${disabled}
+                      title=${label + " groups (Shift+F)"} aria-keyshortcuts="Shift+F"
+                      onClick=${onClick}>${label}</button>`;
+}
+
 // A bar between two panes. Dragging it reports the pointer's position until
 // the button is released; double-clicking puts the panes back.
 function Splitter({ rows, onDrag, onReset }) {
@@ -526,6 +533,7 @@ function App({ api, preference }) {
 
   const view = cursor && views[cursor.program];
   const ops = view && !view.error ? view.ops : [];
+  const groupCount = view && !view.error ? view.groups.length : 0;
   const currentOp = cursor && cursor.upto > 0 ? ops[cursor.upto - 1] : null;
 
   const start = (overview) => {
@@ -727,10 +735,14 @@ function App({ api, preference }) {
     return { ...all, [program]: next };
   });
 
-  const toggleAllGroups = (program, groups) => setCollapsed((all) => {
-    const next = all[program]?.size === groups.length ? new Set() : new Set(groups.keys());
-    return { ...all, [program]: next };
-  });
+  const toggleAllGroups = () => {
+    if (!cursor || !groupCount) return;
+    const { program } = cursor;
+    setCollapsed((all) => {
+      const next = all[program]?.size === groupCount ? new Set() : new Set(view.groups.keys());
+      return { ...all, [program]: next };
+    });
+  };
 
   const rerun = () => {
     setBusy(true);
@@ -747,7 +759,7 @@ function App({ api, preference }) {
       if (event.key === "Escape" && full) { setFull(false); return; }
       if (event.key === "F" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
-        if (!event.repeat) toggleAllGroups(cursor.program, view.groups);
+        if (!event.repeat) toggleAllGroups();
         return;
       }
       const n = ops.length;
@@ -836,6 +848,7 @@ function App({ api, preference }) {
     return [p.id, label];
   }));
   const toggles = cursor ? (collapsed[cursor.program] || new Set()) : new Set();
+  const allFolded = groupCount > 0 && toggles.size === groupCount;
   const cursorAt = sourceLocation((cursor && cursor.line) || (currentOp && currentOp.at));
   const hoveredAt = sourceLocation(hoveredGate);
   const showFile = ov.files.length > 1;
@@ -901,6 +914,7 @@ function App({ api, preference }) {
             ${programs.length === 0 && html`<option value="">No circuits recorded</option>`}
             ${programs.map((p) => html`<option value=${p.id}>${circuitLabels.get(p.id)}</option>`)}
           </select>
+          <${FoldAllButton} allFolded=${allFolded} disabled=${!groupCount} onClick=${toggleAllGroups} />
           <${CopyButton} title="Copy the circuit up to the cursor as an image (Qiskit's drawing)" disabled=${!cursor}
                          onCopy=${() => copied(api.copy("circuit", cursor.program, cursor.upto))} />
           <button class="small enlarge" disabled=${!view || view.error} title="Show the circuit over the whole window (Esc closes)"
@@ -927,6 +941,7 @@ function App({ api, preference }) {
         <div class="overlay-head">
           <strong>${circuitName}</strong>
           <span class="spacer" />
+          <${FoldAllButton} allFolded=${allFolded} disabled=${!groupCount} onClick=${toggleAllGroups} />
           <button class="small" onClick=${() => setFull(false)}>Close (Esc)</button>
         </div>
         <${Circuit} view=${view} name=${circuitName} showFile=${showFile} upto=${cursor.upto} target=${target} hoverLine=${hoverLine}

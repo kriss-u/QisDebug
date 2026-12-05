@@ -620,6 +620,7 @@ button, select, summary, .tabs, .splitter, .number { -webkit-user-select: none; 
 }
 .circuit-head { gap: 8px; }
 .circuit-head select { flex: 1; min-width: 0; }
+button.small.fold-all { padding-inline: 6px; white-space: nowrap; }
 .circuit-box { display: flex; flex-direction: column; flex: 0 1 auto; max-height: 55%; min-height: 0; }
 .circuit-box.sized { flex: none; max-height: none; }
 .circuit-frame { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }

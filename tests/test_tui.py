@@ -663,6 +663,8 @@ def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> N
         runs_tab = tabs.get_tab("runs")
         assert app.focused is runs_tab
         assert runs_tab.region.right <= app.query_one("#left").region.right
+        for control in ("#copy-circuit", "#copy-state"):
+            assert app.screen.can_view_entire(app.query_one(control))
 
     _drive(app, steps)
 

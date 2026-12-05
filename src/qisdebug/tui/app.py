@@ -990,6 +990,7 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
             pane.refresh(layout=True)
         self.call_after_refresh(self._draw_circuit)
 
-    def on_resize(self, _event: Resize) -> None:
-        """Fit the circuit to the new width."""
+    def on_resize(self, event: Resize) -> None:
+        """Share space between panes when their preferred widths would overflow."""
+        self.screen.set_class(event.size.width < 100, "compact-panes")
         self.call_after_refresh(self._draw_circuit)

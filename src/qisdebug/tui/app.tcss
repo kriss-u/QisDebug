@@ -9,6 +9,9 @@ Button.toolbar-action:hover { border: solid $primary; background: $primary 30%; 
 #left { width: 34%; min-width: 24; }
 #middle { width: 1fr; min-width: 24; }
 #right { width: 40%; min-width: 24; }
+Screen.compact-panes #left { width: 34fr; }
+Screen.compact-panes #middle { width: 26fr; }
+Screen.compact-panes #right { width: 40fr; }
 .divider { width: 1; height: 1fr; background: $panel-lighten-2; pointer: ew-resize; }
 .divider.horizontal { width: 1fr; height: 1; pointer: ns-resize; }
 .divider:hover { background: $panel-lighten-3; }

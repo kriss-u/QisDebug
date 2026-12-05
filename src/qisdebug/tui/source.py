@@ -197,11 +197,15 @@ class SourceView(ScrollView):
         span = self.text_selection.get_span(index) if self.text_selection else None
         if span is not None and span[0] == span[1]:
             span = None
-        selected = span is not None or line.number in (self.marks.cursor, self.marks.selected)
-        code_style = styles["cursor"] if selected else gutter_style
-        if not selected and line.number == self.marks.shown:
+        if span is not None:
+            code_style = base_style
+        elif line.number in (self.marks.cursor, self.marks.selected):
+            code_style = styles["cursor"]
+        elif line.number == self.marks.shown:
             code_style = styles["shown"]
-        code = self._code(index, scroll.x, width - GUTTER, span)
+        else:
+            code_style = gutter_style
+        code = self._code(index, scroll.x, width - GUTTER, span, styles["cursor"])
         return Strip.join([gutter, code.apply_style(base_style + code_style)])
 
     def _gutter(self, line: SourceLine, style: Style) -> Strip:
@@ -215,19 +219,28 @@ class SourceView(ScrollView):
         )
         return Strip(list(gutter.render(self.app.console))).apply_style(self.rich_style + style)
 
-    def _code(self, index: int, scroll_x: int, room: int, span: tuple[int, int] | None) -> Strip:
+    def _code(
+        self, index: int, scroll_x: int, room: int, span: tuple[int, int] | None,
+        selection_style: Style,
+    ) -> Strip:
         """Return line ``index``'s code, scrolled, with its selection shaded and offsets set."""
         if index < len(self.highlighted):
             code = self.highlighted[index].copy()
         else:
             code = Text(self.excerpt.lines[index].text if self.excerpt else "")
         code.no_wrap = True
+        padding_style = None
         if span is not None:
             start, end = span
-            selected = self.screen.get_component_rich_style("screen--selection")
-            code.stylize(selected, start, len(code) if end == -1 else end)
+            if end == -1:
+                # The drag crossed the newline, so the highlight continues
+                # across the visible space after the code.
+                code.pad_right(max(start - len(code), 0))
+                end = len(code)
+                padding_style = selection_style
+            code.stylize(selection_style, start, end)
         strip = Strip(list(code.render(self.app.console)))
-        strip = strip.crop_extend(scroll_x, scroll_x + max(room, 0), None)
+        strip = strip.crop_extend(scroll_x, scroll_x + max(room, 0), padding_style)
         return strip.apply_offsets(scroll_x, index)
 
     def get_selection(self, selection: Selection) -> tuple[str, str] | None:

@@ -28,7 +28,7 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Resize, TextSelected
 from textual.css.scalar import Scalar
-from textual.widgets import Button, OptionList, Static, TabbedContent, TabPane, Tabs
+from textual.widgets import OptionList, Static, TabbedContent, TabPane, Tabs
 from textual.widgets.option_list import Option, OptionDoesNotExist
 
 from ..core import clipboard, drawings, query, runfile, viewer
@@ -181,8 +181,6 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Lay out the toolbar, banner and three panes."""
         with Horizontal(id="toolbar"):
             yield Static("QisDebug", id="app-title")
-            yield Button("Shortcuts (?)", id="shortcuts-button", classes="toolbar-action")
-            yield Button("Color mode", id="color-mode-button", classes="toolbar-action")
             yield Static("Reading the run…", id="top")
         yield Static("", id="banner")
         with Horizontal(id="main"):
@@ -236,14 +234,6 @@ class QisDebugApp(App[None]):  # pylint: disable=too-many-public-methods
         """Open the keyboard shortcuts popup."""
         if not isinstance(self.screen, ShortcutsScreen):
             self.push_screen(ShortcutsScreen())
-
-    @on(Button.Pressed, "#shortcuts-button, #color-mode-button")
-    def _toolbar_pressed(self, event: Button.Pressed) -> None:
-        self.set_focus(None)
-        if event.button.id == "shortcuts-button":
-            self.action_show_shortcuts()
-        else:
-            self.action_change_theme()
 
     @work(thread=True, exclusive=True, group="load")
     def _load(self) -> None:

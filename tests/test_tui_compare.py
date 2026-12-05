@@ -41,7 +41,7 @@ def test_c_opens_both_circuits_and_steps_them_together(edited: Path) -> None:
         await _settle(app, pilot)
         screen = app.screen
         assert isinstance(screen, ComparisonScreen) and screen.compared is not None
-        await pilot.click("#compare-help")
+        await pilot.click("#quick-actions", offset=(6, 0))
         assert isinstance(app.screen, ShortcutsScreen)
         await pilot.press("escape")
         assert app.screen is screen

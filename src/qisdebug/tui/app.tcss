@@ -1,7 +1,7 @@
 /* The terminal view's toolbar, optional banner and three panes. */
-#toolbar { height: 3; background: $panel; }
-#app-title { height: 3; width: auto; padding: 0 2 0 1; content-align: left middle; text-style: bold; }
-#top { width: 1fr; height: 3; padding: 0 1; content-align: left middle; }
+#toolbar { height: 1; background: $panel; }
+#app-title { height: 1; width: auto; padding: 0 2 0 1; text-style: bold; }
+#top { width: 1fr; height: 1; }
 Button.toolbar-action { min-width: 0; height: 3; padding: 0 1; margin-right: 1; border: solid $primary; color: $foreground; background: $primary 14%; }
 Button.toolbar-action:hover { border: solid $primary; background: $primary 30%; }
 #banner { height: auto; padding: 0 1; background: $warning 20%; display: none; }

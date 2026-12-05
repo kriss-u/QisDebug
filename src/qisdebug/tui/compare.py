@@ -31,7 +31,7 @@ from ..core.model import Run
 from ..core.query import StateView
 from . import diagram, views
 from .circuit import CircuitView
-from .help import ShortcutsScreen
+from .help import QuickActions, ShortcutsScreen
 
 STATE_TOP_K = 8
 BAR_WIDTH = 20
@@ -109,7 +109,6 @@ class ComparisonScreen(Screen[None]):
         """Lay out the top line and the two columns."""
         with Horizontal(id="compare-bar"):
             yield Button("Back", id="compare-back", classes="toolbar-action")
-            yield Button("Shortcuts (?)", id="compare-help", classes="toolbar-action")
             yield Static(Text("Reading the two circuits…", style="dim"), id="compare-top")
         with Horizontal(id="compare-sides"):
             for name in ("before", "after"):
@@ -120,6 +119,7 @@ class ComparisonScreen(Screen[None]):
                         yield Static("", id=f"{name}-text")
                 if name == "before":
                     yield Static("", classes="compare-divider")
+        yield QuickActions((("?", "Shortcuts", "screen.shortcuts"),))
 
     def on_mount(self) -> None:
         """Read the comparison."""
@@ -237,13 +237,9 @@ class ComparisonScreen(Screen[None]):
             )
         self.app.push_screen(ShortcutsScreen(shortcuts))
 
-    @on(Button.Pressed, "#compare-help, #compare-back")
-    def _toolbar_pressed(self, event: Button.Pressed) -> None:
-        self.set_focus(None)
-        if event.button.id == "compare-help":
-            self.action_shortcuts()
-        else:
-            self.action_close()
+    @on(Button.Pressed, "#compare-back")
+    def _go_back(self) -> None:
+        self.action_close()
 
     def action_close(self) -> None:
         """Go back to the main screen."""

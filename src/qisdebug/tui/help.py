@@ -40,11 +40,13 @@ SHORTCUTS = (
 )
 
 QUICK_ACTIONS = (
-    ("?", "Shortcuts", "show_shortcuts"),
-    ("Ctrl+P", "Commands", "command_palette"),
-    ("r", "Rerun", "rerun"),
-    ("3", "Runs", "tab('runs')"),
-    ("Tab", "Focus panels", "tab_key(1)"),
+    ("?", "Shortcuts", "app.show_shortcuts"),
+    ("Ctrl+P", "Commands", "app.command_palette"),
+    ("r", "Rerun", "app.rerun"),
+    ("3", "Runs", "app.tab('runs')"),
+    ("Tab", "Panels", "app.tab_key(1)"),
+    ("t", "Color mode", "app.change_theme"),
+    ("q", "Quit", "app.quit"),
 )
 
 
@@ -53,16 +55,16 @@ class QuickActions(Static):
 
     ALLOW_SELECT = False
     DEFAULT_CSS = """
-    QuickActions { height: 1; padding: 0 1; background: $panel; color: $foreground; }
+    QuickActions { height: auto; padding: 0 1; background: $panel; color: $foreground; }
     """
 
-    def __init__(self) -> None:
-        text = Text(no_wrap=True, overflow="ellipsis")
-        for key, label, action in QUICK_ACTIONS:
+    def __init__(self, actions: tuple[tuple[str, str, str], ...] = QUICK_ACTIONS) -> None:
+        text = Text()
+        for key, label, action in actions:
             if text:
                 text.append("  ")
-            entry = Text.assemble((f"[{key}]", "bold cyan"), f" {label}")
-            entry.stylize(Style(meta={"@click": f"app.{action}"}))
+            entry = Text.assemble((f"[{key}]", "bold cyan"), "\u00a0" + label.replace(" ", "\u00a0"))
+            entry.stylize(Style(meta={"@click": action}))
             text.append_text(entry)
         super().__init__(text, id="quick-actions")
 

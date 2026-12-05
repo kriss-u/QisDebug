@@ -372,7 +372,12 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
 
     async def steps(pilot: Pilot[None]) -> None:
         before = app.shown.cursor
-        await pilot.click("#shortcuts-button")
+        footer = _text(app, "#quick-actions").replace("\u00a0", " ")
+        assert all(word in footer for word in (
+            "Shortcuts", "Commands", "Rerun", "Runs", "Tab", "Color mode", "[q] Quit",
+        ))
+        assert "Shortcuts" not in _text(app, "#top")
+        await pilot.click("#quick-actions", offset=(footer.index("Shortcuts") + 2, 0))
         assert isinstance(app.screen, ShortcutsScreen)
         await pilot.press("escape")
         assert not isinstance(app.screen, ShortcutsScreen)
@@ -383,6 +388,30 @@ def test_shortcuts_popup_opens_with_the_button_or_key(runs: dict[str, Path]) -> 
         await pilot.press("question_mark")
         await pilot.click("#shortcuts-close")
         assert not isinstance(app.screen, ShortcutsScreen) and app.shown.cursor == before
+
+    _drive(app, steps)
+
+
+def test_source_edits_offer_rerun_in_both_interfaces(tmp_path: Path) -> None:
+    """Editing the script prompts a rerun and the prompt clears after recording the edit."""
+    script = tmp_path / "experiment.py"
+    source = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\n"
+    script.write_text(source, encoding="utf-8")
+    run = record_script(script.name, tmp_path, tmp_path / "runs")
+    app = QisDebugApp(run)
+
+    async def steps(pilot: Pilot[None]) -> None:
+        assert Bridge(run).watch_runs()["source_changed"] is False
+        script.write_text(source.replace("qc.h", "qc.x"), encoding="utf-8")
+        assert Bridge(run).watch_runs()["source_changed"] is True
+        app._poll_runs()  # pylint: disable=protected-access
+        await _settle(app, pilot)
+        assert "Source changed since this run." in _text(app, "#banner")
+        banner = _text(app, "#banner")
+        await pilot.click("#banner", offset=(banner.index("Rerun script") + 2, 0))
+        await _settle(app, pilot)
+        assert app.path != run and "Source changed" not in _text(app, "#banner")
+        assert Bridge(app.path).watch_runs()["source_changed"] is False
 
     _drive(app, steps)
 

@@ -137,6 +137,20 @@ CATALOGUE: dict[str, CheckInfo] = {
         "sampled circuit",
         "sampled circuits",
     ),
+    "P8": CheckInfo(
+        "Measurements in an Estimator circuit",
+        "An Estimator ran a circuit whose measurements collapse qubits its observables or later "
+        "gates depend on, so the values are not those of the circuit without them.",
+        "Estimator run",
+        "Estimator runs",
+    ),
+    "P9": CheckInfo(
+        "Noise on gates that never ran",
+        "A noise model adds errors to gates the circuit that ran does not contain, so its gates "
+        "ran without noise.",
+        "noisy run",
+        "noisy runs",
+    ),
     "C1": CheckInfo(
         "Bit order in a counts lookup",
         "Your code read a counts key whose bits look reversed. Qiskit's count keys are "

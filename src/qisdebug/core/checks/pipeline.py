@@ -1,4 +1,4 @@
-"""Pipeline checks (group "What ran", P1, P3, P4, P6, P7): what ran differs from what was built.
+"""Pipeline checks (group "What ran", P1, P3, P4, P6-P9): what ran differs from what was built.
 
 * **P1** gates were added to a circuit after it was transpiled, and the
   transpiled copy, without them, is what ran (problem)
@@ -12,6 +12,14 @@
 * **P7** a circuit sampled for counts has classical bits no measurement
   writes, so they read 0 in every shot: no measurement at all (problem), or
   a whole register left unwritten while others are measured (warning)
+* **P8** an Estimator ran a circuit whose measurements change what it
+  estimates: an observable with X or Y on a measured qubit, or a gate on a
+  qubit after its measurement (problem)
+* **P9** a noise model adds errors to gates that never ran, so the gates
+  that did ran without noise: none of them (problem), or every gate of
+  one size, such as ``ecr`` while the two-qubit noise is on ``cx``
+  (warning). One noiseless gate among noisy ones of its size (``rz``, which
+  ``NoiseModel.from_backend`` leaves ideal) is not reported.
 
 P3 and P4 skip noisy and non-ideal backends: their outputs always differ
 from ideal, so any threshold would be a hidden expectation.
@@ -30,6 +38,7 @@ from .structure import MEASURE_ALL_REGISTER
 ALPHA = 1e-3
 MAX_LISTED = 4
 NOT_INSTRUCTIONS = frozenset({"barrier", "delay"})
+CONTROL_FLOW = frozenset({"if_else", "while_loop", "for_loop", "switch_case", "box"})
 
 
 def stale_transpile(context: CheckContext) -> CheckResult:
@@ -312,9 +321,154 @@ def unmeasured_bits(context: CheckContext) -> CheckResult:
     return result
 
 
+def _measured_qubits(instructions: list[Instruction]) -> tuple[set[int], set[int]]:
+    """Return the qubits a circuit measures, and those a gate acts on after their measurement."""
+    measured: set[int] = set()
+    touched_after: set[int] = set()
+    for instruction in instructions:
+        if instruction.name == "measure":
+            measured.update(instruction.qubits)
+        elif instruction.name not in NOT_INSTRUCTIONS:
+            touched_after.update(set(instruction.qubits) & measured)
+    return measured, touched_after
+
+
+def _collapsed_terms(observables: list[dict[str, float]], measured: set[int]) -> list[str]:
+    """Return the Pauli terms with X or Y on a measured qubit; labels put qubit 0 last."""
+    return sorted(
+        {
+            label
+            for observable in observables
+            for label in observable
+            if any(
+                q < len(label) and label[len(label) - 1 - q] in "XY" for q in measured
+            )
+        }
+    )
+
+
+def measured_estimator_circuit(context: CheckContext) -> CheckResult:
+    """P8: an Estimator ran a circuit whose measurements change what it estimates.
+
+    ``StatevectorEstimator`` refuses a circuit with measurements, but Aer's
+    Estimator keeps them: a measurement collapses its qubit, so an observable
+    with X or Y on it, or a gate on it afterwards, no longer gives the value
+    of the circuit without measurements. Z and I on a qubit measured last
+    are unaffected and not reported.
+    """
+    result = CheckResult()
+    for execution, _, item in context.index.submitted_items():
+        failed = execution.success is False
+        if execution.kind != "estimator" or failed or item.circuit_b64 is None:
+            continue
+        instructions = context.adapter.instructions(item.circuit_b64)
+        if isinstance(instructions, Skip):
+            result.skipped.append(instructions.reason)
+            continue
+        result.saw(execution.at)
+        measured, touched_after = _measured_qubits(instructions)
+        terms = _collapsed_terms(item.observables or [], measured)
+        if not measured or not (terms or touched_after):
+            continue
+        reasons = []
+        if terms:
+            reasons.append(
+                f"{', '.join(f'`{t}`' for t in terms[:MAX_LISTED])} put X or Y on a measured qubit"
+            )
+        if touched_after:
+            reasons.append(f"gates act on qubit(s) {sorted(touched_after)} after their measurement")
+        message = (
+            f"this Estimator circuit measures qubit(s) {sorted(measured)}, which collapses them "
+            f"before the observables are estimated, and {' and '.join(reasons)}; the values are "
+            "not those of the circuit without its measurements"
+        )
+        detail = Detail(
+            next_step="Give the Estimator the circuit without measurements: "
+            "`qc.remove_final_measurements(inplace=False)`, or keep the measured copy for the "
+            "Sampler with `measure_all(inplace=False)`.",
+            target=FindingTarget(program=item.program) if item.program else None,
+            evidence={"measured_qubits": [str(q) for q in sorted(measured)], "terms": terms},
+        )
+        result.findings.append(make_finding("P8", "problem", message, execution.at, detail))
+    return result
+
+
+def _ran_gates(instructions: list[Instruction]) -> dict[str, int]:
+    """Return the gates a circuit holds, each with its qubit count."""
+    return {
+        i.name: len(i.qubits)
+        for i in instructions
+        if i.name not in NOT_INSTRUCTIONS and i.name != "measure" and not i.name.startswith("save_")
+    }
+
+
+def _noise_finding(
+    execution: Execution, noisy: dict[str, int | None], ran: dict[str, int]
+) -> Finding | None:
+    """Return P9's finding for one circuit, or None when its gates ran with the noise meant."""
+    listed = ", ".join(f"`{name}`" for name in sorted(noisy))
+    if not ran.keys() & noisy.keys():
+        severity = "problem"
+        message = (
+            f"the noise model adds errors to {listed}, and none of the gates that ran "
+            f"({', '.join(f'`{name}`' for name in sorted(ran))}) is among them, so they ran "
+            "without noise"
+        )
+    else:
+        gaps = [
+            (size, sorted(n for n, s in ran.items() if s == size), absent)
+            for size in sorted(set(ran.values()))
+            if not any(n in noisy for n, s in ran.items() if s == size)
+            and (absent := sorted(n for n, s in noisy.items() if s == size))
+        ]
+        if not gaps:
+            return None
+        severity = "warning"
+        message = "; ".join(
+            f"no {size}-qubit gate that ran has noise ({', '.join(f'`{n}`' for n in quiet)}), "
+            f"while the noise model's {size}-qubit errors are on "
+            f"{', '.join(f'`{n}`' for n in absent)}, which never ran"
+            for size, quiet, absent in gaps
+        )
+    detail = Detail(
+        next_step="Add the errors to the gates the circuit runs after transpiling (the "
+        "target's basis gates), or transpile to the gates the noise model names.",
+        evidence={"noise_gates": sorted(noisy), "ran_gates": sorted(ran)},
+    )
+    return make_finding("P9", severity, message, execution.at, detail)
+
+
+def noise_on_gates_not_run(context: CheckContext) -> CheckResult:
+    """P9: a noise model adds errors to gates that never ran, so the gates that did were ideal."""
+    result = CheckResult()
+    seen: set[tuple[str, str]] = set()
+    for execution, _, item in context.index.submitted_items():
+        noisy = execution.backend.noise_gates
+        if not noisy or item.circuit_b64 is None or (execution.id, item.circuit_b64) in seen:
+            continue
+        seen.add((execution.id, item.circuit_b64))
+        instructions = context.adapter.instructions(item.circuit_b64)
+        if isinstance(instructions, Skip):
+            result.skipped.append(instructions.reason)
+            continue
+        if any(i.name in CONTROL_FLOW for i in instructions):
+            result.skipped.append("dynamic circuit")
+            continue
+        ran = _ran_gates(instructions)
+        if not ran:
+            continue
+        result.saw(execution.at)
+        finding = _noise_finding(execution, noisy, ran)
+        if finding is not None:
+            result.findings.append(finding)
+    return result
+
+
 CHECKS = [
     ("P1", stale_transpile),
     ("P3", sampled_counts),
     ("P6", added_after_run),
     ("P7", unmeasured_bits),
+    ("P8", measured_estimator_circuit),
+    ("P9", noise_on_gates_not_run),
 ]

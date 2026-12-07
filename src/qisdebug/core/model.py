@@ -260,7 +260,9 @@ class ExecItem(_Model):
     the length of its source program at that moment. Compared with the
     transpile's ``input_version`` it shows gates added after transpiling.
     ``observables_layout_applied`` says whether every observable passed was
-    produced by ``apply_layout``.
+    produced by ``apply_layout``. ``positional_binding`` says whether a PUB's
+    parameter values came as a plain sequence, which Qiskit binds in
+    ``parameter_order``; None when it could not be told.
     """
 
     program: str | None = None
@@ -275,6 +277,8 @@ class ExecItem(_Model):
     counts_by_register: dict[str, dict[str, int]] | None = None
     evs: list[float] | None = None
     stds: list[float] | None = None
+    positional_binding: bool | None = None
+    parameter_order: list[str] | None = None
 
 
 class Execution(_Model):

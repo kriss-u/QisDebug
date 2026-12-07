@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from _helpers import record, record_and_analyze, run_cli
-from qiskit import QuantumCircuit
+from qiskit import QuantumCircuit, transpile
 from qiskit.providers.basic_provider import BasicSimulator
 
 from qisdebug.core import budget as budget_module
@@ -268,6 +268,26 @@ def test_program_view_layers_and_groups() -> None:
     assert view.layers[0] == [0, 1, 2]
     assert view.depth == 2 and view.executed
     assert view.groups[0].function.endswith("body")
+
+
+def test_program_view_of_a_transpiled_circuit_keeps_added_instructions_in_place() -> None:
+    """The transpiler's ops are read back; ops added afterwards keep their index and line."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.cx(0, 1)
+        isa = transpile(qc, basis_gates=["h", "cx"])
+        isa.measure([0, 1], [0, 1])
+        BasicSimulator().run(isa, shots=10, seed_simulator=1).result()
+
+    run = record_and_analyze(body)
+    output = run.transpiles[0].output
+    assert output is not None
+    view = query.program(run, output)
+    assert [op.name for op in view.ops] == ["h", "cx", "measure", "measure"]
+    assert [op.index for op in view.ops] == [0, 1, 2, 3]
+    assert view.ops[0].at is None and view.ops[2].at is not None
 
 
 def test_fit_cuts_the_longest_list_and_says_so() -> None:

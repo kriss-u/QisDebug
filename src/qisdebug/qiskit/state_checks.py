@@ -11,23 +11,34 @@
   gates that prepare another input, the all-zeros case is meant, and
   neither is a circuit run on a unitary simulator, where the unitary is
   what the program reads.
+* **S11** a gate's ``ctrl_state`` is never met on any run, while the same
+  state read in the other direction is (warning). ``ctrl_state`` strings
+  are little-endian: the rightmost character is the first control, so
+  ``MCXGate(2, ctrl_state="10")`` waits for qubit 0 = 0 and qubit 1 = 1.
+  Only gates with two or more controls whose state reads differently
+  reversed count, and a gate that acts on some run (a truth table tried on
+  each input) is not reported, as S9 does.
 
-Both start from the all-zeros state and stop at the first measurement, so
+All three start from the all-zeros state and stop at the first measurement, so
 they say nothing about a circuit after it measures.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import NamedTuple
 
 import numpy as np
 
 from ..core.adapter import Amplitudes, Instruction, Skip
 from ..core.checks import CheckContext, CheckResult, Detail, make_finding
 from ..core.model import Execution, ExecItem, Finding, FindingTarget, Op, SourceLoc
+from . import shadow
 from .equivalence import DYNAMIC, fresh_reset
 
 PURE = 1 - 1e-9
+NEVER = 1e-9
+MASS = 0.05
 SAME = 1 - 1e-9
 NOT_GATES = frozenset({"barrier", "delay"})
 
@@ -247,4 +258,156 @@ def idle_circuit(context: CheckContext) -> CheckResult:
     return result
 
 
-CHECKS = [("S8", entangled_reset), ("S9", idle_circuit)]
+def _before_measuring(instructions: list[Instruction]) -> list[int]:
+    """Return the positions of the gates before the circuit's first measurement or branch."""
+    gates: list[int] = []
+    touched: set[int] = set()
+    for position, instruction in enumerate(instructions):
+        name = instruction.name
+        if name in NOT_GATES or fresh_reset(name, instruction.qubits, touched):
+            continue
+        if name == "measure" or name in DYNAMIC:
+            break
+        touched.update(instruction.qubits)
+        gates.append(position)
+    return gates
+
+
+def _bits(state: int, count: int) -> str:
+    """Return a control state as Qiskit's ``ctrl_state`` string: the first control rightmost."""
+    return format(state, f"0{count}b")
+
+
+def _spelled(controls: list[int], state: int) -> str:
+    """Return what each control must read for ``state``, as "qubit 0=1, qubit 1=0"."""
+    return ", ".join(f"qubit {qubit}={(state >> i) & 1}" for i, qubit in enumerate(controls))
+
+
+def _met(amplitudes: Amplitudes, controls: list[int], state: int) -> float:
+    """Return the probability that the controls hold ``state`` (qubit 0 is the lowest bit)."""
+    indices = np.arange(amplitudes.size)
+    holds = np.ones(amplitudes.size, dtype=bool)
+    for i, qubit in enumerate(controls):
+        holds &= ((indices >> qubit) & 1) == ((state >> i) & 1)
+    return float((np.abs(amplitudes[holds]) ** 2).sum())
+
+
+class _ControlRun(NamedTuple):
+    """How one open-controlled gate fared on one run: whether it acted, and the finding if not."""
+
+    acted: bool
+    finding: Finding | None
+
+
+def _reversed_finding(
+    program: str, at: SourceLoc | None, position: int, control: shadow.OpenControl, chance: float
+) -> Finding:
+    """Return S11 for a gate whose control state, read the other way, holds with ``chance``."""
+    count = len(control.controls)
+    written = _bits(control.state, count)
+    flipped = written[::-1]
+    message = (
+        f'`ctrl_state="{written}"` makes the gate act only when '
+        f"{_spelled(control.controls, control.state)}, which never happens, so it never acts; "
+        f'`"{flipped}"` ({_spelled(control.controls, int(flipped, 2))}) holds with probability '
+        f"{chance:.2f}. `ctrl_state` strings are little-endian: the rightmost character is the "
+        f"first control (qubit {control.controls[0]})"
+    )
+    detail = Detail(
+        next_step=f'If you meant {_spelled(control.controls, int(flipped, 2))}, write '
+        f'`ctrl_state="{flipped}"`.',
+        target=FindingTarget(program=program, op_start=position, op_end=position),
+        evidence={"ctrl_state": written, "reversed": flipped, "p_reversed": chance},
+    )
+    return make_finding("S11", "warning", message, at, detail)
+
+
+GateKey = tuple[str, tuple[int, ...], int]
+
+
+def _open_gates(
+    instructions: list[Instruction], opened: dict[int, shadow.OpenControl]
+) -> list[int]:
+    """Return the gates before the first measurement whose control state differs reversed."""
+    gates = []
+    for position in _before_measuring(instructions):
+        control = opened.get(position)
+        if control is None or len(control.controls) < 2:
+            continue
+        written = _bits(control.state, len(control.controls))
+        if written != written[::-1]:
+            gates.append(position)
+    return gates
+
+
+def _key(gate: Instruction, control: shadow.OpenControl) -> GateKey:
+    """Return what identifies a gate across runs: its name, qubits and control state."""
+    return gate.name, tuple(gate.qubits), control.state
+
+
+class _Chances(NamedTuple):
+    """How likely a gate's controls are to hold its control state, and that state reversed."""
+
+    written: float
+    reversed: float
+
+
+def _chances(
+    context: CheckContext, data: str, position: int, control: shadow.OpenControl
+) -> _Chances | Skip:
+    """Return the chances the controls hold the gate's state, as written and reversed."""
+    amplitudes = context.adapter.prefix_state(data, position, context.budget)
+    if isinstance(amplitudes, Skip):
+        return amplitudes
+    flipped = int(_bits(control.state, len(control.controls))[::-1], 2)
+    return _Chances(
+        _met(amplitudes, control.controls, control.state),
+        _met(amplitudes, control.controls, flipped),
+    )
+
+
+def _control_runs(
+    context: CheckContext,
+    result: CheckResult,
+    ran: list[tuple[Execution, ExecItem, str, list[Instruction]]],
+) -> Iterator[tuple[GateKey, _ControlRun]]:
+    """Yield each open-controlled gate that ran, keyed by name, qubits and state, and its run."""
+    for execution, item, data, instructions in ran:
+        if _reads_unitary(execution):
+            continue
+        opened = shadow.open_controls(data)
+        if isinstance(opened, Skip):
+            result.skipped.append(opened.reason)
+            continue
+        for position in _open_gates(instructions, opened):
+            program, op = op_at(context, item, position)
+            at = op.at if op else execution.at
+            result.saw(at)
+            chances = _chances(context, data, position, opened[position])
+            if isinstance(chances, Skip):
+                result.skipped.append(chances.reason)
+                continue
+            if chances.written > NEVER:
+                yield _key(instructions[position], opened[position]), _ControlRun(True, None)
+            elif chances.reversed > MASS:
+                finding = _reversed_finding(
+                    program, at, position, opened[position], chances.reversed
+                )
+                yield _key(instructions[position], opened[position]), _ControlRun(False, finding)
+
+
+def reversed_control_state(context: CheckContext) -> CheckResult:
+    """S11: a ``ctrl_state`` never met on any run, while the same state reversed is."""
+    result = CheckResult()
+    acted: set[GateKey] = set()
+    findings: dict[GateKey, Finding] = {}
+    for key, run in _control_runs(context, result, list(circuits_ran(context))):
+        if run.acted:
+            acted.add(key)
+        elif run.finding is not None:
+            findings.setdefault(key, run.finding)
+    result.findings.extend(f for key, f in findings.items() if key not in acted)
+    return result
+
+
+CHECKS = [("S8", entangled_reset), ("S9", idle_circuit), ("S11", reversed_control_state)]

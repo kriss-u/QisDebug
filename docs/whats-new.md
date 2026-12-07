@@ -15,6 +15,15 @@
 - **P9 finds noise on gates that never ran.** Noise added to `cx` does
   nothing once the circuit is transpiled to `ecr`: the run is exactly
   ideal, without a warning (pattern p25).
+- **C3 finds a counts key no outcome can have.** With two registers,
+  `backend.run` keys hold a space between them, so `counts.get('11', 0)`
+  reads 0 whatever the circuit does when the keys are `'1 1'`; after
+  `measure_all()` over a register a two-bit key never matches `'01 01'`
+  (pattern p26). C1 skipped such keys, because their shape does not match.
+- **S11 finds a `ctrl_state` read the wrong way.** `ctrl_state` strings
+  are little-endian: `MCXGate(2, ctrl_state="10")` waits for qubit 1, not
+  qubit 0. When the state is never met on any run and its reverse is, the
+  gate does nothing and S11 says so (pattern p27).
 - **P2 no longer reports gates an Aer simulator runs.** A noise model
   narrows `AerSimulator`'s target to the noise model's gates, yet it runs
   every gate its method supports; P2 called an `x` gate unsupported there.

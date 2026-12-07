@@ -758,6 +758,38 @@ def instructions(circuit_b64: str) -> list[Instruction] | Skip:
     return found
 
 
+class OpenControl(NamedTuple):
+    """A controlled gate's control qubits, first control first, and the state they must hold.
+
+    Bit ``i`` of ``state`` is what control ``i`` must read, as Qiskit's
+    ``ctrl_state`` integer has it.
+    """
+
+    controls: list[int]
+    state: int
+
+
+@_serialised
+def open_controls(circuit_b64: str) -> dict[int, OpenControl] | Skip:
+    """Return the controlled gates whose ``ctrl_state`` is not all ones, by position."""
+    from qiskit.circuit import ControlledGate
+
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    found = {}
+    for position, item in enumerate(circuit.data):
+        operation = item.operation
+        if not isinstance(operation, ControlledGate):
+            continue
+        count = operation.num_ctrl_qubits
+        if operation.ctrl_state == (1 << count) - 1:
+            continue
+        controls = [circuit.find_bit(q).index for q in item.qubits[:count]]
+        found[position] = OpenControl(controls, operation.ctrl_state)
+    return found
+
+
 @_serialised
 def draw_text(circuit_b64: str, upto: int | None) -> str | Skip:
     """Return Qiskit's text drawing of the first ``upto`` instructions, unfolded (one block)."""

@@ -33,8 +33,8 @@ Each pattern's `group` is the group of checks meant to catch it (see
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
 | `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, n01 |
-| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, n02, s01 |
-| `results` (C) | The user's own result lookups | p04, p22 |
+| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, n02, s01 |
+| `results` (C) | The user's own result lookups | p04, p22, p26 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
 
 Expectations-group bugs are wrong but valid circuits: the program does exactly what the
@@ -103,7 +103,7 @@ pass.
 | --- | --- | --- | --- |
 | p01 | `compose()` without `inplace=True` drops the subroutine | S1 | problem |
 | p02 | `assign_parameters([...])` binds in alphabetical, not creation, order | S6 | warning |
-| p03 | `measure_all()` over existing classical bits adds a second register | S2 | warning |
+| p03 | `measure_all()` over existing classical bits adds a second register, so the two-bit keys read never match | S2, C3 | warning, problem |
 | p04 | Counts key read big-endian; Qiskit keys are little-endian | C1 | problem |
 | p05 | Off-by-one loop leaves a measured qubit with no gate | S5 | warning |
 | p06 | Gate placed after the qubit's final measurement | S3 | warning |
@@ -122,6 +122,8 @@ pass.
 | p23 | A Bell pair is sampled from a circuit with classical bits but no measurement: every shot reads `00` | P7 | problem |
 | p24 | A Bell pair measured for the Sampler is reused for Aer's Estimator: ⟨XX⟩ reads 0 instead of 1 | P8 | problem |
 | p25 | Noise added to `cx`, circuit transpiled to an `ecr` basis: the run is noiseless | P9 | problem |
+| p26 | Two one-bit registers counted with the key `'11'`: Qiskit's keys are `'1 1'`, so the count is always 0 | C3 | problem |
+| p27 | `MCXGate(2, ctrl_state="10")` written for a=1 on qubit 0: the string is little-endian, so the flag never flips | S11 | warning |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
 | s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | S1 | problem |

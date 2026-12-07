@@ -56,6 +56,10 @@ by your script are not recorded. When the session ends, your program exits
 at once; the checks run in a separate process, and the first command that
 reads the run waits for them if they have not finished.
 
+```{image} _static/architecture.svg
+:alt: Your script runs with hooks on Qiskit calls, a recorder writes a run file, a separate analyzer runs the checks with a shadow simulation, and every view reads the findings.
+```
+
 `qisdebug doctor` prints the versions, whether the `QISDEBUG=1` startup hook
 fires in this interpreter, and which hook layers attach to the installed
 Qiskit.

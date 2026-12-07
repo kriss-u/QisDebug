@@ -19,7 +19,7 @@ from __future__ import annotations
 import functools
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
 import numpy as np
@@ -28,6 +28,7 @@ from ...core import patches
 from ...core.model import Backend, Execution, ExecItem
 from ...core.recorder import new_id
 from .. import convert
+from ..compat import resolve
 from . import HookContext, Reentry, active
 
 RESULT_TAG = "_qisdebug_execution"
@@ -145,13 +146,56 @@ def describe_backend(backend: Any, run_options: dict[str, Any] | None = None) ->
     noise_model = (run_options or {}).get("noise_model", _option(backend, "noise_model"))
     noisy = noise_model is not None or cls == "GenericBackendV2"
     name = convert.backend_name(backend)
+    target = convert.target_of(backend, name)
+    runs = _simulator_gates(backend) if noise_model is not None else None
+    if target is not None and target.coupling is None and runs:
+        target = target.model_copy(update={"basis": sorted(set(target.basis) | runs)})
     return Backend(
         name=name,
         cls=f"{type(backend).__module__}.{type(backend).__qualname__}",
-        target=convert.target_of(backend, name),
+        target=target,
         ideal=cls in IDEAL and not noisy,
         noisy=noisy,
+        noise_gates=_noise_gates(noise_model),
     )
+
+
+def _simulator_gates(backend: Any) -> set[str] | None:
+    """Return the gates an Aer simulator runs with its method, if ``backend`` is one.
+
+    A noise model narrows an ``AerSimulator``'s target to the noise model's
+    basis gates, yet the simulator still runs every gate its method supports,
+    so the narrowed target would report gates it runs as unsupported. Only
+    a simulator without a coupling map is widened: one made with
+    ``from_backend`` stands for its device, gates included.
+    """
+    if not type(backend).__module__.startswith("qiskit_aer"):
+        return None
+    basis = resolve("qiskit_aer.backends.backend_utils", "BASIS_GATES")
+    method = _option(backend, "method")
+    if not isinstance(basis, Mapping) or method not in basis:
+        return None
+    return {str(gate) for gate in basis[method]}
+
+
+def _noise_gates(noise_model: Any) -> dict[str, int | None] | None:
+    """Return the instructions a noise model adds quantum errors to, with their qubit counts.
+
+    ``measure`` is left out: it stands for readout errors as much as for
+    errors on the measurement itself. The qubit count is None for a name
+    that is not a standard gate.
+    """
+    names = getattr(noise_model, "noise_instructions", None)
+    if names is None:
+        return None
+    from qiskit.circuit.library import get_standard_gate_name_mapping
+
+    standard = get_standard_gate_name_mapping()
+    return {
+        str(name): getattr(standard.get(str(name)), "num_qubits", None)
+        for name in names
+        if name != "measure"
+    }
 
 
 def _option(backend: Any, key: str) -> Any:

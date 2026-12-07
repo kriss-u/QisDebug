@@ -1,0 +1,26 @@
+{
+  "id": "p24",
+  "title": "An Estimator given a measured circuit estimates the collapsed state",
+  "group": "pipeline",
+  "symptom": "Buggy prints <XX> = 0.0 for a Bell pair; fixed prints <XX> = 1.0.",
+  "requires": ["aer"],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "P8",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 16,
+        "line_contains": "EstimatorV2().run([(qc, xx)])"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

@@ -8,6 +8,16 @@
   Bell pair sampled with its `measure` forgotten prints `{'00': 100}`
   (pattern p23). That is a problem at the line that ran it. A whole
   register no measurement writes while others are measured is a warning.
+- **P8 finds measurements in an Estimator circuit.** Aer's Estimator keeps
+  them, so a Bell pair measured for the Sampler and reused for the
+  Estimator gives ⟨XX⟩ = 0 instead of 1 (pattern p24).
+  `StatevectorEstimator` refuses such circuits; P8 covers the ones that run.
+- **P9 finds noise on gates that never ran.** Noise added to `cx` does
+  nothing once the circuit is transpiled to `ecr`: the run is exactly
+  ideal, without a warning (pattern p25).
+- **P2 no longer reports gates an Aer simulator runs.** A noise model
+  narrows `AerSimulator`'s target to the noise model's gates, yet it runs
+  every gate its method supports; P2 called an `x` gate unsupported there.
 - **Checks are bounded to the Qiskit versions they work on.** A check
   known not to work on the Qiskit version a run used is skipped, and its
   coverage names the version and why, so it is never reported as passing.

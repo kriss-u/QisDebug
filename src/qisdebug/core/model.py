@@ -237,13 +237,19 @@ class Transpile(_Model):
 
 
 class Backend(_Model):
-    """What a circuit ran on."""
+    """What a circuit ran on.
+
+    ``noise_gates`` holds the instructions a noise model passed to the run
+    adds errors to, each with its qubit count (None when unknown); None
+    when the run had no noise model.
+    """
 
     name: str | None = None
     cls: str
     target: Target | None = None
     ideal: bool = False
     noisy: bool = False
+    noise_gates: dict[str, int | None] | None = None
 
 
 class ExecItem(_Model):

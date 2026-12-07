@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import pytest
 from _helpers import record_and_analyze
 from qiskit import AncillaRegister, ClassicalRegister, QuantumCircuit, QuantumRegister
 from qiskit.providers.basic_provider import BasicSimulator
+from qiskit.qpy import QPY_VERSION
 
 from qisdebug.core.budget import Budget
 from qisdebug.core.config import Config
-from qisdebug.core.model import Finding, Run
+from qisdebug.core.model import Finding, Register, Run
 from qisdebug.qiskit import convert, shadow
+
+pytestmark = pytest.mark.rule("S10")
 
 
 def _circuit(data: int = 2, ancillas: int = 1) -> QuantumCircuit:
@@ -19,10 +23,21 @@ def _circuit(data: int = 2, ancillas: int = 1) -> QuantumCircuit:
     )
 
 
+def _declared(qc: QuantumCircuit) -> dict[int, str]:
+    """Return the ancillas the recording marks in ``qc``'s registers, as S10 reads them."""
+    qregs, _ = convert.registers(qc)
+    return {
+        qubit: f"{register.name}[{position}]"
+        for register in qregs
+        if register.ancilla
+        for position, qubit in enumerate(register.bits)
+    }
+
+
 def _leak(qc: QuantumCircuit) -> list[shadow.AncillaLeak] | None:
     data = convert.qpy_b64(qc)
     assert data is not None
-    found = shadow.ancilla_leak(data, Budget(Config()))
+    found = shadow.ancilla_leak(data, _declared(qc), Budget(Config()))
     assert not isinstance(found, shadow.Skip)
     return found
 
@@ -143,3 +158,26 @@ def test_a_run_with_no_ancilla_says_so() -> None:
     run = record_and_analyze(body)
     assert _s10(run) == []
     assert run.coverage.checks["S10"].startswith("n/a")
+
+
+def test_the_recording_marks_ancilla_registers() -> None:
+    """The mark comes from the live circuit, which every Qiskit 2 version keeps."""
+    qregs, _ = convert.registers(_circuit())
+    assert qregs == [
+        Register(name="q", bits=[0, 1]),
+        Register(name="anc", bits=[2], ancilla=True),
+    ]
+
+
+@pytest.mark.skipif(QPY_VERSION < 18, reason="QPY before Qiskit 2.6 drops the ancilla type")
+def test_a_run_file_without_the_mark_still_finds_ancillas_its_qpy_kept() -> None:
+    """Run files from before schema 8 carry no mark; QPY from Qiskit 2.6 on keeps the type."""
+    qc = _circuit()
+    qc.h([0, 1])
+    qc.ccx(0, 1, 2)
+    qc.h([0, 1])
+    qc.measure([0, 1], [0, 1])
+    data = convert.qpy_b64(qc)
+    assert data is not None
+    found = shadow.ancilla_leak(data, {}, Budget(Config()))
+    assert isinstance(found, list) and [leak.label for leak in found] == ["anc[0]"]

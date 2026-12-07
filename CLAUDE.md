@@ -139,7 +139,7 @@ off. Source excerpts read for display are scrubbed again.
 
 ### Package layout and import rules
 
-`qisdebug.core` (SDK-neutral; stdlib, numpy, pydantic only) ←
+`qisdebug.core` (SDK-neutral; stdlib, numpy, pydantic, packaging only) ←
 `qisdebug.qiskit` (the adapter; the only package importing qiskit) ←
 `qisdebug.cli`, `qisdebug.gui`, `qisdebug.tui`, `qisdebug.mcp` (never import
 each other or the adapter). These rules are enforced by `import-linter`, and a CI job

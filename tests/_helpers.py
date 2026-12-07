@@ -84,12 +84,31 @@ def run_cli(
 CorpusRecorder = Callable[[Path, str], subprocess.CompletedProcess[str]]
 
 
+def pattern_rules(directory: Path) -> list[str]:
+    """Return every rule a corpus pattern expects to report, on any of its scripts."""
+    expected = json.loads((directory / "expected.json").read_text(encoding="utf-8"))
+    return sorted(
+        {
+            want["rule"]
+            for role in ("buggy", "fixed", "script")
+            for want in expected.get(role, {}).get("expect", [])
+        }
+    )
+
+
 def corpus_case(directory: Path, *fields: str) -> Any:
-    """Keep all assertions for one corpus directory on the same pytest worker."""
+    """Keep all assertions for one corpus directory on the same pytest worker.
+
+    The case is marked with the rules its pattern expects, so it is skipped
+    where those rules are bounded out.
+    """
     return pytest.param(
         directory, *fields,
         id="-".join((directory.name, *fields)),
-        marks=pytest.mark.xdist_group(f"corpus-{directory.name}"),
+        marks=[
+            pytest.mark.xdist_group(f"corpus-{directory.name}"),
+            pytest.mark.rule(*pattern_rules(directory)),
+        ],
     )
 
 

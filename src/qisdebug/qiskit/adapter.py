@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from types import ModuleType
 
@@ -18,6 +19,7 @@ from ..core.adapter import (
 )
 from ..core.budget import Budget
 from ..core.checks import CheckContext, CheckResult
+from ..core.compat import Bounds
 from ..core.config import Config
 from ..core.model import Op, SourceLoc
 from ..core.recorder import Recorder
@@ -26,11 +28,14 @@ from . import ancillas, checks, convert, hooks, shadow, state_checks
 from .compat import distribution_version, resolve, when_imported
 from .hooks import construction, execution, results, transpile, uses
 
+BOUNDS_FILE = "bounds.json"
+
 
 class QiskitAdapter:
     """Implements :class:`qisdebug.core.adapter.Adapter` for Qiskit."""
 
     name = "qiskit"
+    sdk_package = "qiskit"
 
     def __init__(self) -> None:
         """Start with nothing installed."""
@@ -111,6 +116,10 @@ class QiskitAdapter:
     def sdk_version(self) -> str | None:
         """Return the installed Qiskit version."""
         return distribution_version("qiskit")
+
+    def bounds(self) -> Bounds:
+        """Return the Qiskit versions each bounded check works on, from ``bounds.json``."""
+        return _bounds()
 
     def exact_distribution(
         self, circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
@@ -207,6 +216,12 @@ class QiskitAdapter:
             if version is not None:
                 found[name] = version
         return found
+
+
+@cache
+def _bounds() -> Bounds:
+    """Read the bounds shipped next to this module once."""
+    return Bounds.load(Path(__file__).with_name(BOUNDS_FILE))
 
 
 def _attach_runtime(recorder: Recorder, module: ModuleType) -> None:

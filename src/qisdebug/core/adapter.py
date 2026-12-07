@@ -23,6 +23,7 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, Field
 
 from .budget import Budget
+from .compat import Bounds
 from .config import Config
 from .model import Op, SourceLoc
 from .recorder import Recorder
@@ -91,9 +92,14 @@ class InstallReport(BaseModel):
 
 
 class Adapter(Protocol):
-    """What the core needs from an SDK adapter."""
+    """What the core needs from an SDK adapter.
+
+    ``sdk_package`` is the distribution whose version ``sdk_version``
+    reports, the name a bound on the SDK uses.
+    """
 
     name: str
+    sdk_package: str
 
     def install(self, recorder: Recorder, locator: SourceLocator, config: Config) -> InstallReport:
         """Install the SDK's hooks so they feed ``recorder``."""
@@ -109,6 +115,10 @@ class Adapter(Protocol):
 
     def extras(self) -> dict[str, str]:
         """Return versions of optional SDK packages present (for example a simulator)."""
+        raise NotImplementedError
+
+    def bounds(self) -> Bounds:
+        """Return the package versions each bounded check works on, for this SDK."""
         raise NotImplementedError
 
     def exact_distribution(

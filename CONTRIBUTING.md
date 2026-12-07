@@ -25,7 +25,7 @@ buggy/fixed pair in `bench/patterns/` and its expected finding.
   code. `QISDEBUG=1` and `qisdebug run` must keep working on unmodified
   scripts.
 - Qiskit types stay in `qisdebug.qiskit`, the adapter. `qisdebug.core`
-  imports only the standard library, numpy and pydantic. The CLI
+  imports only the standard library, numpy, pydantic and packaging. The CLI
   (`qisdebug.cli`), the window (`qisdebug.gui`), the terminal view
   (`qisdebug.tui`) and the MCP server (`qisdebug.mcp`) never import the
   adapter, Qiskit or each other; the CLI opens the window and the terminal
@@ -148,6 +148,27 @@ oldest supported version (`qiskit>=2.0`) if you can, since internals shift
 between releases. If a Qiskit internal you're patching against has changed
 shape, update the compatibility check for that patch rather than assuming the
 new shape is universal.
+
+A check that cannot work on some versions is bounded instead of special-cased:
+its bounds live in the adapter's `bounds.json`
+(`src/qisdebug/qiskit/bounds.json`), and the analyzer skips it, with the
+reason, on runs recorded outside them. Don't write the bounds by hand. When
+a new Qiskit comes out, run the probe with the development environment's
+Python over the versions you want exact, then review and commit what it
+writes:
+
+```bash
+python bench/compat/probe.py qiskit 2.0.3 2.1.2 2.2.3 2.3.1 2.4.0 2.5.2 2.6.3 --write
+```
+
+It installs this checkout with each version pinned (in environments it
+builds with `uv`), runs the pattern corpus with `--ignore-bounds`, and turns
+the rules whose patterns fail on the oldest or newest versions into `since`
+or `until` limits. It keeps a bound's existing reason; for a new bound, edit
+the reason it writes to say what changed in Qiskit. A rule that fails on
+versions between working ones is reported for you to look at. Tests marked
+`@pytest.mark.rule("S10")`, and every corpus case for the rules its pattern
+expects, are skipped outside those bounds.
 
 ## Reporting bugs
 

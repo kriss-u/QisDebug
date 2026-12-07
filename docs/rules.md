@@ -195,6 +195,29 @@ scratch qubits in one (`AncillaRegister(1, "anc")` instead of
 - **P4**: with very many executions, a few low p-values are expected; the
   Holm correction keeps the false alarm rate near alpha across the run.
 
+## Checks bounded to SDK versions
+
+Every check runs on every Qiskit version qisdebug supports, unless it is
+known not to work on some of them. Then it is bounded: it runs only on the
+versions where it works, and elsewhere its coverage says why, naming the
+version the run recorded:
+
+```text
+S10  skipped: qiskit 2.3.1 is outside >=2.4: QPY before Qiskit 2.4 cannot
+     load a circuit that holds an AncillaRegister
+```
+
+A bounded check is never reported as passing. The bounds come from running
+the pattern corpus on each Qiskit version, and the versions compared are
+the ones the run recorded, not the ones installed where it is analysed.
+
+| Check | Works on | Why |
+| --- | --- | --- |
+| S10 | Qiskit 2.4 and later | QPY before Qiskit 2.4 cannot load a circuit that holds an `AncillaRegister` |
+
+`Config(ignore_bounds=True)`, or `QISDEBUG_IGNORE_BOUNDS=1`, runs every
+check regardless; its findings outside the bounds are not to be trusted.
+
 ## Silencing a finding
 
 A `# qisdebug: ignore[S3]` comment on the line a finding names silences that

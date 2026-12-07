@@ -59,10 +59,10 @@ CATALOGUE: dict[str, CheckInfo] = {
     ),
     "S6": CheckInfo(
         "Parameters bound by position",
-        "A list given to `assign_parameters` binds in name order, "
-        "not the order they were created.",
-        "positional `assign_parameters` call",
-        "positional `assign_parameters` calls",
+        "A list of values given to `assign_parameters` or in a Sampler or Estimator PUB binds "
+        "in name order, not the order the parameters were created.",
+        "positional binding",
+        "positional bindings",
     ),
     "S7": CheckInfo(
         "Observable not mapped to the layout",

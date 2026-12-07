@@ -1,0 +1,26 @@
+{
+  "id": "p28",
+  "title": "PUB parameter values given as a list bind in sorted name order, not creation order",
+  "group": "structure",
+  "symptom": "Buggy prints {'0': 100}: pi went to phi; fixed prints {'1': 100}.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S6",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 14,
+        "line_contains": "result = StatevectorSampler(seed=1234).run([(qc, [np.pi, 0.0])], shots=100).result()"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

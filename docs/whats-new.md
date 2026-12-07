@@ -24,6 +24,11 @@
   are little-endian: `MCXGate(2, ctrl_state="10")` waits for qubit 1, not
   qubit 0. When the state is never met on any run and its reverse is, the
   gate does nothing and S11 says so (pattern p27).
+- **S6 also checks Sampler and Estimator PUBs.** Parameter values given
+  as a list in a PUB bind in sorted name order, as `assign_parameters` does:
+  `[(qc, [pi, 0.0])]` meant for `theta`, `phi` puts pi on `phi`, without a
+  warning (pattern p28). A dict or a `BindingsArray` names each parameter
+  and is never reported.
 - **P2 no longer reports gates an Aer simulator runs.** A noise model
   narrows `AerSimulator`'s target to the noise model's gates, yet it runs
   every gate its method supports; P2 called an `x` gate unsupported there.
@@ -31,8 +36,9 @@
   known not to work on the Qiskit version a run used is skipped, and its
   coverage names the version and why, so it is never reported as passing.
   S10 now works on Qiskit 2.4 and 2.5, where it found nothing before, and
-  is bounded to 2.4 and later. Run files are schema 8 (`Register.ancilla`);
-  older files read unchanged. `packaging` is a new dependency.
+  is bounded to 2.4 and later. Run files are schema 8 (`Register.ancilla`
+  and how a PUB's values were given); older files read unchanged.
+  `packaging` is a new dependency.
 
 ## 1.6
 

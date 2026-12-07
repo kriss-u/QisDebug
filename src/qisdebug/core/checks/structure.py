@@ -15,8 +15,10 @@ binding.
 * **S4** a classical bit written twice with no read in between (warning)
 * **S5** a measured qubit no gate touched, while the qubits measured with it
   were all touched by one line, as a loop one short would leave it (warning)
-* **S6** positional ``assign_parameters`` where creation order differs from
-  the alphabetical order Qiskit binds in (warning)
+* **S6** parameter values given as a list, where creation order differs
+  from the alphabetical order Qiskit binds in (warning): to
+  ``assign_parameters``, or in a Sampler or Estimator PUB
+  (``sampler.run([(qc, [1.0, 0.5])])``), which binds the same way
 """
 
 from __future__ import annotations
@@ -359,8 +361,56 @@ def untouched_measured_qubit(context: CheckContext) -> CheckResult:
     return result
 
 
+def _out_of_order(context: CheckContext, program: str, order: list[str]) -> list[str] | None:
+    """Return the order ``program``'s parameters were created in, if it differs from ``order``."""
+    created = _creation_order(context.index.resolved_ops(program), order)
+    return created if len(order) > 1 and created != order else None
+
+
+def _positional_finding(
+    given: str, order: list[str], created: list[str], program: str, at: SourceLoc | None
+) -> Finding:
+    """Return S6 for values ``given`` as a list, bound in ``order``, not ``created``."""
+    message = (
+        f"{given} as a list, which Qiskit binds in sorted order {order}; "
+        f"the parameters were created in the order {created}"
+    )
+    detail = Detail(
+        next_step="Pass a dict `{parameter: value}`, so each value lands on its parameter.",
+        target=FindingTarget(program=program, stage="built"),
+        evidence={"binding_order": order, "creation_order": created},
+    )
+    return make_finding("S6", "warning", message, at, detail)
+
+
+def _positional_pubs(context: CheckContext, result: CheckResult) -> None:
+    """Add S6 for each run line that gave a PUB's parameter values as a list out of order."""
+    reported: set[tuple[str, int, str]] = set()
+    for execution, _, item in context.index.submitted_items():
+        program = context.built_program(item)
+        order = item.parameter_order
+        if not item.positional_binding or not order or program is None or execution.at is None:
+            continue
+        result.saw(execution.at)
+        where = (execution.at.file, execution.at.line, program.id)
+        created = _out_of_order(context, program.id, order)
+        if created is None or where in reported:
+            continue
+        reported.add(where)
+        primitive = "Estimator" if execution.kind == "estimator" else "Sampler"
+        result.findings.append(
+            _positional_finding(
+                f"this {primitive} PUB gives its parameter values",
+                order,
+                created,
+                program.id,
+                execution.at,
+            )
+        )
+
+
 def positional_binding(context: CheckContext) -> CheckResult:
-    """S6: positional binding whose order differs from the order the parameters were created."""
+    """S6: values bound by position in an order that differs from the parameters' creation."""
     result = CheckResult()
     for edge in context.run.lineage:
         if (
@@ -370,20 +420,18 @@ def positional_binding(context: CheckContext) -> CheckResult:
         ):
             continue
         result.saw(edge.at)
-        order = edge.parameter_order
-        created = _creation_order(context.index.resolved_ops(edge.parent), order)
-        if len(order) < 2 or created == order:
-            continue
-        message = (
-            f"`assign_parameters` got a list, which Qiskit binds in sorted order {order}; "
-            f"the parameters were created in the order {created}"
-        )
-        detail = Detail(
-            next_step="Pass a dict `{parameter: value}`, so each value lands on its parameter.",
-            target=FindingTarget(program=edge.parent, stage="built"),
-            evidence={"binding_order": order, "creation_order": created},
-        )
-        result.findings.append(make_finding("S6", "warning", message, edge.at, detail))
+        created = _out_of_order(context, edge.parent, edge.parameter_order)
+        if created is not None:
+            result.findings.append(
+                _positional_finding(
+                    "`assign_parameters` got its values",
+                    edge.parameter_order,
+                    created,
+                    edge.parent,
+                    edge.at,
+                )
+            )
+    _positional_pubs(context, result)
     return result
 
 

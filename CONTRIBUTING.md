@@ -116,13 +116,16 @@ and commit both files:
 ```bash
 npx -y @mermaid-js/mermaid-cli -i docs/_static/architecture.mmd \
   -o docs/_static/architecture.svg \
-  -c docs/_static/architecture.config.json -b white
+  -c docs/_static/architecture.config.json -b "#F8F9FA"
 ```
 
-The config turns off HTML labels, so the SVG holds plain text that every
-viewer shows, and sets a white background, readable in dark mode. It also
-moves each arrow's label off its line, keyed by the two nodes the arrow
-joins (`L_script_hooks_0`); a new or renamed arrow needs its own entry there.
+The colours are the Himalayan Rhododendron palette: cobalt for recording,
+copper for the run file, pine for analysis, rhododendron for findings and
+amethyst for the views, step 50 for a panel and 200 for its boxes. The
+light background keeps it readable in dark mode. The config turns off HTML
+labels, so the SVG holds plain text that every viewer shows, and moves each
+arrow's label off its line, keyed by the two nodes the arrow joins
+(`L_script_hooks_0`); a new or renamed arrow needs its own entry there.
 
 ## Commit messages and releases
 

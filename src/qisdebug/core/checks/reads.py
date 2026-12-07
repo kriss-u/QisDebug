@@ -25,17 +25,36 @@ outcome is certain (an ``x`` then a measurement) collapse changes nothing,
 and nothing is reported. Neither is a lesson about collapse: when the
 program also read the state of the same circuit without its measurements,
 the collapsed state is the point.
+
+**C3** reports a counts lookup whose key no outcome can have: its width or
+its spaces do not match the keys the result holds, so the lookup is 0 (or
+raises ``KeyError``) whatever the circuit does. ``Counts`` from
+``backend.run`` puts a space between registers, last register first, so
+with two registers ``counts['11']`` never matches ``'1 1'``; after
+``measure_all()`` over an existing register every key is ``'xx xx'``.
+``join_data()`` keys have no spaces, and one register's keys hold only that
+register. The message gives the form the keys take.
 """
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from typing import NamedTuple
 
 import numpy as np
 
 from ..adapter import Amplitudes, Instruction, Skip
-from ..model import ExecItem, Execution, Finding, FindingTarget, Read, Register, StateRead
+from ..model import (
+    ExecItem,
+    Execution,
+    Finding,
+    FindingTarget,
+    Program,
+    Read,
+    Register,
+    StateRead,
+)
 from .base import NOISY_REASON, CheckContext, CheckResult, Detail, make_finding
 
 ZERO = 1e-9
@@ -309,4 +328,118 @@ def statevector_after_measure(context: CheckContext) -> CheckResult:
     return result
 
 
-CHECKS = [("C1", bit_order_read), ("C2", statevector_after_measure)]
+class _KeyForm(NamedTuple):
+    """The form every counts key of a read takes: its registers left to right, and the separator."""
+
+    names: list[str]
+    widths: list[int]
+    separator: str
+
+    def matches(self, key: str) -> bool:
+        """Return whether ``key`` has this form."""
+        groups = key.split(self.separator) if self.separator else [key]
+        return len(groups) == len(self.widths) and all(
+            re.fullmatch(f"[01]{{{width}}}", group) for group, width in zip(groups, self.widths)
+        )
+
+    def template(self) -> str:
+        """Return a key of this form with every bit shown as ``b``, as ``'bb bb'``."""
+        return self.separator.join("b" * width for width in self.widths)
+
+    def spelled(self) -> str:
+        """Return what a key holds, left to right: "`meas` (2 bits), a space, then `c` (2 bits)"."""
+        parts = [
+            f"`{name}` ({width} bit{'s' * (width > 1)})"
+            for name, width in zip(self.names, self.widths)
+        ]
+        return (", a space, then " if self.separator else ", then ").join(parts)
+
+    def reshaped(self, key: str) -> str | None:
+        """Return ``key`` with its bits regrouped into this form, if it has that many bits."""
+        bits = key.replace(" ", "")
+        if len(bits) != sum(self.widths) or not self.separator:
+            return None
+        groups, start = [], 0
+        for width in self.widths:
+            groups.append(bits[start : start + width])
+            start += width
+        candidate = self.separator.join(groups)
+        return candidate if self.matches(candidate) and candidate != key else None
+
+
+def _key_form(read: Read, execution: Execution, program: Program) -> _KeyForm | None:
+    """Return the form of every key the read's counts hold, or None if it cannot be told.
+
+    ``Counts`` from ``backend.run`` holds every register, the last one first,
+    with a space between them; ``join_data()`` joins them without spaces;
+    one register's counts hold that register alone.
+    """
+    cregs = program.cregs
+    if (
+        not cregs
+        or any(not register.bits for register in cregs)
+        or sum(len(register.bits) for register in cregs) != program.num_clbits
+    ):
+        return None
+    if read.creg is not None:
+        register = next((r for r in cregs if r.name == read.creg), None)
+        return None if register is None else _KeyForm([register.name], [len(register.bits)], "")
+    names = [register.name for register in reversed(cregs)]
+    widths = [len(register.bits) for register in reversed(cregs)]
+    if execution.kind == "backend":
+        return _KeyForm(names, widths, " ")
+    if execution.kind == "sampler":
+        return _KeyForm(names, [sum(widths)], "")
+    return None
+
+
+def _impossible_key(read: Read, execution: Execution, item: ExecItem, form: _KeyForm) -> Finding:
+    """Return C3 for a lookup of ``read.key``, which no key of the form ``form`` can equal."""
+    source = f" (register `{read.creg}`)" if read.creg else ""
+    reshaped = form.reshaped(read.key)
+    meant = f" Did you mean `'{reshaped}'`?" if reshaped else ""
+    message = (
+        f"`counts['{read.key}']`{source} can never match: each key holds {form.spelled()}, "
+        f"as `'{form.template()}'`, so this lookup is 0 whatever the circuit does.{meant}"
+    )
+    detail = Detail(
+        related=[loc for loc in (execution.at,) if loc],
+        next_step=(
+            f"Read `counts['{reshaped}']`."
+            if reshaped
+            else f"Look keys up in the form `'{form.template()}'`; print `counts` to see them."
+        ),
+        target=FindingTarget(program=item.program or "", stage="executed"),
+        evidence={"key": read.key, "form": form.template()},
+    )
+    return make_finding("C3", "problem", message, read.at, detail)
+
+
+def impossible_key(context: CheckContext) -> CheckResult:
+    """C3: a counts key whose width or spaces no key of the result can have."""
+    result = CheckResult()
+    executions = {e.id: e for e in context.run.executions}
+    reported: set[tuple[str, int, str]] = set()
+    for read in context.run.reads:
+        execution = executions.get(read.execution)
+        if execution is None or read.item >= len(execution.items):
+            continue
+        item = execution.items[read.item]
+        program = context.index.programs.get(item.program or "")
+        form = _key_form(read, execution, program) if program is not None else None
+        if form is None:
+            continue
+        result.saw(read.at)
+        where = (read.at.file, read.at.line, read.key)
+        if form.matches(read.key) or where in reported:
+            continue
+        reported.add(where)
+        result.findings.append(_impossible_key(read, execution, item, form))
+    return result
+
+
+CHECKS = [
+    ("C1", bit_order_read),
+    ("C2", statevector_after_measure),
+    ("C3", impossible_key),
+]

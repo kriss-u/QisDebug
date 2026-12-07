@@ -14,6 +14,13 @@
         "file": "buggy.py",
         "line": 9,
         "line_contains": "qc.measure_all()"
+      },
+      {
+        "rule": "C3",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 11,
+        "line_contains": "agree = (counts.get(\"00\", 0) + counts.get(\"11\", 0)) / 1000"
       }
     ],
     "allow": [

@@ -1,0 +1,26 @@
+{
+  "id": "p25",
+  "title": "Noise added to cx never applies to a circuit transpiled to ecr",
+  "group": "pipeline",
+  "symptom": "Buggy prints an error rate of 0.0 although noise was added; fixed prints about 0.09.",
+  "requires": ["aer"],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "P9",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 17,
+        "line_contains": "simulator.run(device_circuit, shots=1000)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

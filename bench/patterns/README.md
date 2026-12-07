@@ -33,8 +33,8 @@ Each pattern's `group` is the group of checks meant to catch it (see
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
 | `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, n01 |
-| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, n02, s01 |
-| `results` (C) | The user's own result lookups | p04, p22, p26 |
+| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, n02, s01 |
+| `results` (C) | The user's own result lookups | p04, p22, p26, p29 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
 
 Expectations-group bugs are wrong but valid circuits: the program does exactly what the
@@ -125,6 +125,8 @@ pass.
 | p26 | Two one-bit registers counted with the key `'11'`: Qiskit's keys are `'1 1'`, so the count is always 0 | C3 | problem |
 | p27 | `MCXGate(2, ctrl_state="10")` written for a=1 on qubit 0: the string is little-endian, so the flag never flips | S11 | warning |
 | p28 | PUB values `[theta, phi]` given as a list: the Sampler binds them in sorted order, `phi` first | S6 | warning |
+| p29 | A GHZ state measured on two of three qubits, then `counts['111']`: classical bit 2 is never written, so the count is always 0 | C3 | problem |
+| p30 | A Bell pair transpiled onto qubits 3 and 4, then measured as qubits 0 and 1: two idle qubits read `00` | S12 | problem |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
 | s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | S1 | problem |

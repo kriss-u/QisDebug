@@ -1,0 +1,26 @@
+{
+  "id": "p30",
+  "title": "Measuring a transpiled circuit by the original qubit numbers after the layout moved them",
+  "group": "structure",
+  "symptom": "Buggy prints {'00': 200}: it measured two idle qubits; fixed prints about half 00 and half 11.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S12",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 12,
+        "line_contains": "isa.measure([0, 1], [0, 1])"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

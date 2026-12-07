@@ -20,6 +20,8 @@
   reads 0 whatever the circuit does when the keys are `'1 1'`; after
   `measure_all()` over a register a two-bit key never matches `'01 01'`
   (pattern p26). C1 skipped such keys, because their shape does not match.
+  A key that needs a 1 on a bit nothing measures into is reported too:
+  `counts['111']` when only two of three qubits are measured (pattern p29).
 - **S11 finds a `ctrl_state` read the wrong way.** `ctrl_state` strings
   are little-endian: `MCXGate(2, ctrl_state="10")` waits for qubit 1, not
   qubit 0. When the state is never met on any run and its reverse is, the
@@ -29,6 +31,11 @@
   `[(qc, [pi, 0.0])]` meant for `theta`, `phi` puts pi on `phi`, without a
   warning (pattern p28). A dict or a `BindingsArray` names each parameter
   and is never reported.
+- **S12 finds original qubit numbers used on a transpiled circuit.**
+  `isa.measure([0, 1], [0, 1])` after transpiling placed the qubits on 3 and
+  4 measures two idle qubits and reads `00` every shot (pattern p30). It is
+  a problem when the qubit holds none of yours, and a warning when it holds
+  another of yours.
 - **P2 no longer reports gates an Aer simulator runs.** A noise model
   narrows `AerSimulator`'s target to the noise model's gates, yet it runs
   every gate its method supports; P2 called an `x` gate unsupported there.

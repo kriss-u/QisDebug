@@ -99,6 +99,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "gate with an open control that ran",
         "gates with an open control that ran",
     ),
+    "S12": CheckInfo(
+        "Original qubit number on a transpiled circuit",
+        "An instruction added to a transpiled circuit names a qubit by your circuit's number, "
+        "but transpiling moved that qubit to another one.",
+        "instruction added after transpile",
+        "instructions added after transpile",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",

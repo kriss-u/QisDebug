@@ -27,8 +27,7 @@ import numpy as np
 from ...core import patches
 from ...core.model import Backend, Execution, ExecItem
 from ...core.recorder import new_id
-from .. import convert
-from ..compat import resolve
+from .. import compat, convert
 from . import HookContext, Reentry, active
 
 RESULT_TAG = "_qisdebug_execution"
@@ -171,7 +170,7 @@ def _simulator_gates(backend: Any) -> set[str] | None:
     """
     if not type(backend).__module__.startswith("qiskit_aer"):
         return None
-    basis = resolve("qiskit_aer.backends.backend_utils", "BASIS_GATES")
+    basis = compat.resolve("qiskit_aer.backends.backend_utils", "BASIS_GATES")
     method = _option(backend, "method")
     if not isinstance(basis, Mapping) or method not in basis:
         return None

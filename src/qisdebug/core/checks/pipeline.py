@@ -239,14 +239,9 @@ def _sampled(
     for execution, number, item in context.index.submitted_items():
         program = context.index.programs.get(item.program or "")
         data = item.circuit_b64
-        if (
-            execution.kind == "estimator"
-            or (execution.id, number) in state_reads
-            or program is None
-            or not program.num_clbits
-            or data is None
-            or data in seen
-        ):
+        if execution.kind == "estimator" or (execution.id, number) in state_reads:
+            continue
+        if program is None or not program.num_clbits or data is None or data in seen:
             continue
         seen.add(data)
         instructions = context.adapter.instructions(data)

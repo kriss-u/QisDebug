@@ -1,4 +1,4 @@
-"""Pipeline checks (group "What ran", P1, P3, P4, P6): what ran differs from what was built.
+"""Pipeline checks (group "What ran", P1, P3, P4, P6, P7): what ran differs from what was built.
 
 * **P1** gates were added to a circuit after it was transpiled, and the
   transpiled copy, without them, is what ran (problem)
@@ -9,6 +9,9 @@
   exact distribution (G-test, alpha 1e-3, Holm-corrected; warning)
 * **P6** gates were added to a circuit after its last run, and nothing used
   the circuit afterwards, so they never ran (warning)
+* **P7** a circuit sampled for counts has classical bits no measurement
+  writes, so they read 0 in every shot: no measurement at all (problem), or
+  a whole register left unwritten while others are measured (warning)
 
 P3 and P4 skip noisy and non-ideal backends: their outputs always differ
 from ideal, so any threshold would be a hidden expectation.
@@ -16,9 +19,13 @@ from ideal, so any threshold would be a hidden expectation.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from .. import stats
-from ..model import ExecItem, Execution, Finding, FindingTarget, Op, SourceLoc
+from ..adapter import Instruction, Skip
+from ..model import ExecItem, Execution, Finding, FindingTarget, Op, Program, SourceLoc
 from .base import NOISY_REASON, CheckContext, CheckResult, Detail, flat, make_finding
+from .structure import MEASURE_ALL_REGISTER
 
 ALPHA = 1e-3
 MAX_LISTED = 4
@@ -209,4 +216,105 @@ def added_after_run(context: CheckContext) -> CheckResult:
     return result
 
 
-CHECKS = [("P1", stale_transpile), ("P3", sampled_counts), ("P6", added_after_run)]
+def _sampled(
+    context: CheckContext,
+) -> Iterator[tuple[Execution, Program, list[Instruction] | Skip]]:
+    """Yield each distinct circuit run for counts that has classical bits, with what it held.
+
+    Estimator runs need no measurement, and neither does a run whose state
+    the program read (``get_statevector()``) or saved (``save_statevector``):
+    those circuits are simulated for a state, not sampled.
+    """
+    state_reads = {(read.execution, read.item) for read in context.run.state_reads}
+    seen: set[str] = set()
+    for execution, number, item in context.index.submitted_items():
+        program = context.index.programs.get(item.program or "")
+        data = item.circuit_b64
+        if (
+            execution.kind == "estimator"
+            or (execution.id, number) in state_reads
+            or program is None
+            or not program.num_clbits
+            or data is None
+            or data in seen
+        ):
+            continue
+        seen.add(data)
+        instructions = context.adapter.instructions(data)
+        if isinstance(instructions, Skip) or not any(
+            i.name.startswith("save_") for i in instructions
+        ):
+            yield execution, program, instructions
+
+
+def _never_measured(execution: Execution, program: Program, bits: int) -> Finding:
+    """Return P7's problem: a sampled circuit with classical bits and no measurement."""
+    message = (
+        f"this circuit has {bits} classical bit(s) and no measurement, so every shot reads "
+        f"`{'0' * bits}` whatever its gates do"
+    )
+    detail = Detail(
+        next_step="Measure the qubits into the classical bits before running it "
+        "(`qc.measure(qubits, clbits)`), or create it without classical bits and use "
+        "`measure_all()`.",
+        related=[loc for loc in (program.created_at,) if loc],
+        target=FindingTarget(program=program.id),
+        evidence={"clbits": bits},
+    )
+    return make_finding("P7", "problem", message, execution.at, detail)
+
+
+def _register_never_written(
+    execution: Execution, program: Program, register: str, measured: list[str]
+) -> Finding:
+    """Return P7's warning: one whole classical register no measurement writes."""
+    message = (
+        f"classical register `{register}` is never measured into, so it reads all zeros in "
+        f"every shot; this circuit's measurements go to {', '.join(f'`{m}`' for m in measured)}"
+    )
+    detail = Detail(
+        next_step=f"Measure into `{register}`, or read the register the measurements go to.",
+        related=[loc for loc in (program.created_at,) if loc],
+        target=FindingTarget(program=program.id),
+        evidence={"register": register, "measured_registers": measured},
+    )
+    return make_finding("P7", "warning", message, execution.at, detail)
+
+
+def unmeasured_bits(context: CheckContext) -> CheckResult:
+    """P7: a circuit sampled for counts has classical bits no measurement writes.
+
+    Any instruction that names a classical bit counts as writing it, so a
+    measurement inside a control-flow block or a custom instruction is never
+    missed; that errs toward silence. Bits left over in a register that is
+    otherwise measured are not reported: ``QuantumCircuit(3, 3)`` measuring
+    two qubits is common and harmless. A register left over by
+    ``measure_all()`` or ``measure_active()`` is S2's.
+    """
+    result = CheckResult()
+    for execution, program, instructions in _sampled(context):
+        if isinstance(instructions, Skip):
+            result.skipped.append(instructions.reason)
+            continue
+        result.saw(execution.at)
+        written = {bit for instruction in instructions for bit in instruction.clbits}
+        if not written:
+            result.findings.append(_never_measured(execution, program, program.num_clbits))
+            continue
+        measured = [r.name for r in program.cregs if written & set(r.bits)]
+        if MEASURE_ALL_REGISTER in measured:
+            continue
+        result.findings.extend(
+            _register_never_written(execution, program, register.name, measured)
+            for register in program.cregs
+            if register.bits and not written & set(register.bits)
+        )
+    return result
+
+
+CHECKS = [
+    ("P1", stale_transpile),
+    ("P3", sampled_counts),
+    ("P6", added_after_run),
+    ("P7", unmeasured_bits),
+]

@@ -1,5 +1,20 @@
 # What's new
 
+## 1.7
+
+- **P7 finds classical bits nothing measured.** A circuit run for counts
+  that has classical bits and no measurement reads all zeros in every shot,
+  on every Sampler and on `backend.run`, without an error or a warning: a
+  Bell pair sampled with its `measure` forgotten prints `{'00': 100}`
+  (pattern p23). That is a problem at the line that ran it. A whole
+  register no measurement writes while others are measured is a warning.
+- **Checks are bounded to the Qiskit versions they work on.** A check
+  known not to work on the Qiskit version a run used is skipped, and its
+  coverage names the version and why, so it is never reported as passing.
+  S10 now works on Qiskit 2.4 and 2.5, where it found nothing before, and
+  is bounded to 2.4 and later. Run files are schema 8 (`Register.ancilla`);
+  older files read unchanged. `packaging` is a new dependency.
+
 ## 1.6
 
 - **Compare circuits and runs.** Pick two circuits from one recording or

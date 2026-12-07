@@ -223,6 +223,7 @@ class CheckContext:
     adapter: Adapter
     budget: Budget
     baseline: Baseline | None = None
+    ignore_bounds: bool = False
     _distributions: dict[tuple[str, str], dict[str, float] | str] = field(default_factory=dict)
 
     def built_bytes(self, item: ExecItem) -> str | None:
@@ -234,14 +235,25 @@ class CheckContext:
         ``measure_all()`` on the result, say), the input lacks them, so the
         circuit that ran is the one it built.
         """
+        transpile = self._built_from(item)
+        return transpile.input_b64 if transpile is not None else item.circuit_b64
+
+    def built_program(self, item: ExecItem) -> Program | None:
+        """Return the program whose bytes :meth:`built_bytes` gives, with its registers."""
+        transpile = self._built_from(item)
+        program_id = transpile.input if transpile is not None else item.program
+        return self.index.programs.get(program_id or "")
+
+    def _built_from(self, item: ExecItem) -> Transpile | None:
+        """Return the transpile whose input stands for ``item`` as built, if one does."""
         transpile = self.index.transpile_of(item.program)
         if (
             transpile is not None
             and transpile.input_b64 is not None
             and not self.index.added_after_transpile(item)
         ):
-            return transpile.input_b64
-        return item.circuit_b64
+            return transpile
+        return None
 
     def exact_distribution(
         self, circuit_b64: str | None, parameter_values: list[list[float]] | None

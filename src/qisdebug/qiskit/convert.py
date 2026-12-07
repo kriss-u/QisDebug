@@ -39,10 +39,23 @@ def registers(circuit: Any) -> tuple[list[Register], list[Register]]:
 
 
 def _registers(circuit: Any, attribute: str) -> list[Register]:
+    """Return ``circuit``'s registers under ``attribute``, each marked if it holds ancillas.
+
+    The ancilla mark is taken here, from the live circuit, because QPY before
+    Qiskit 2.6 loads an ``AncillaRegister`` back as a plain ``QuantumRegister``.
+    """
+    from qiskit.circuit import AncillaRegister
+
     found: list[Register] = []
     for register in getattr(circuit, attribute, []) or []:
         bits = bit_indices(circuit, list(register))
-        found.append(Register(name=str(getattr(register, "name", "")), bits=list(bits)))
+        found.append(
+            Register(
+                name=str(getattr(register, "name", "")),
+                bits=list(bits),
+                ancilla=isinstance(register, AncillaRegister),
+            )
+        )
     return found
 
 

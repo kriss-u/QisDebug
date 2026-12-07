@@ -174,7 +174,7 @@ jobs:
         run: |
           uv venv /tmp/nosdk
           uv pip install --python /tmp/nosdk --no-deps dist/*.whl
-          uv pip install --python /tmp/nosdk pydantic numpy pytest
+          uv pip install --python /tmp/nosdk pydantic numpy packaging pytest
           /tmp/nosdk/bin/python -m pytest -p no:cacheprovider tests/test_core_no_qiskit.py
 
   docs:

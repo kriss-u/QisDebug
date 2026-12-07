@@ -39,7 +39,7 @@ The audience is anyone writing Qiskit code who suspects a bug in their circuits,
     *   An assertion call costs one flag check when recording is off.
 *   **G4. No silent gaps.** Every check ends as `ok`, `problem` or `skipped (reason)`. If every applicable check was skipped, the verdict says "nothing could be checked", never "no problems". Every run records which hooks attached, every hook error, and whether the recorded op count matches `len(circuit.data)`.
 *   **G5. One artifact, thin surfaces.** One versioned run file is the only source for the CLI (text and `--json`), the GUI, the MCP server and run-to-run comparison. No surface computes findings of its own.
-*   **G6. Minimal base install.** `pip install qisdebug` installs only `qiskit>=2.0`, `numpy` and `pydantic`, and is enough to record a run and produce findings. The GUI, MCP server, terminal styling, Aer and large-circuit equivalence are optional extras.
+*   **G6. Minimal base install.** `pip install qisdebug` installs only `qiskit>=2.0`, `numpy`, `pydantic` and `packaging`, and is enough to record a run and produce findings. The GUI, MCP server, terminal styling, Aer and large-circuit equivalence are optional extras.
 *   **G7. No secrets in output.** No run file and no MCP response contains a credential. A test plants a fake token in arguments, environment, a `QiskitRuntimeService` call and a flagged source line, then searches all output for it.
 *   **G8. Zero-edit recording.** A user can record an unmodified script either by setting `QISDEBUG=1` on their normal `python script.py` command or by running `qisdebug run script.py`.
 
@@ -153,7 +153,7 @@ One distribution, `qisdebug`, with these subpackages. Import direction only goes
 | Package | Holds | May import |
 | --- | --- | --- |
 | `qisdebug` (top level) | The public API: `start`, `end`, `assert_state`, `assert_distribution`, `assert_equivalent`, `load_run`, and the `Run` and `Finding` models | `core` (and the adapter, only inside `start()`) |
-| `qisdebug.core` | Session lifecycle, the run model, the recorder, source attribution, the check registry and budget, the analyzer, redaction, the run-file reader and writer, the `query` facade, and the `Adapter` protocol | stdlib, `numpy`, `pydantic` |
+| `qisdebug.core` | Session lifecycle, the run model, the recorder, source attribution, the check registry and budget, the analyzer, redaction, the run-file reader and writer, the `query` facade, and the `Adapter` protocol | stdlib, `numpy`, `pydantic`, `packaging` (version bounds) |
 | `qisdebug.qiskit` | The Qiskit adapter: hooks, conversion of circuits to ops, QPY bytes, the shadow simulator, and checks that need Qiskit semantics (layout, targets) | `core`, `qiskit`, optional `qiskit_aer`, optional `mqt.qcec` |
 | `qisdebug.cli` | The `qisdebug` console script (`argparse`) and text rendering | `core.query`, optional `rich` |
 | `qisdebug.gui` | The pywebview window, its bridge and the web assets | `core.query`, `webview`, `matplotlib`, `pygments` |

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from qisdebug.core.adapter import InstallReport
+from qisdebug.core.compat import Bounds
 from qisdebug.core.config import Config
 from qisdebug.core.model import ProgramSpec, Register
 from qisdebug.core.recorder import OpRecord, Recorder
@@ -13,6 +14,7 @@ class FakeAdapter:
     """Records one fixed program when installed; patches nothing."""
 
     name = "fake"
+    sdk_package = "fake-sdk"
 
     def install(self, recorder: Recorder, locator: SourceLocator, config: Config) -> InstallReport:
         """Record one program with one op so the run file is not empty."""
@@ -34,6 +36,10 @@ class FakeAdapter:
     def extras(self) -> dict[str, str]:
         """Return no extras."""
         return {}
+
+    def bounds(self) -> Bounds:
+        """Return no bounds: every check applies."""
+        return Bounds({})
 
 
 def create_adapter() -> FakeAdapter:

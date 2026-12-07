@@ -30,6 +30,7 @@ def test_clean_bell_circuit_has_no_findings() -> None:
 
     The others say n/a, never ok: this run derived no circuits, transpiled
     nothing and read no counts, so S1, S6, S7, P1, P2 and C1 had nothing to do.
+    A check bounded out on the installed Qiskit says skipped, with its bound.
     """
 
     def body() -> None:
@@ -45,7 +46,8 @@ def test_clean_bell_circuit_has_no_findings() -> None:
     assert {rule for rule, s in checks.items() if s.startswith("ok")} >= {"S2", "S3", "S4", "S5"}
     assert checks["P3"] == "ok: 1 run with counts checked"
     assert checks["S1"] == "n/a: no derived circuits in this run"
-    assert all(s.startswith(("ok", "n/a")) for s in checks.values()), checks
+    unbounded = {rule: s for rule, s in checks.items() if " is outside " not in s}
+    assert all(s.startswith(("ok", "n/a")) for s in unbounded.values()), checks
 
 
 def test_retranspiling_after_extending_is_not_stale() -> None:

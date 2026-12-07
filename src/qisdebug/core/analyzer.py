@@ -124,7 +124,11 @@ def analyze(path: Path, *, force: bool = False, config: Config | None = None) ->
         run = runfile.read(path)
         adapter = load_adapter(run.manifest.adapter)
         context = CheckContext(
-            run=run, index=RunIndex(run), adapter=adapter, budget=Budget(resolved)
+            run=run,
+            index=RunIndex(run),
+            adapter=adapter,
+            budget=Budget(resolved),
+            ignore_bounds=resolved.ignore_bounds,
         )
         _attach_baseline(context, resolved.baseline)
         checked = run_checks(context)

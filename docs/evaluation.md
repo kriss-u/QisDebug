@@ -41,17 +41,17 @@ checks run.
 | --- | --- | --- | --- | --- | --- |
 | b05 | silent | S1 | S1:14 | none (0 ran) | caught |
 | b08 | intent | expectation | none (0 ran) | none (0 ran) | needs an expectation |
-| b12 | silent | S2 | S2:13 | none (9 ran) | caught |
-| b17 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
-| b21 | silent | P6 | S3:24, P6:29 | none (7 ran) | caught |
-| b25 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
-| b26 | intent | expectation | none (10 ran) | none (9 ran) | needs an expectation |
-| b27 | intent | expectation | none (10 ran) | none (11 ran) | needs an expectation |
-| b29 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
+| b12 | silent | S2 | S2:13 | none (10 ran) | caught |
+| b17 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b21 | silent | P6 | S3:24, P6:29 | none (8 ran) | caught |
+| b25 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
+| b26 | intent | expectation | none (11 ran) | none (10 ran) | needs an expectation |
+| b27 | intent | expectation | none (11 ran) | none (12 ran) | needs an expectation |
+| b29 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
 | b30 | silent | S8 | S8:41 | S8:60 | caught |
-| b31 | intent | expectation | none (9 ran) | none (9 ran) | needs an expectation |
+| b31 | intent | expectation | none (10 ran) | none (10 ran) | needs an expectation |
 | b34 | intent | none | none (0 ran) | none (0 ran) | missed |
-| b39 | silent | S9 | S9:10 | none (10 ran) | caught |
+| b39 | silent | S9 | S9:10 | none (11 ran) | caught |
 
 All 5 silent bugs are caught, and no fixed script gets a wrong finding.
 The S8 on b30's fixed version is right: Bugs4Q's fix still resets two

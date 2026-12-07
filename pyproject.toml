@@ -207,6 +207,13 @@ type = "github"
 dist_glob_patterns = ["dist/*"]
 upload_to_vcs_release = true
 
+[tool.pyright]
+# The pattern corpus (bench/patterns) is user code as people write it, run
+# unchanged; its idiomatic Qiskit (``data.meas``, ``pm.init``) uses attributes
+# Qiskit creates at run time, which no stub declares, so it is not checked.
+include = ["src", "tests", "bench"]
+exclude = ["bench/patterns"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [

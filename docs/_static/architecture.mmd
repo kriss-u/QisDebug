@@ -1,21 +1,51 @@
 flowchart TB
     subgraph recording["Recording"]
         direction LR
-        script["Your script"] --> hooks["Hooks"] --> recorder["Recorder"]
+        script("Script to test")
+        hooks("Hooks on Qiskit calls")
+        recorder("Recorder")
+        script -- "`The script runs unchanged
+        and calls Qiskit`" --> hooks
+        hooks -- "`Each call is recorded
+        with its line`" --> recorder
     end
 
-    runfile[("Run file")]
+    runfile[("Run file (.qdrun)")]
 
     subgraph analysis["Analysis"]
         direction LR
-        checks["Checks"] --- simulator["Simulator"]
+        checks("Checks")
+        simulator("Simulator")
+        checks -- "`Exact states,
+        when a check needs them`" --- simulator
     end
 
-    findings["Findings"]
+    findings("Findings")
 
     subgraph views["Views"]
         direction LR
-        cli["CLI"] ~~~ window["Window"] ~~~ terminal["Terminal"] ~~~ mcp["MCP server"]
+        cli("CLI") ~~~ window("Window") ~~~ terminal("Terminal view") ~~~ mcp("MCP server for agents")
     end
 
-    recording --> runfile --> analysis --> findings --> views
+    recording -- "`The recording is saved
+    when the script ends`" --> runfile
+    runfile -- "`The checks read
+    the recording`" --> analysis
+    analysis -- "`Problems are reported
+    with your line`" --> findings
+    findings -- "`Every view shows
+    the same findings`" --> views
+
+    classDef record fill:#dbe8f8,stroke:#8a9bb0,color:#0f172a
+    classDef data fill:#f8ecc9,stroke:#a89a72,color:#0f172a
+    classDef check fill:#d8eed8,stroke:#86a386,color:#0f172a
+    classDef finding fill:#f8dcdc,stroke:#b08a8a,color:#0f172a
+    classDef view fill:#e6def6,stroke:#9a8fb3,color:#0f172a
+    class script,hooks,recorder record
+    class runfile data
+    class checks,simulator check
+    class findings finding
+    class cli,window,terminal,mcp view
+    style recording fill:#f4f8fd,stroke:#c9d4e2
+    style analysis fill:#f3faf3,stroke:#c6dbc6
+    style views fill:#f7f4fc,stroke:#d4cce5

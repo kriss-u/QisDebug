@@ -3,21 +3,19 @@
   "htmlLabels": false,
   "themeVariables": {
     "fontFamily": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
-    "fontSize": "14px",
-    "lineColor": "#6b7280",
-    "textColor": "#111827",
-    "primaryColor": "#ffffff",
-    "primaryBorderColor": "#9ca3af",
-    "clusterBkg": "#fafafa",
-    "clusterBorder": "#d1d5db",
+    "fontSize": "15px",
+    "lineColor": "#64748b",
+    "textColor": "#0f172a",
     "edgeLabelBackground": "#ffffff"
   },
+  "themeCSS": "* { filter: none !important; } .node rect { rx: 8px; ry: 8px; } .cluster rect { rx: 10px; ry: 10px; } .cluster-label text, .cluster-label span { font-weight: 600; } .edgeLabel rect, .labelBkg { opacity: 1 !important; fill: #ffffff; } .edgeLabel text, .edgeLabel span { font-size: 13px; fill: #475569; }",
   "flowchart": {
     "htmlLabels": false,
     "curve": "basis",
-    "nodeSpacing": 30,
-    "rankSpacing": 45,
-    "wrappingWidth": 400
+    "nodeSpacing": 40,
+    "rankSpacing": 60,
+    "padding": 14,
+    "wrappingWidth": 280
   },
-  "themeCSS": ".node rect, .node path, .node polygon, .cluster rect { filter: none !important; } .cluster-label text { font-weight: 600; }"
+  "look": "classic"
 }

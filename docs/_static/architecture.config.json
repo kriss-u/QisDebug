@@ -1,5 +1,23 @@
 {
-  "theme": "neutral",
+  "theme": "base",
   "htmlLabels": false,
-  "flowchart": { "htmlLabels": false, "curve": "basis", "wrappingWidth": 400 }
+  "themeVariables": {
+    "fontFamily": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
+    "fontSize": "14px",
+    "lineColor": "#6b7280",
+    "textColor": "#111827",
+    "primaryColor": "#ffffff",
+    "primaryBorderColor": "#9ca3af",
+    "clusterBkg": "#fafafa",
+    "clusterBorder": "#d1d5db",
+    "edgeLabelBackground": "#ffffff"
+  },
+  "flowchart": {
+    "htmlLabels": false,
+    "curve": "basis",
+    "nodeSpacing": 30,
+    "rankSpacing": 45,
+    "wrappingWidth": 400
+  },
+  "themeCSS": ".node rect, .node path, .node polygon, .cluster rect { filter: none !important; } .cluster-label text { font-weight: 600; }"
 }

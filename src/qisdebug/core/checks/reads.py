@@ -33,7 +33,10 @@ raises ``KeyError``) whatever the circuit does. ``Counts`` from
 with two registers ``counts['11']`` never matches ``'1 1'``; after
 ``measure_all()`` over an existing register every key is ``'xx xx'``.
 ``join_data()`` keys have no spaces, and one register's keys hold only that
-register. The message gives the form the keys take.
+register. The message gives the form the keys take. A key of the right form
+that needs a 1 on a classical bit no instruction writes can never match
+either: that bit reads 0 in every shot (``QuantumCircuit(3, 3)`` measuring
+two qubits, then ``counts['111']``).
 """
 
 from __future__ import annotations
@@ -334,6 +337,7 @@ class _KeyForm(NamedTuple):
     names: list[str]
     widths: list[int]
     separator: str
+    slots: list[tuple[str, int]]
 
     def matches(self, key: str) -> bool:
         """Return whether ``key`` has this form."""
@@ -353,6 +357,15 @@ class _KeyForm(NamedTuple):
             for name, width in zip(self.names, self.widths)
         ]
         return (", a space, then " if self.separator else ", then ").join(parts)
+
+    def needs(self, key: str, written: set[int], clbits: dict[tuple[str, int], int]) -> list[str]:
+        """Return the bits ``key`` needs to read 1 that no instruction writes, as ``c[2]``."""
+        characters = key.replace(self.separator, "") if self.separator else key
+        return [
+            f"{name}[{position}]"
+            for character, (name, position) in zip(characters, self.slots)
+            if character == "1" and clbits.get((name, position)) not in written
+        ]
 
     def reshaped(self, key: str) -> str | None:
         """Return ``key`` with its bits regrouped into this form, if it has that many bits."""
@@ -382,15 +395,30 @@ def _key_form(read: Read, execution: Execution, program: Program) -> _KeyForm | 
     ):
         return None
     if read.creg is not None:
-        register = next((r for r in cregs if r.name == read.creg), None)
-        return None if register is None else _KeyForm([register.name], [len(register.bits)], "")
+        cregs = [r for r in cregs if r.name == read.creg]
+        if not cregs:
+            return None
+        return _KeyForm([read.creg], [len(cregs[0].bits)], "", _slots(cregs))
     names = [register.name for register in reversed(cregs)]
     widths = [len(register.bits) for register in reversed(cregs)]
     if execution.kind == "backend":
-        return _KeyForm(names, widths, " ")
+        return _KeyForm(names, widths, " ", _slots(cregs))
     if execution.kind == "sampler":
-        return _KeyForm(names, [sum(widths)], "")
+        return _KeyForm(names, [sum(widths)], "", _slots(cregs))
     return None
+
+
+def _slots(cregs: list[Register]) -> list[tuple[str, int]]:
+    """Return the register bit each character of a key stands for, left to right.
+
+    The last register comes first, and within a register the rightmost
+    character is its bit 0.
+    """
+    return [
+        (register.name, position)
+        for register in reversed(cregs)
+        for position in reversed(range(len(register.bits)))
+    ]
 
 
 def _impossible_key(read: Read, execution: Execution, item: ExecItem, form: _KeyForm) -> Finding:
@@ -415,11 +443,78 @@ def _impossible_key(read: Read, execution: Execution, item: ExecItem, form: _Key
     return make_finding("C3", "problem", message, read.at, detail)
 
 
+def _never_set(
+    read: Read, execution: Execution, item: ExecItem, unwritten: list[str]
+) -> Finding:
+    """Return C3 for a lookup of ``read.key``, which needs ``unwritten`` bits to read 1."""
+    which = ", ".join(f"`{bit}`" for bit in unwritten)
+    message = (
+        f"`counts['{read.key}']` can never match: it needs {which} to read 1, but nothing "
+        "measures into "
+        + ("that bit" if len(unwritten) == 1 else "those bits")
+        + ", so it reads 0 in every shot and this lookup is 0 whatever the circuit does"
+    )
+    detail = Detail(
+        related=[loc for loc in (execution.at,) if loc],
+        next_step=f"Measure a qubit into {which}, or read a key with 0 there.",
+        target=FindingTarget(program=item.program or "", stage="executed"),
+        evidence={"key": read.key, "unwritten": unwritten},
+    )
+    return make_finding("C3", "problem", message, read.at, detail)
+
+
+def _written(
+    context: CheckContext, item: ExecItem, cache: dict[str, set[int] | None]
+) -> set[int] | None:
+    """Return the classical bits some instruction of the circuit that ran writes."""
+    data = item.circuit_b64
+    if data is None:
+        return None
+    if data not in cache:
+        instructions = context.adapter.instructions(data)
+        cache[data] = (
+            None
+            if isinstance(instructions, Skip)
+            else {clbit for instruction in instructions for clbit in instruction.clbits}
+        )
+    return cache[data]
+
+
+class _Lookup(NamedTuple):
+    """A counts read with the run and item it read from, and the form of their keys."""
+
+    read: Read
+    execution: Execution
+    item: ExecItem
+    form: _KeyForm
+
+
+def _impossible(
+    context: CheckContext, lookup: _Lookup, cache: dict[str, set[int] | None]
+) -> Finding | None:
+    """Return C3 for a lookup whose key has the wrong form or needs a bit nothing writes."""
+    read, execution, item, form = lookup
+    if not form.matches(read.key):
+        return _impossible_key(read, execution, item, form)
+    program = context.index.programs.get(item.program or "")
+    written = _written(context, item, cache)
+    if program is None or written is None:
+        return None
+    clbits = {
+        (register.name, position): clbit
+        for register in program.cregs
+        for position, clbit in enumerate(register.bits)
+    }
+    unwritten = form.needs(read.key, written, clbits)
+    return _never_set(read, execution, item, unwritten) if unwritten else None
+
+
 def impossible_key(context: CheckContext) -> CheckResult:
-    """C3: a counts key whose width or spaces no key of the result can have."""
+    """C3: a counts key no outcome can have: the wrong width or spaces, or a 1 nothing writes."""
     result = CheckResult()
     executions = {e.id: e for e in context.run.executions}
     reported: set[tuple[str, int, str]] = set()
+    cache: dict[str, set[int] | None] = {}
     for read in context.run.reads:
         execution = executions.get(read.execution)
         if execution is None or read.item >= len(execution.items):
@@ -431,10 +526,12 @@ def impossible_key(context: CheckContext) -> CheckResult:
             continue
         result.saw(read.at)
         where = (read.at.file, read.at.line, read.key)
-        if form.matches(read.key) or where in reported:
+        if where in reported:
             continue
-        reported.add(where)
-        result.findings.append(_impossible_key(read, execution, item, form))
+        finding = _impossible(context, _Lookup(read, execution, item, form), cache)
+        if finding is not None:
+            reported.add(where)
+            result.findings.append(finding)
     return result
 
 

@@ -57,7 +57,7 @@ at once; the checks run in a separate process, and the first command that
 reads the run waits for them if they have not finished.
 
 ```{image} _static/architecture.svg
-:alt: Your script runs with hooks on Qiskit calls, a recorder writes a run file, a separate analyzer runs the checks with a shadow simulation, and every view reads the findings.
+:alt: Recording, run file, analysis, findings, views
 ```
 
 `qisdebug doctor` prints the versions, whether the `QISDEBUG=1` startup hook

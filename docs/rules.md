@@ -44,7 +44,7 @@ Every view lists findings and coverage under these group names:
 | S3 Gate after final measurement | warning | A gate acts on a qubit after its last measurement, and on no qubit measured later, so it cannot change any result (a `cx` whose measured control flips a qubit measured later is not reported). A `reset` after the last measurement, and simulator instructions that save the state (`save_statevector`), are not gates here | Loop-resolved qubit indices per op | p06 |
 | S4 Overwritten classical bit | warning | A classical bit is written by two measurements with nothing reading it in between, so the first result is lost (a circuit run, measured into the same bit again and run again is reported with its own message: it still holds the earlier turn's gates and measurement, and runs them again) | Resolved clbit indices | p07 |
 | S5 Measured qubit never touched | warning | A measured qubit no gate touched, while one line put a separate gate on each of the qubits measured with it, as a loop one turn short leaves it: the qubits that line set have no gaps between them and the untouched one is just past either end (a qubit missing from the middle, or several missing, is what a condition inside the loop leaves; a single two-qubit gate is not such a line, and neither is a line of `x` gates alone: `qc.x([0, 1])` before measuring three qubits writes the bit string `011`) | Resolved indices and the line that added each op | p05 |
-| S6 Parameters bound by position | warning | Positional `assign_parameters([...])` where the parameters were created in a different order than the alphabetical order Qiskit binds in | Parameter objects and their creation order | p02 |
+| S6 Parameters bound by position | warning | Parameter values given as a list where the parameters were created in a different order than the alphabetical order Qiskit binds in: to `assign_parameters([...])`, or in a Sampler or Estimator PUB (`sampler.run([(qc, [1.0, 0.5])])`), which binds the same way. A PUB is reported once per line that runs it, so a sweep in a loop is one finding | Parameter objects and their creation order; for a PUB, whether its values came as a list | p02, p28 |
 | S7 Observable not mapped to the layout | problem | An Estimator observable passed unmapped to a transpiled circuit whose qubits the layout moved (`apply_layout` missing) | The transpile's layout and the observable's width | p10 |
 | S8 Reset of an entangled qubit | warning | A `reset` on a qubit that is entangled with others (its reduced state is mixed) before the circuit's first measurement; the reset acts like measuring it, so their superposition is lost. Resetting a qubit nothing has touched, or one returned to a product state, is not reported | Exact state just before the reset | p17 |
 | S9 Circuit that does nothing | warning | No gate before the circuit's first measurement changes its state, so every shot reads all zeros; usually controlled gates whose controls are still in \|0⟩. A circuit followed by its inverse changes the state on the way and is not reported. Neither is a circuit of single-qubit gates only (a `z` on \|0⟩ shown on purpose), or one input of several: when the program also ran the same gates after `x` gates that prepare another input (a truth table, an oracle tried on each input), the all-zeros row is meant. A run on a unitary simulator, which returns the circuit's matrix, is not reported either | Exact state after each gate, until one changes it | p18 |
@@ -189,8 +189,12 @@ scratch qubits in one (`AncillaRegister(1, "anc")` instead of
   S4.
 - **S5**: a qubit measured on purpose to read 0 (an ancilla check, for
   example) fires when its neighbours were all set up by one line.
-- **S6**: binding by a dictionary (`assign_parameters({theta: 1.0})`) never
-  fires; only positional sequences do.
+- **S6**: binding by a dictionary (`assign_parameters({theta: 1.0})`, or
+  `{theta: 1.0}` in a PUB) or a `BindingsArray` never fires; only positional
+  sequences do. Values an optimizer produces in `circuit.parameters` order
+  are positional too, so a variational loop over named parameters created
+  out of name order fires once at its run line, even though the optimizer
+  never meant the creation order.
 - **P2 warning**: two devices with different targets that both support
   everything the circuit uses produce a warning, not a problem. A circuit
   transpiled for a device and run on a simulator without a coupling map

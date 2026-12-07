@@ -447,9 +447,28 @@ def _pub_item(
             parameters = list(coerced.circuit.parameters)
             values = np.asarray(coerced.parameter_values.as_array(parameters), dtype=float)
             item.parameter_values = values.reshape(-1, coerced.circuit.num_parameters).tolist()
+            item.positional_binding = _positional(pub, 1 if kind == "sampler" else 2)
+            item.parameter_order = [str(p.name) for p in parameters]
     except Exception as error:  # an unusual PUB shape; the circuit is still recorded
         context.recorder.hook_error("execution", error)
     return item
+
+
+def _positional(pub: Any, position: int) -> bool | None:
+    """Return whether a PUB tuple's parameter values are a plain sequence, bound by position.
+
+    A mapping or a ``BindingsArray`` names its parameters. A PUB object
+    (``SamplerPub``) holds values already coerced, so how they were given
+    cannot be told.
+    """
+    if not isinstance(pub, (tuple, list)) or len(pub) <= position:
+        return None
+    from qiskit.primitives.containers.bindings_array import BindingsArray
+
+    values = pub[position]
+    if values is None:
+        return None
+    return not isinstance(values, (Mapping, BindingsArray))
 
 
 def _observables_mapped(pub: Any) -> bool:

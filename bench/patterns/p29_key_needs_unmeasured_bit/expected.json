@@ -1,0 +1,26 @@
+{
+  "id": "p29",
+  "title": "A counts key needs a classical bit that nothing measures into",
+  "group": "results",
+  "symptom": "Buggy prints all ones: 0 of 200; fixed prints about 100.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "C3",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 12,
+        "line_contains": "print(\"all ones:\", counts.get(\"111\", 0), \"of 200\")"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

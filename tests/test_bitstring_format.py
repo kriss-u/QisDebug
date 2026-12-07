@@ -141,3 +141,46 @@ def test_a_palindromic_or_unreachable_state_is_not_reported() -> None:
         _sample(qc, _flag_on(2, "10"))
 
     assert not _rule(record_and_analyze(body), "S11")
+
+
+def _ghz_two_measured() -> QuantumCircuit:
+    """Return a three-qubit GHZ state whose third qubit is never measured."""
+    qc = QuantumCircuit(3, 3)
+    qc.h(0)
+    qc.cx(0, 1)
+    qc.cx(1, 2)
+    qc.measure([0, 1], [0, 1])
+    return qc
+
+
+def test_a_key_that_needs_an_unmeasured_bit_is_a_problem() -> None:
+    """Classical bit 2 is never written, so ``'111'`` never occurs; the finding names the bit."""
+
+    def body() -> None:
+        counts = SIM.run(_ghz_two_measured(), shots=20, seed_simulator=1).result().get_counts()
+        counts.get("111", 0)
+
+    [finding] = _rule(record_and_analyze(body), "C3")
+    assert finding.severity == "problem" and finding.evidence["unwritten"] == ["c[2]"]
+    assert "needs `c[2]` to read 1, but nothing measures into that bit" in finding.message
+
+
+def test_a_zero_on_an_unmeasured_bit_is_fine() -> None:
+    """``'011'`` reads the unwritten bit as 0, which it is in every shot."""
+
+    def body() -> None:
+        counts = SIM.run(_ghz_two_measured(), shots=20, seed_simulator=1).result().get_counts()
+        counts.get("011", 0)
+
+    assert not _rule(record_and_analyze(body), "C3")
+
+
+def test_a_sampler_register_key_needs_its_own_bits() -> None:
+    """One register's keys map to that register's bits: ``c[2]`` again, through the Sampler."""
+
+    def body() -> None:
+        result = StatevectorSampler(seed=1).run([_ghz_two_measured()], shots=20).result()[0]
+        result.data["c"].get_counts().get("100", 0)
+
+    [finding] = _rule(record_and_analyze(body), "C3")
+    assert finding.evidence["unwritten"] == ["c[2]"]

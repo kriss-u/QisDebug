@@ -130,6 +130,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "circuit that ran",
         "circuits that ran",
     ),
+    "P7": CheckInfo(
+        "Classical bits nothing measured",
+        "A circuit sampled for counts has classical bits no measurement writes, so they read "
+        "0 in every shot.",
+        "sampled circuit",
+        "sampled circuits",
+    ),
     "C1": CheckInfo(
         "Bit order in a counts lookup",
         "Your code read a counts key whose bits look reversed. Qiskit's count keys are "

@@ -32,7 +32,7 @@ Each pattern's `group` is the group of checks meant to catch it (see
 
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
-| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, n01 |
+| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, n01 |
 | `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, n02, s01 |
 | `results` (C) | The user's own result lookups | p04, p22 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
@@ -119,6 +119,7 @@ pass.
 | p15 | A helper edited between two runs swaps a CX's control and target (`baseline.py` is the known-good run) | E2 | problem |
 | p21 | A Grover oracle computes an AND into an `AncillaRegister` qubit and never uncomputes it before the diffuser | S10 | problem |
 | p22 | A Bell state is measured, then `get_statevector()` is printed: it shows one collapsed outcome | C2 | warning |
+| p23 | A Bell pair is sampled from a circuit with classical bits but no measurement: every shot reads `00` | P7 | problem |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
 | s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | S1 | problem |

@@ -33,6 +33,7 @@ dependencies = [
     "qiskit>=2.0,<3",
     "numpy",
     "pydantic>=2.5",
+    "packaging>=23",
 ]
 
 [project.optional-dependencies]
@@ -208,6 +209,9 @@ upload_to_vcs_release = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "rule(*ids): the test exercises these checks, so it is skipped on SDK versions outside their bounds",
+]
 
 [tool.pylint.MASTER]
 load-plugins = ["pylint_pydantic"]

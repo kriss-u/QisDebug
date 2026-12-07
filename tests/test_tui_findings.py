@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from _helpers import record_script
 from test_tui import _drive, _settle, _text
 from textual.pilot import Pilot
@@ -10,6 +12,7 @@ from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.source import SourceTabs, SourceView
 
 
+@pytest.mark.rule("S10")
 def test_finding_description_and_next_step_link_to_the_other_file(tmp_path: Path) -> None:
     """Click the inline reference in the finding row and again in its next step."""
     (tmp_path / "oracle.py").write_text(

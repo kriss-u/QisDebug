@@ -68,7 +68,7 @@ def test_runtime_primitives_imported_after_the_session_starts_are_recorded(
         assert recorded.backend.noisy and not recorded.backend.ideal
         assert recorded.backend.name == "fake_manila"
         assert recorded.backend.target is not None and recorded.backend.target.coupling
-    assert sampler.backend.cls.startswith("Sampler(")
+    assert sampler.backend.cls.startswith(("Sampler(", "SamplerV2("))
     (sampled,) = sampler.items
     assert sampled.shots == 200 and sum((sampled.counts or {}).values()) == 200
     (estimated,) = estimator.items

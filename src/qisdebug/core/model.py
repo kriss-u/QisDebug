@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -126,10 +126,15 @@ class Manifest(_Model):
 
 
 class Register(_Model):
-    """A named register and the flat bit indices it covers."""
+    """A named register and the flat bit indices it covers.
+
+    ``ancilla`` marks a register of scratch qubits that the program declared
+    as such (Qiskit's ``AncillaRegister``).
+    """
 
     name: str
     bits: list[int]
+    ancilla: bool = False
 
 
 class ProgramSpec(_Model):

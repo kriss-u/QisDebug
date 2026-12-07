@@ -60,6 +60,10 @@ class Config(BaseModel):
         default=None,
         description="Open the run in the window or the terminal view when recording ends.",
     )
+    ignore_bounds: bool = Field(
+        default=False,
+        description="Run every check, even on SDK versions outside those it is known to work on.",
+    )
 
     @classmethod
     def from_env(cls, base: Config | None = None) -> Config:
@@ -71,6 +75,8 @@ class Config(BaseModel):
         view = os.environ.get("QISDEBUG_VIEW")
         if view:
             values["view"] = view
+        if os.environ.get("QISDEBUG_IGNORE_BOUNDS") == "1":
+            values["ignore_bounds"] = True
         baseline = os.environ.get("QISDEBUG_BASELINE")
         if baseline:
             values["baseline"] = Path(baseline)

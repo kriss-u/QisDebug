@@ -36,7 +36,7 @@ import importlib.util
 import io
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -483,8 +483,13 @@ def _mixes(matrix: NDArray[np.complex128]) -> bool:
     return bool((np.count_nonzero(np.abs(matrix) > NONZERO, axis=0) > 1).any())
 
 
-def _ancilla_labels(circuit: Any) -> dict[int, str]:
-    """Return the circuit's unmeasured ancilla qubits, each with its register name (``anc[0]``)."""
+def _ancilla_labels(circuit: Any, declared: Mapping[int, str]) -> dict[int, str]:
+    """Return the circuit's unmeasured ancilla qubits, each with its register name (``anc[0]``).
+
+    ``declared`` holds the ancillas the recording saw in the live circuit.
+    The loaded circuit's own ``ancillas`` add those of a run file written
+    before registers carried that mark, when its QPY kept the register type.
+    """
     measured = {
         circuit.find_bit(q).index
         for instruction in circuit.data
@@ -494,27 +499,30 @@ def _ancilla_labels(circuit: Any) -> dict[int, str]:
     labels = {}
     for qubit in circuit.ancillas:
         location = circuit.find_bit(qubit)
-        if location.index in measured:
-            continue
         named = [f"{register.name}[{index}]" for register, index in location.registers]
         labels[location.index] = named[0] if named else f"qubit {location.index}"
-    return labels
+    labels.update(declared)
+    return {index: label for index, label in labels.items() if index not in measured}
 
 
 @_serialised
-def ancilla_leak(circuit_b64: str, budget: Budget) -> list[AncillaLeak] | None | Skip:
+def ancilla_leak(
+    circuit_b64: str, declared: Mapping[int, str], budget: Budget
+) -> list[AncillaLeak] | None | Skip:
     """Return the first ancilla still entangled with a qubit when a mixing gate acts on that qubit.
 
-    Only ancillas the circuit never measures count (a measured one is read
-    on purpose), and only gates before the first measurement or reset are
-    walked. A gate that also acts on an ancilla is part of computing or
-    uncomputing it and is not a mixing step. The list is empty when nothing
-    leaks, and None stands for a circuit with no ancilla to examine.
+    ``declared`` maps the qubits the recording saw in an ancilla register
+    to their labels. Only ancillas the circuit never measures count (a
+    measured one is read on purpose), and only gates before the first
+    measurement or reset are walked. A gate that also acts on an ancilla is
+    part of computing or uncomputing it and is not a mixing step. The list
+    is empty when nothing leaks, and None stands for a circuit with no
+    ancilla to examine.
     """
     circuit = _load(circuit_b64)
     if isinstance(circuit, Skip):
         return circuit
-    ancillas = _ancilla_labels(circuit)
+    ancillas = _ancilla_labels(circuit, declared)
     if not ancillas:
         return None
     reason = (

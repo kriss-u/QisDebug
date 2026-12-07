@@ -5,7 +5,8 @@ A check is a plain function from :class:`CheckContext` to
 why it skipped the rest. :func:`run_checks` runs the core checks and the
 adapter's own, sets aside the findings a ``# qisdebug: ignore`` comment
 silences, turns each result into a coverage entry (``ok``, ``problem`` or
-``skipped: reason``) and numbers the findings.
+``skipped: reason``) and numbers the findings. A check the adapter bounds
+to SDK versions the run did not record is skipped with the bound's reason.
 
 :class:`RunIndex` answers the questions most checks ask: which program a
 circuit came from, which ops it held when it ran, and which user line each
@@ -15,6 +16,8 @@ the line that built the original gate, not the line that made the copy.
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from typing import NamedTuple
 
 from .base import (
@@ -27,6 +30,7 @@ from .base import (
     make_finding,
 )
 from .. import catalogue
+from ..compat import Bounds, recorded_versions
 from ..ignores import silenced
 from ..model import GROUP_ORDER, Finding, SourceLoc
 
@@ -76,9 +80,14 @@ def run_checks(context: CheckContext) -> Checked:
     ignored: list[Finding] = []
     coverage: dict[str, str] = {}
     places: dict[str, list[SourceLoc]] = {}
+    outside_bounds = _bounds_of(context)
     for rule, check in [*core_checks(), *context.adapter.checks()]:
         if context.budget.expired():
             coverage[rule] = "skipped: analysis timeout"
+            continue
+        outside = outside_bounds(rule)
+        if outside is not None:
+            coverage[rule] = f"skipped: {outside}"
             continue
         try:
             result = check(context)
@@ -98,6 +107,13 @@ def run_checks(context: CheckContext) -> Checked:
         for n, finding in enumerate([*shown, *_ordered(ignored)], 1)
     ]
     return Checked(numbered[: len(shown)], numbered[len(shown) :], coverage, places)
+
+
+def _bounds_of(context: CheckContext) -> Callable[[str], str | None]:
+    """Return a lookup of why a rule does not apply to the SDK versions the run recorded."""
+    bounds = Bounds({}) if context.ignore_bounds else context.adapter.bounds()
+    versions = recorded_versions(context.run.manifest, context.adapter.sdk_package)
+    return functools.partial(bounds.outside, versions=versions)
 
 
 def _status(rule: str, result: CheckResult, findings: list[Finding], ignored: int) -> str:

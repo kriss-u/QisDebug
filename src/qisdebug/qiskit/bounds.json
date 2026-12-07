@@ -1,0 +1,9 @@
+{
+  "S10": [
+    {
+      "package": "qiskit",
+      "since": "2.4.0",
+      "reason": "QPY before Qiskit 2.4 cannot load a circuit that holds an AncillaRegister"
+    }
+  ]
+}

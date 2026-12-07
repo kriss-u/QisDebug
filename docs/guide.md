@@ -448,6 +448,9 @@ of your own.
 ## Limits
 
 - **Wrong-but-valid circuits** need an assertion or expectations, as above.
+- **Some checks need a recent Qiskit.** A check known not to work on the
+  Qiskit version a run used is skipped, and its coverage names the version
+  and the reason; see {doc}`rules`.
 - **Exact checks are capped by memory**, a quarter of available memory unless
   `Config(max_sim_memory=...)` says otherwise. A circuit too large to
   simulate is `skipped: too large`, never passed.

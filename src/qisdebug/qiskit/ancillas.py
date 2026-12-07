@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from ..core.adapter import Skip
 from ..core.checks import CheckContext, CheckResult, Detail, make_finding
-from ..core.model import Execution, ExecItem, Finding, FindingTarget, SourceLoc
+from ..core.model import Execution, ExecItem, Finding, FindingTarget, Program, SourceLoc
 from . import shadow
 from .shadow import AncillaLeak
 from .state_checks import circuits_ran, op_at
@@ -68,11 +68,24 @@ def _finding(
     return make_finding("S10", "problem", message, at, detail)
 
 
+def _declared(program: Program | None) -> dict[int, str]:
+    """Return the qubits ``program`` holds in ancilla registers, labelled like ``anc[0]``."""
+    if program is None:
+        return {}
+    return {
+        qubit: f"{register.name}[{position}]"
+        for register in program.qregs
+        if register.ancilla
+        for position, qubit in enumerate(register.bits)
+    }
+
+
 def ancilla_not_uncomputed(context: CheckContext) -> CheckResult:
     """S10: an ancilla is still entangled with qubits that a later gate makes interfere."""
     result = CheckResult()
     for execution, item, data, instructions in circuits_ran(context):
-        leaks = shadow.ancilla_leak(data, context.budget)
+        declared = _declared(context.built_program(item))
+        leaks = shadow.ancilla_leak(data, declared, context.budget)
         if leaks is None:
             continue
         result.saw(execution.at)

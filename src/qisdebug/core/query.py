@@ -482,15 +482,30 @@ def transpiled_ops(run: Run, program_id: str) -> list[Op]:
     return []
 
 
+def _with_read_back(recorded: list[Op], read_back: list[Op]) -> list[Op]:
+    """Return a transpile output's read-back ops, with the ones the program added in their place.
+
+    Instructions added to a transpiled circuit are recorded, with their
+    source line, at their index after the transpiler's own; those are read
+    back without one. Other programs have no read-back ops and keep theirs.
+    """
+    if not read_back:
+        return recorded
+    merged = {op.index: op for op in read_back}
+    merged.update({op.index: op for op in recorded})
+    return [merged[number] for number in sorted(merged)]
+
+
 def program(run: Run, program_id: str) -> ProgramView:
     """Return a program's ops with their layers, function groups and finding stops.
 
-    A transpile output's ops are read back from its bytes (they were never
-    recorded), so what actually ran can be stepped through too.
+    A transpile output's ops are read back from its bytes (the transpiler's
+    own were never recorded), so what actually ran can be stepped through
+    too; instructions the program added afterwards keep their source line.
     """
     index = RunIndex(run)
     resolved = locate.program_by_ref(index, program_id)
-    ops = index.resolved_ops(resolved) or transpiled_ops(run, resolved)
+    ops = _with_read_back(index.resolved_ops(resolved), transpiled_ops(run, resolved))
     layers = _layers(ops)
     executed = any(item.program == resolved for e in run.executions for item in e.items)
     stops = []

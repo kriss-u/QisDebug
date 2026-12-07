@@ -85,7 +85,8 @@ def test_two_qubit_noise_on_a_gate_that_never_ran_is_a_warning() -> None:
 
     [finding] = _rule(record_and_analyze(body), "P9")
     assert finding.severity == "warning"
-    assert "no 2-qubit gate that ran has noise (`ecr`)" in finding.message and "`cx`" in finding.message
+    assert "no 2-qubit gate that ran has noise (`ecr`)" in finding.message
+    assert "`cx`" in finding.message
 
 
 def test_noise_on_the_gates_that_ran_is_not_reported() -> None:

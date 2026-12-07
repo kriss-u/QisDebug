@@ -219,27 +219,10 @@ with code 2. See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INST
 
 ## How it works
 
-QisDebug does not step through your code or match it against a list of
-patterns. It wraps a few Qiskit calls, records what they did while your
-script runs as usual, and runs its checks on that record afterwards, in a
-separate process.
+QisDebug records the Qiskit calls your script makes while it runs. When the
+script ends, its checks read that recording and report findings.
 
-![QisDebug architecture: your script runs with hooks on Qiskit calls, a recorder writes a run file, a separate analyzer runs the checks with a shadow simulation, and the CLI, window, terminal view and MCP server read the findings](https://raw.githubusercontent.com/kriss-u/QisDebug/main/docs/_static/architecture.svg)
-
-- **Hooks** only observe: they never change a circuit or submit an extra
-  job. Each recorded instruction keeps the line of your code that added it,
-  which is where a finding points.
-- **Checks** are plain functions over the record. Some need only recorded
-  facts (a counts key your code read); others ask the shadow simulation for
-  the exact state or distribution of a recorded circuit. Each one ends as
-  ok, a finding, or skipped with a reason.
-- **The pattern corpus** is not used at run time. Each pattern is a buggy
-  and fixed script pair with the finding it should produce; the tests run
-  QisDebug on both.
-- **Packages**: `qisdebug.core` (recording, run file, analyzer and the checks
-  that need no SDK) never imports Qiskit; `qisdebug.qiskit` is the adapter
-  (hooks, simulation, Qiskit-specific checks); the surfaces only read run
-  files. A Cirq adapter would plug in beside the Qiskit one.
+![Recording, run file, analysis, findings, views](https://raw.githubusercontent.com/kriss-u/QisDebug/main/docs/_static/architecture.svg)
 
 ## Development
 

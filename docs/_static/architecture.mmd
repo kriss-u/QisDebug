@@ -1,14 +1,21 @@
 flowchart TB
-    subgraph run["Your script's process"]
+    subgraph recording["Recording"]
         direction LR
-        script["Your script,<br/>unchanged"] --> hooks["Hooks on Qiskit calls:<br/>building, transpile,<br/>run, result reads"] --> recorder["Recorder: instructions<br/>with their source line,<br/>executions, reads"]
+        script["Your script"] --> hooks["Hooks"] --> recorder["Recorder"]
     end
-    run --> runfile[("Run file (.qdrun),<br/>secrets redacted")]
-    runfile --> analysis
-    subgraph analysis["Analysis, in another process"]
+
+    runfile[("Run file")]
+
+    subgraph analysis["Analysis"]
         direction LR
-        analyzer["Analyzer"] --> checks["Checks: S structure,<br/>P what ran, C result reads,<br/>E expectations"] <--> shadow["Shadow simulation<br/>of recorded circuits"]
+        checks["Checks"] --- simulator["Simulator"]
     end
-    analysis --> findings[("Findings and coverage,<br/>added to the run file")]
-    findings --> surfaces["CLI, window, terminal view,<br/>MCP server for agents"]
-    corpus["Pattern corpus (bench/patterns):<br/>buggy and fixed scripts"] -.->|tests every check| analysis
+
+    findings["Findings"]
+
+    subgraph views["Views"]
+        direction LR
+        cli["CLI"] ~~~ window["Window"] ~~~ terminal["Terminal"] ~~~ mcp["MCP server"]
+    end
+
+    recording --> runfile --> analysis --> findings --> views

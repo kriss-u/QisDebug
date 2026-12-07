@@ -120,7 +120,9 @@ npx -y @mermaid-js/mermaid-cli -i docs/_static/architecture.mmd \
 ```
 
 The config turns off HTML labels, so the SVG holds plain text that every
-viewer shows, and sets a white background, readable in dark mode.
+viewer shows, and sets a white background, readable in dark mode. It also
+moves each arrow's label off its line, keyed by the two nodes the arrow
+joins (`L_script_hooks_0`); a new or renamed arrow needs its own entry there.
 
 ## Commit messages and releases
 

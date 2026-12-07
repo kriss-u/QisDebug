@@ -1,9 +1,9 @@
 flowchart TB
     subgraph recording["Recording"]
         direction LR
-        script("Script to test")
-        hooks("Hooks on Qiskit calls")
-        recorder("Recorder")
+        script["Script to test"]
+        hooks["Hooks on Qiskit calls"]
+        recorder["Recorder"]
         script -- "`The script runs unchanged
         and calls Qiskit`" --> hooks
         hooks -- "`Each call is recorded
@@ -14,17 +14,17 @@ flowchart TB
 
     subgraph analysis["Analysis"]
         direction LR
-        checks("Checks")
-        simulator("Simulator")
+        checks["Checks"]
+        simulator["Simulator"]
         checks -- "`Exact states,
         when a check needs them`" --- simulator
     end
 
-    findings("Findings")
+    findings["Findings"]
 
     subgraph views["Views"]
         direction LR
-        cli("CLI") ~~~ window("Window") ~~~ terminal("Terminal view") ~~~ mcp("MCP server for agents")
+        cli["CLI"] ~~~ window["Window"] ~~~ terminal["Terminal view"] ~~~ mcp["MCP server for agents"]
     end
 
     recording -- "`The recording is saved

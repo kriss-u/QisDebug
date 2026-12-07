@@ -6,9 +6,9 @@
     "fontSize": "15px",
     "lineColor": "#64748b",
     "textColor": "#0f172a",
-    "edgeLabelBackground": "#ffffff"
+    "edgeLabelBackground": "transparent"
   },
-  "themeCSS": "* { filter: none !important; } .node rect { rx: 8px; ry: 8px; } .cluster rect { rx: 10px; ry: 10px; } .cluster-label text, .cluster-label span { font-weight: 600; } .edgeLabel rect, .labelBkg { opacity: 1 !important; fill: #ffffff; } .edgeLabel text, .edgeLabel span { font-size: 13px; fill: #475569; }",
+  "themeCSS": "* { filter: none !important; } .cluster-label text, .cluster-label span { font-weight: 600; } .edgeLabel rect, .labelBkg { opacity: 0 !important; fill: none !important; } .edgeLabel text, .edgeLabel span { font-size: 13px; fill: #475569; } .label[data-id=\"L_script_hooks_0\"] { translate: 0 -24px; } .label[data-id=\"L_hooks_recorder_0\"] { translate: 0 -24px; } .label[data-id=\"L_checks_simulator_0\"] { translate: 0 -24px; } .label[data-id=\"L_recording_runfile_0\"] { translate: 90px 0; } .label[data-id=\"L_runfile_analysis_0\"] { translate: 69px 0; } .label[data-id=\"L_analysis_findings_0\"] { translate: 89px 0; } .label[data-id=\"L_findings_views_0\"] { translate: 73px 0; }",
   "flowchart": {
     "htmlLabels": false,
     "curve": "basis",

@@ -19,6 +19,10 @@ binding.
   from the alphabetical order Qiskit binds in (warning): to
   ``assign_parameters``, or in a Sampler or Estimator PUB
   (``sampler.run([(qc, [1.0, 0.5])])``), which binds the same way
+* **S12** an instruction added to a transpiled circuit by your circuit's
+  qubit number, after transpiling moved that qubit (problem when the qubit
+  it lands on holds none of your circuit's qubits, warning when it holds
+  another one)
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ..model import Finding, FindingTarget, Op, SourceLoc
+from ..model import ExecItem, Finding, FindingTarget, Layout, Op, SourceLoc
 from .base import CheckContext, CheckResult, Detail, RunIndex, make_finding
 
 NOT_GATES = frozenset({"measure", "barrier", "delay"})
@@ -447,6 +451,85 @@ def _creation_order(ops: list[Op], names: list[str]) -> list[str]:
     return seen + [name for name in names if name not in seen]
 
 
+IGNORED_AFTER_TRANSPILE = frozenset({"barrier", "delay"})
+
+
+def _whole_circuit_calls(ops: list[Op], width: int) -> set[int]:
+    """Return the calls that act on every qubit (``measure_all()``), which pick no qubit."""
+    qubits: dict[int, set[int]] = {}
+    for op in ops:
+        qubits.setdefault(op.call, set()).update(op.qubits)
+    return {call for call, touched in qubits.items() if len(touched) >= width}
+
+
+def _added_ops(context: CheckContext, item: ExecItem, width: int) -> list[Op]:
+    """Return the instructions the program added to a transpiled circuit before it ran."""
+    recorded = context.index.ops.get(item.program or "", [])
+    limit = item.version if item.version is not None else len(recorded)
+    ops = [
+        op
+        for op in recorded
+        if op.origin != "derived" and op.index < limit and op.name not in IGNORED_AFTER_TRANSPILE
+    ]
+    whole = _whole_circuit_calls(ops, width)
+    return [op for op in ops if op.call not in whole]
+
+
+def _moved_qubit(op: Op, layout: Layout) -> tuple[int, int, int | None] | None:
+    """Return the first qubit ``op`` names by your circuit's number after it moved.
+
+    That is the qubit, where your circuit's qubit of that number ended up,
+    and which of your circuit's qubits the named qubit holds (None if none).
+    """
+    where = layout.final or layout.initial
+    for qubit in op.qubits:
+        if qubit < layout.input_qubits and where[qubit] != qubit:
+            holder = where.index(qubit) if qubit in where else None
+            return qubit, where[qubit], holder
+    return None
+
+
+def _moved_finding(program: str, op: Op, moved: tuple[int, int, int | None]) -> Finding:
+    """Return S12 for ``op``, which names a qubit by a number transpiling moved."""
+    qubit, placed, holder = moved
+    held = (
+        "holds none of your circuit's qubits, so it acts on an idle qubit"
+        if holder is None
+        else f"now holds your circuit's qubit {holder}"
+    )
+    message = (
+        f"`{op.name}` on qubit {qubit} of the transpiled circuit: transpiling moved your "
+        f"circuit's qubit {qubit} to qubit {placed}, and qubit {qubit} {held}"
+    )
+    detail = Detail(
+        next_step="Add the instruction before transpiling, or use the qubit the layout gives: "
+        f"`layout.final_index_layout()[{qubit}]` is {placed}.",
+        target=FindingTarget(program=program, op_start=op.index, op_end=op.index),
+        evidence={"qubit": qubit, "placed": placed, "holder": holder},
+    )
+    return make_finding("S12", "problem" if holder is None else "warning", message, op.at, detail)
+
+
+def transpiled_qubit_moved(context: CheckContext) -> CheckResult:
+    """S12: an instruction added to a transpiled circuit by a qubit number transpiling moved."""
+    result = CheckResult()
+    reported: set[tuple[str, int]] = set()
+    for _, _, item in context.index.submitted_items():
+        transpile = context.index.transpile_of(item.program)
+        program = context.index.programs.get(item.program or "")
+        if transpile is None or transpile.layout is None or program is None:
+            continue
+        for op in _added_ops(context, item, program.num_qubits):
+            result.saw(op.at)
+            moved = _moved_qubit(op, transpile.layout)
+            where = (item.program or "", op.call)
+            if moved is None or where in reported:
+                continue
+            reported.add(where)
+            result.findings.append(_moved_finding(item.program or "", op, moved))
+    return result
+
+
 CHECKS = [
     ("S1", unused_result),
     ("S2", measure_all_over_existing),
@@ -454,4 +537,5 @@ CHECKS = [
     ("S4", clbit_overwritten),
     ("S5", untouched_measured_qubit),
     ("S6", positional_binding),
+    ("S12", transpiled_qubit_moved),
 ]

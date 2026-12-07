@@ -1,0 +1,26 @@
+{
+  "id": "p27",
+  "title": "A ctrl_state string read left to right never matches the prepared input",
+  "group": "structure",
+  "symptom": "Buggy prints {'0': 100}: the flag never flips; fixed prints {'1': 100}.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S11",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 9,
+        "line_contains": "qc.append(MCXGate(2, ctrl_state=\"10\"), [0, 1, 2])"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

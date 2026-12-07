@@ -91,6 +91,14 @@ CATALOGUE: dict[str, CheckInfo] = {
         "circuit with an unmeasured ancilla that ran",
         "circuits with an unmeasured ancilla that ran",
     ),
+    "S11": CheckInfo(
+        "Control state read the wrong way",
+        "A gate's `ctrl_state` is never met on any run, while the same state read in the other "
+        "direction is: `ctrl_state` strings are little-endian, the rightmost character is the "
+        "first control.",
+        "gate with an open control that ran",
+        "gates with an open control that ran",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",
@@ -164,6 +172,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "random outcome's collapse, not the superposition before the measurements.",
         "statevector read",
         "statevector reads",
+    ),
+    "C3": CheckInfo(
+        "Counts key no outcome can have",
+        "Your code read a counts key whose width or spaces no key of the result has, so it "
+        "reads 0 whatever the circuit does.",
+        "counts lookup",
+        "counts lookups",
     ),
     "E1": CheckInfo(
         "Your assertions",

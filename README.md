@@ -224,22 +224,7 @@ patterns. It wraps a few Qiskit calls, records what they did while your
 script runs as usual, and runs its checks on that record afterwards, in a
 separate process.
 
-```mermaid
-flowchart LR
-    subgraph run["Your script's process"]
-        script["Your script, unchanged"] --> hooks["Hooks on Qiskit calls:<br/>building, transpile, run,<br/>result reads"]
-        hooks --> recorder["Recorder:<br/>instructions with their source line,<br/>lineage, executions, reads"]
-    end
-    recorder --> runfile[("Run file (.qdrun),<br/>secrets redacted")]
-    subgraph analysis["Analysis, in another process"]
-        analyzer["Analyzer"] --> checks["Checks:<br/>S structure, P what ran,<br/>C result reads, E expectations"]
-        checks <--> shadow["Shadow simulation<br/>of the recorded circuits"]
-    end
-    runfile --> analyzer
-    checks --> findings[("Findings and coverage,<br/>added to the run file")]
-    findings --> surfaces["CLI, window, terminal view,<br/>MCP server for agents"]
-    corpus["Pattern corpus<br/>(bench/patterns):<br/>buggy and fixed scripts"] -.->|tests every check| checks
-```
+![QisDebug architecture: your script runs with hooks on Qiskit calls, a recorder writes a run file, a separate analyzer runs the checks with a shadow simulation, and the CLI, window, terminal view and MCP server read the findings](https://raw.githubusercontent.com/kriss-u/QisDebug/main/docs/_static/architecture.svg)
 
 - **Hooks** only observe: they never change a circuit or submit an extra
   job. Each recorded instruction keeps the line of your code that added it,

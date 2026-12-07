@@ -106,6 +106,22 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
 
 PRs into `main` and `beta` use the same approval for their checks.
 
+### The architecture diagram
+
+The diagram in the README and the user guide is
+`docs/_static/architecture.svg`, rendered from
+`docs/_static/architecture.mmd`. After editing the `.mmd`, render it again
+and commit both files:
+
+```bash
+npx -y @mermaid-js/mermaid-cli -i docs/_static/architecture.mmd \
+  -o docs/_static/architecture.svg \
+  -c docs/_static/architecture.config.json -b white
+```
+
+The config turns off HTML labels, so the SVG holds plain text that every
+viewer shows, and sets a white background, readable in dark mode.
+
 ## Commit messages and releases
 
 Commits and pull request titles follow

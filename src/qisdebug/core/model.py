@@ -51,6 +51,7 @@ LineageVia = Literal[
 ParamValue = float | str
 OpOrigin = Literal["append", "compose", "derived"]
 AssertionKind = Literal["state", "distribution", "equivalent"]
+PauliNoteKind = Literal["phase", "selection"]
 
 
 class _Model(BaseModel):
@@ -319,6 +320,24 @@ class StateRead(_Model):
     at: SourceLoc
 
 
+class PauliNote(_Model):
+    """A Pauli operator the user's code made whose phase may not be the one it meant.
+
+    ``phase``: built from ``(z, x, phase)`` with a phase that is not an
+    integer; ``given`` holds its first values and ``size`` how many it had.
+    ``selection``: some of its qubits selected (``pauli[0:2]``) from a Pauli
+    with a phase; ``source`` is that Pauli's label. ``label`` is the Pauli
+    made, as the SDK prints it, phase first. Long labels are cut short.
+    """
+
+    kind: PauliNoteKind
+    at: SourceLoc
+    label: str
+    source: str | None = None
+    given: list[float] = Field(default_factory=list)
+    size: int = 0
+
+
 class Use(_Model):
     """A circuit the user's code handed on, other than to run or transpile it.
 
@@ -448,6 +467,7 @@ class Run(_Model):
     reads: list[Read] = Field(default_factory=list)
     state_reads: list[StateRead] = Field(default_factory=list)
     uses: list[Use] = Field(default_factory=list)
+    paulis: list[PauliNote] = Field(default_factory=list)
     assertions: list[Assertion] = Field(default_factory=list)
     ignores: list[IgnoreComment] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)

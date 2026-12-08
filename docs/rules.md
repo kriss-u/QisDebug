@@ -51,6 +51,7 @@ Every view lists findings and coverage under these group names:
 | [S10 Ancilla not uncomputed](rules/S10.md) | An AncillaRegister qubit is still entangled with qubits a later gate makes interfere, so it had to be returned to |0⟩ first. | problem | p21 |
 | [S11 Control state read the wrong way](rules/S11.md) | A gate's `ctrl_state` is never met on any run, while the same state read in the other direction is: `ctrl_state` strings are little-endian, the rightmost character is the first control. | warning | p27 |
 | [S12 Original qubit number on a transpiled circuit](rules/S12.md) | An instruction added to a transpiled circuit names a qubit by your circuit's number, but transpiling moved that qubit to another one. | problem / warning | p30 |
+| [S13 Pauli phase lost](rules/S13.md) | A Pauli operator's phase was given as an array or a fraction, or dropped when its qubits were selected. | problem / warning | p31, p32 |
 
 ## P: What ran
 
@@ -169,6 +170,7 @@ rules/S9
 rules/S10
 rules/S11
 rules/S12
+rules/S13
 rules/P1
 rules/P2
 rules/P3

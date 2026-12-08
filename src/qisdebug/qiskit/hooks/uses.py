@@ -82,7 +82,7 @@ def _record(context: HookContext, circuit: Any, frame: FrameType | None, default
         via=_called(context, frame, default),
         at=site[0],
     )
-    context.recorder.add_use(record)
+    context.recorder.observe(record)
 
 
 def _called(context: HookContext, frame: FrameType | None, default: str) -> str:

@@ -113,6 +113,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "Pauli whose phase could be lost",
         "Paulis whose phase could be lost",
     ),
+    "S14": CheckInfo(
+        "Gate named like a standard gate",
+        "A gate of your own has a standard gate's name but does something else, so "
+        "simulators and the transpiler run the standard gate instead.",
+        "circuit that ran",
+        "circuits that ran",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",

@@ -27,7 +27,7 @@ from ..core.config import Config
 from ..core.model import Op, SourceLoc
 from ..core.recorder import Recorder
 from ..core.source import SourceLocator
-from . import ancillas, checks, convert, hooks, shadow, state_checks
+from . import ancillas, checks, convert, hooks, names, shadow, state_checks
 from .compat import distribution_version, resolve, when_imported
 from .hooks import construction, execution, operators, results, transpile, uses
 
@@ -155,7 +155,7 @@ class QiskitAdapter:
 
     def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
         """Return the Qiskit-specific checks (S7, S8, S9, S10, P2, P5)."""
-        return [*checks.CHECKS, *state_checks.CHECKS, *ancillas.CHECKS]
+        return [*checks.CHECKS, *state_checks.CHECKS, *ancillas.CHECKS, *names.CHECKS]
 
     def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
         """Return the program behind ``circuit``, its length and QPY bytes, while recording."""

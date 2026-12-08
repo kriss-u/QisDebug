@@ -2,7 +2,7 @@
 
 import pytest
 from rich.console import Console
-from test_tui import _op, _view
+from test_tui_diagram import _op, _view
 
 from qisdebug.core.model import Register
 from qisdebug.core.query import OpGroup

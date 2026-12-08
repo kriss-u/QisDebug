@@ -22,6 +22,7 @@ whats-new
 install
 guide
 rules
+real-world
 evaluation
 agents
 api

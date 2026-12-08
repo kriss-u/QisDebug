@@ -28,7 +28,7 @@ A negative control (`nNN_*`) or the secrets case (`s01_secrets`) has a single
 ## Groups
 
 Each pattern's `group` is the group of checks meant to catch it (see
-`docs/rules.md`); check ids start with the group's letter.
+`docs/rules.md`, with one page per check in `docs/rules/`); check ids start with the group's letter.
 
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |

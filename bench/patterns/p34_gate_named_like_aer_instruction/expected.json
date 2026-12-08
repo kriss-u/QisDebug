@@ -1,0 +1,30 @@
+{
+  "id": "p34",
+  "title": "A zero-controlled flip built as a gate named \"mcx\" runs as Aer's multi-controlled X",
+  "group": "structure",
+  "symptom": "Buggy prints {'000': 100}: Aer ran an X controlled on 1s; fixed prints {'100': 100}.",
+  "requires": [
+    "aer"
+  ],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S14",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 12,
+        "line_contains": "qc.append(flip_if_zero.to_gate(), [0, 1, 2])"
+      }
+    ],
+    "allow": [
+      "P3"
+    ]
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

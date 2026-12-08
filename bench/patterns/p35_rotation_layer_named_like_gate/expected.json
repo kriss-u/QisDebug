@@ -1,0 +1,30 @@
+{
+  "id": "p35",
+  "title": "A parametrised rotation layer named \"ry\", bound in a Sampler PUB, runs as a single RY",
+  "group": "structure",
+  "symptom": "Buggy prints {'00': 100}: Aer's Sampler ran one RY for the two-qubit layer; fixed prints {'11': 100}.",
+  "requires": [
+    "aer"
+  ],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S14",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 13,
+        "line_contains": "qc.append(layer.to_gate(), [0, 1])"
+      }
+    ],
+    "allow": [
+      "P3"
+    ]
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

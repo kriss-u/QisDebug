@@ -115,8 +115,8 @@ CATALOGUE: dict[str, CheckInfo] = {
     ),
     "S14": CheckInfo(
         "Gate named like a standard gate",
-        "A gate of your own has a standard gate's name but does something else, so "
-        "simulators and the transpiler run the standard gate instead.",
+        "A gate of your own has the name of a standard gate or a backend instruction but "
+        "does something else, so simulators, backends and the transpiler run theirs instead.",
         "circuit that ran",
         "circuits that ran",
     ),

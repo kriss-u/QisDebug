@@ -56,6 +56,9 @@ qisdebug reports it as {ref}`rule-s13`.
 | `Gate("store", ...)` appended | loud | `IndexError` at the append |
 | A gate named `unitary` or `rz` without its parameters | loud | The simulator raises |
 | A gate of your own named like a standard gate (`h`, `cz`, `swap`, `reset`, `barrier`, ...) that does something else | covered | {ref}`rule-s14`, pattern p33. Also shows as {ref}`rule-p5` after a transpile and {ref}`rule-p3` on an ideal simulator, without naming the cause |
+| The same with a parameter bound at run time (a layer named `ry`) | covered | {ref}`rule-s14`, pattern p35: compared at a chosen parameter value |
+| A gate of your own named like an Aer instruction | covered | {ref}`rule-s14`, pattern p34. Of Aer's 55 instruction names outside the standard list, `mcx`, `mcy`, `mcz`, `mcsx`, `mcswap`, `mcx_gray`, `kraus` and `qerror_loc` run silently in place of the gate; `diagonal`, `multiplexer`, `roerror` and `store` crash the process; the rest raise |
+| A gate with no definition named like a standard one (`Gate("cx", 2, [])`) | not a bug | It runs as the standard gate everywhere, the only thing it can mean |
 | qisdebug's own simulator ran such a gate as the standard one when it used Aer | fixed | P5 reported a correct transpile as wrong; the simulator now runs your gates by their definitions |
 
 (pauli-conventions)=

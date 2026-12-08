@@ -52,7 +52,7 @@ Every view lists findings and coverage under these group names:
 | [S11 Control state read the wrong way](rules/S11.md) | A gate's `ctrl_state` is never met on any run, while the same state read in the other direction is: `ctrl_state` strings are little-endian, the rightmost character is the first control. | warning | p27 |
 | [S12 Original qubit number on a transpiled circuit](rules/S12.md) | An instruction added to a transpiled circuit names a qubit by your circuit's number, but transpiling moved that qubit to another one. | problem / warning | p30 |
 | [S13 Pauli phase lost](rules/S13.md) | A Pauli operator's phase was given as an array or a fraction, or dropped when its qubits were selected. | problem / warning | p31, p32 |
-| [S14 Gate named like a standard gate](rules/S14.md) | A gate of your own has a standard gate's name but does something else, so simulators and the transpiler run the standard gate instead. | problem | p33 |
+| [S14 Gate named like a standard gate](rules/S14.md) | A gate of your own has the name of a standard gate or a backend instruction but does something else, so simulators, backends and the transpiler run theirs instead. | problem / warning | p33, p34, p35 |
 
 ## P: What ran
 

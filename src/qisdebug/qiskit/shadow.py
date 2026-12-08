@@ -50,7 +50,7 @@ from ..core.adapter import (
 )
 from ..core.budget import Budget
 from ..core.model import Op
-from . import convert, equivalence, statevector
+from . import convert, equivalence, gate_names, statevector
 
 MAX_BINDINGS = 16
 CACHED_CIRCUITS = 32
@@ -790,95 +790,18 @@ def open_controls(circuit_b64: str) -> dict[int, OpenControl] | Skip:
     return found
 
 
-MAX_DEFINITION_DEPTH = 8
-
-
-class ShadowedGate(NamedTuple):
-    """A gate of the user's own named like a standard one, and the standard one it is taken for.
-
-    ``path`` names the gates whose definitions hold it, outermost first;
-    it is empty when the gate sits in the circuit itself.
-    """
-
-    name: str
-    standard: str
-    path: list[str]
-
-
-def _standard_operations() -> dict[str, Any]:
-    """Return Qiskit's standard operations by name, and ``barrier``, which backends also know."""
-    from qiskit.circuit import Barrier
-    from qiskit.circuit.library import get_standard_gate_name_mapping
-
-    return {**get_standard_gate_name_mapping(), "barrier": Barrier(1)}
-
-
-def _base_class(standard: Any) -> type:
-    """Return a standard operation's public class: ``HGate``, not the singleton behind it."""
-    return getattr(standard, "base_class", type(standard))
-
-
-def _unbound(operation: Any) -> bool:
-    """Return whether ``operation`` has parameters without values, so its matrix is unknown."""
-    from qiskit.circuit import ParameterExpression
-
-    return any(
-        isinstance(param, ParameterExpression) and param.parameters for param in operation.params
-    )
-
-
-def _acts_like(operation: Any, standard: Any) -> bool:
-    """Return whether ``operation`` does what the standard operation of its name does."""
-    from qiskit.circuit import Gate
-    from qiskit.quantum_info import Operator
-
-    if not isinstance(standard, Gate) or operation.num_qubits != standard.num_qubits:
-        return False
-    try:
-        same = _base_class(standard)(*operation.params)
-        return bool(Operator(operation).equiv(Operator(same)))
-    except Exception:  # params that do not fit the standard gate, or no matrix: it differs
-        return False
-
-
-def _shadowing(operation: Any, standards: dict[str, Any], depth: int) -> ShadowedGate | None:
-    """Return the first own gate named like a standard one, in ``operation`` or its definition."""
-    standard = standards.get(operation.name)
-    if standard is not None and isinstance(operation, _base_class(standard)):
-        return None
-    definition = operation.definition
-    if definition is None or _unbound(operation):
-        return None
-    if standard is not None and not _acts_like(operation, standard):
-        return ShadowedGate(operation.name, _base_class(standard).__name__, [])
-    if depth >= MAX_DEFINITION_DEPTH:
-        return None
-    for item in definition.data:
-        inner = _shadowing(item.operation, standards, depth + 1)
-        if inner is not None:
-            return inner._replace(path=[operation.name, *inner.path])
-    return None
-
-
 @_serialised
-def shadowed_gates(circuit_b64: str) -> dict[int, ShadowedGate] | Skip:
-    """Return, by position, the user's own gates named like a standard gate that do something else.
+def shadowed_gates(
+    circuit_b64: str, backend_names: frozenset[str] = frozenset()
+) -> dict[int, gate_names.ShadowedGate] | Skip:
+    """Return, by position, the user's own gates named like a known operation but acting otherwise.
 
-    Simulators and the transpiler know a standard gate by its name, so they
-    run the standard gate instead; a gate without a definition is taken to
-    mean the standard one. Definitions are searched, since unrolling one
-    reaches the same name.
+    See :func:`.gate_names.shadowed`.
     """
     circuit = _load(circuit_b64)
     if isinstance(circuit, Skip):
         return circuit
-    standards = _standard_operations()
-    found = {}
-    for position, item in enumerate(circuit.data):
-        shadowed = _shadowing(item.operation, standards, 0)
-        if shadowed is not None:
-            found[position] = shadowed
-    return found
+    return gate_names.shadowed(circuit, backend_names)
 
 
 @_serialised

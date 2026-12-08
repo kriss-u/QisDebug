@@ -33,7 +33,7 @@ Each pattern's `group` is the group of checks meant to catch it (see
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
 | `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, n01 |
-| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, n02, s01 |
+| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, p34, p35, n02, s01 |
 | `results` (C) | The user's own result lookups | p04, p22, p26, p29 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
 
@@ -130,6 +130,8 @@ pass.
 | p31 | `Pauli((z, x, phases))` given an array of phases (Qiskit #17212): only the first is read, so `-ZZ` becomes `ZZ` | S13 | problem |
 | p32 | `Pauli('-IZZ')[0:2]` meant as `-ZZ`: selecting qubits drops the sign | S13 | warning |
 | p33 | A Grover oracle for \|01⟩ built as a gate named `cz` (Qiskit #16938): transpiled for a device it runs as a CZ and finds `11` | S14 | problem |
+| p34 | A flip on \|00⟩ built as a gate named `mcx`: Aer runs its own multi-controlled X and reads `000` | S14 | problem |
+| p35 | A two-qubit RY layer named `ry`, bound in an Aer Sampler PUB: Aer runs one RY and reads `00` | S14 | problem |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
 | s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | S1 | problem |

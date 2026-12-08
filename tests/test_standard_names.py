@@ -13,7 +13,7 @@ from qiskit.circuit.library import HGate, MCXGate, PhaseGate, QFTGate, UnitaryGa
 from qiskit.providers.basic_provider import BasicSimulator
 
 from qisdebug.core.model import Finding, Run
-from qisdebug.qiskit import convert, shadow, statevector
+from qisdebug.qiskit import convert, gate_names, shadow, statevector
 
 
 def _named(name: str, width: int, *gates: tuple[str, list[int]]) -> QuantumCircuit:
@@ -24,7 +24,7 @@ def _named(name: str, width: int, *gates: tuple[str, list[int]]) -> QuantumCircu
     return circuit
 
 
-def _shadowed(circuit: QuantumCircuit) -> dict[int, shadow.ShadowedGate]:
+def _shadowed(circuit: QuantumCircuit) -> dict[int, gate_names.ShadowedGate]:
     """Return what :func:`shadow.shadowed_gates` finds in ``circuit``."""
     data = convert.qpy_b64(circuit)
     assert data is not None
@@ -42,7 +42,7 @@ def test_a_gate_named_h_that_flips_is_found() -> None:
     """Its definition is an X, not a Hadamard."""
     qc = QuantumCircuit(1)
     qc.append(_named("h", 1, ("x", [0])).to_gate(), [0])
-    assert _shadowed(qc) == {0: shadow.ShadowedGate("h", "HGate", [])}
+    assert _shadowed(qc) == {0: gate_names.ShadowedGate("h", "HGate", [])}
 
 
 def test_a_gate_named_like_a_standard_one_is_found_inside_a_definition() -> None:
@@ -52,7 +52,7 @@ def test_a_gate_named_like_a_standard_one_is_found_inside_a_definition() -> None
     outer.append(inner, [0])
     qc = QuantumCircuit(1)
     qc.append(outer.to_gate(), [0])
-    assert _shadowed(qc) == {0: shadow.ShadowedGate("h", "HGate", ["outer"])}
+    assert _shadowed(qc) == {0: gate_names.ShadowedGate("h", "HGate", ["outer"])}
 
 
 def test_an_instruction_named_reset_is_found() -> None:
@@ -137,3 +137,78 @@ def test_a_transpile_that_kept_the_definition_is_not_reported_by_p5() -> None:
         sim.run(transpile(qc, sim, optimization_level=2), shots=20, seed_simulator=1).result()
 
     assert not [f for f in record_and_analyze(body).findings if f.rule == "P5"]
+
+
+def test_a_gate_with_a_parameter_bound_at_run_time_is_compared_at_a_value() -> None:
+    """An own ``rz`` doing ``ry(t)`` differs for almost any t; one doing ``rz(t)`` does not."""
+    theta = Parameter("theta")
+    wrong = QuantumCircuit(1, name="rz")
+    wrong.ry(theta, 0)
+    right = QuantumCircuit(1, name="rz")
+    right.rz(theta, 0)
+    qc = QuantumCircuit(1)
+    qc.append(wrong.to_gate(), [0])
+    qc.append(right.to_gate(), [0])
+    assert _shadowed(qc) == {0: gate_names.ShadowedGate("rz", "RZGate", [])}
+
+
+def _with_backend_names(
+    circuit: QuantumCircuit, names: set[str]
+) -> dict[int, gate_names.ShadowedGate]:
+    """Return what :func:`shadow.shadowed_gates` finds when the backend knows ``names``."""
+    data = convert.qpy_b64(circuit)
+    assert data is not None
+    found = shadow.shadowed_gates(data, frozenset(names))
+    assert isinstance(found, dict)
+    return found
+
+
+def test_a_gate_named_like_a_backend_instruction_is_compared_with_it() -> None:
+    """An own ``mcx`` flipping on zeros differs from Aer's mcx; an own Toffoli named so does not."""
+    zeros = QuantumCircuit(3, name="mcx")
+    zeros.x([0, 1])
+    zeros.ccx(0, 1, 2)
+    zeros.x([0, 1])
+    toffoli = QuantumCircuit(3, name="mcx")
+    toffoli.ccx(0, 1, 2)
+    qc = QuantumCircuit(3)
+    qc.append(zeros.to_gate(), [0, 1, 2])
+    qc.append(toffoli.to_gate(), [0, 1, 2])
+    qc.append(MCXGate(2), [0, 1, 2])
+    assert _with_backend_names(qc, {"mcx"}) == {0: gate_names.ShadowedGate("mcx", "mcx", [])}
+    assert not _with_backend_names(qc, set())
+
+
+def test_a_backend_instruction_without_a_matrix_is_found_uncompared() -> None:
+    """``kraus`` has no matrix to compare with: the gate is reported as not compared."""
+    qc = QuantumCircuit(1)
+    qc.append(_named("kraus", 1, ("x", [0])).to_gate(), [0])
+    assert _with_backend_names(qc, {"kraus"}) == {
+        0: gate_names.ShadowedGate("kraus", "kraus", [], compared=False)
+    }
+
+
+def _aer_run(gate_name: str) -> Run:
+    """Record an X built as a gate named ``gate_name``, transpiled for Aer and run there."""
+    aer = pytest.importorskip("qiskit_aer")
+
+    def body() -> None:
+        qc = QuantumCircuit(1, 1)
+        qc.append(_named(gate_name, 1, ("x", [0])).to_gate(), [0])
+        qc.measure(0, 0)
+        sim = aer.AerSimulator(seed_simulator=1)
+        sim.run(transpile(qc, sim, optimization_level=1), shots=20).result()
+
+    return record_and_analyze(body)
+
+
+def test_a_name_aer_runs_silently_without_a_matrix_is_a_problem() -> None:
+    """Aer runs a gate named ``kraus`` as its own instruction."""
+    (finding,) = _s14(_aer_run("kraus"))
+    assert finding.severity == "problem" and "knows by name: it runs" in finding.message
+
+
+def test_another_name_the_backend_knows_is_a_warning() -> None:
+    """``cu2`` is an Aer instruction with no matrix to compare: the backend may run its own."""
+    (finding,) = _s14(_aer_run("cu2"))
+    assert finding.severity == "warning" and "may run" in finding.message

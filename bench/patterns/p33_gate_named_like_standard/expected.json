@@ -1,0 +1,30 @@
+{
+  "id": "p33",
+  "title": "An oracle gate named \"cz\" runs as a plain CZ on a device",
+  "group": "structure",
+  "symptom": "Buggy prints mostly '11': the transpiler put a CZ in place of the gate named cz; fixed prints mostly '01'.",
+  "requires": [
+    "aer"
+  ],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S14",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 13,
+        "line_contains": "grover.append(oracle.to_gate(), [0, 1])"
+      }
+    ],
+    "allow": [
+      "P5"
+    ]
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

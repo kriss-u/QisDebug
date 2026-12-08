@@ -35,6 +35,29 @@ Status words used below:
 Because Qiskit will not add the check, the trap stays in every version;
 qisdebug reports it as {ref}`rule-s13`.
 
+(issue-qiskit-16938)=
+## Qiskit #16938: a gate of your own named like a standard gate
+
+- **Source:** [Qiskit/qiskit#16938](https://github.com/Qiskit/qiskit/issues/16938),
+  closed: names that collide with built-in ones are not supported, and
+  much code depending on Qiskit assumes a name identifies the gate.
+- **Reported:** appending `Gate("store", 1, [])` raises `IndexError`,
+  because Qiskit takes any instruction named `store` for its `Store`.
+- **Verified** on Qiskit 2.6.2. The reported case is loud, but the same
+  assumption is silent for the standard gate names. A subcircuit named
+  `"h"` that applies X, made a gate with `to_gate()`, gives `1` under
+  `Statevector` and about 50/50 on `BasicSimulator` and Aer, which run a
+  Hadamard. Transpiling for a device puts the standard gate in its place;
+  transpiling for a simulator at level 2 or 3 happens to keep the
+  definition. Nothing warns.
+
+| Case | Status | Related |
+| --- | --- | --- |
+| `Gate("store", ...)` appended | loud | `IndexError` at the append |
+| A gate named `unitary` or `rz` without its parameters | loud | The simulator raises |
+| A gate of your own named like a standard gate (`h`, `cz`, `swap`, `reset`, `barrier`, ...) that does something else | covered | {ref}`rule-s14`, pattern p33. Also shows as {ref}`rule-p5` after a transpile and {ref}`rule-p3` on an ideal simulator, without naming the cause |
+| qisdebug's own simulator ran such a gate as the standard one when it used Aer | fixed | P5 reported a correct transpile as wrong; the simulator now runs your gates by their definitions |
+
 (pauli-conventions)=
 ## `Pauli` conventions that lead to silent mistakes
 

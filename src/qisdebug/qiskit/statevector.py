@@ -75,11 +75,20 @@ def _aer() -> tuple[Any, frozenset[str]]:
     return simulator, frozenset(target.operation_names if target is not None else ())
 
 
+def _user_defined(operation: Any) -> bool:
+    """Return whether ``operation`` is a plain gate or instruction built from a definition."""
+    from qiskit import circuit
+
+    return type(operation) in (circuit.Gate, circuit.Instruction)
+
+
 def _run_with_aer(state: Amplitudes, gates: list[Gate], width: int) -> Amplitudes:
     """Run ``gates`` from ``state`` in one Aer job and return the final state.
 
     Aer runs only the instructions it knows; any other (a library gate such
-    as ``QFTGate``, a subcircuit made a gate) goes as its matrix.
+    as ``QFTGate``, a subcircuit made a gate) goes as its matrix. Aer knows
+    instructions by name, so a subcircuit made a gate and named ``"cz"``
+    goes as its matrix too, or Aer would run a CZ in its place.
     """
     from qiskit import QuantumCircuit
     from qiskit.circuit.library import UnitaryGate
@@ -89,7 +98,7 @@ def _run_with_aer(state: Amplitudes, gates: list[Gate], width: int) -> Amplitude
     circuit = QuantumCircuit(width)
     circuit.append(SetStatevector(state), circuit.qubits)
     for operation, qubits in gates:
-        if operation.name not in known:
+        if operation.name not in known or _user_defined(operation):
             operation = UnitaryGate(matrix_of(operation), check_input=False)
         circuit.append(operation, qubits)
     circuit.append(SaveStatevector(width), circuit.qubits)

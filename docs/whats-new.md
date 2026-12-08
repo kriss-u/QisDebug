@@ -43,6 +43,15 @@
   (pattern p32, a warning). Each was silent; S13 needs the new `operators`
   hook layer on `Pauli`. Real reports like these are now collected in
   {doc}`real-world`, and every rule has its own page.
+- **S14 finds a gate of your own named like a standard gate.** A
+  subcircuit named `"cz"` and made a gate with `to_gate()` runs as a plain
+  CZ on simulators and devices, whatever it holds, while `Statevector`
+  follows its definition; Qiskit does not warn (Qiskit #16938, pattern
+  p33). The finding is placed where the gate was added.
+- **P5 no longer reports a correct transpile of such a gate.** qisdebug's
+  own simulator handed Aer any gate whose name Aer knows, so it ran a gate
+  of yours named `cz` as a CZ too. It now runs your gates by their
+  definitions.
 - **P2 no longer reports gates an Aer simulator runs.** A noise model
   narrows `AerSimulator`'s target to the noise model's gates, yet it runs
   every gate its method supports; P2 called an `x` gate unsupported there.

@@ -61,6 +61,61 @@ qisdebug reports it as {ref}`rule-s13`.
 | A gate with no definition named like a standard one (`Gate("cx", 2, [])`) | not a bug | It runs as the standard gate everywhere, the only thing it can mean |
 | qisdebug's own simulator ran such a gate as the standard one when it used Aer | fixed | P5 reported a correct transpile as wrong; the simulator now runs your gates by their definitions |
 
+(issue-qiskit-17547)=
+## Qiskit #17547: `ParameterExpression` equality and comparing objects
+
+- **Source:** [Qiskit/qiskit#17547](https://github.com/Qiskit/qiskit/issues/17547),
+  fixed by [Qiskit/qiskit#17592](https://github.com/Qiskit/qiskit/pull/17592):
+  equality stopped comparing an expression's parameters in the move to
+  Rust, so `p1 * 0 == p2 * 0` is True in 2.6 and was False in 1.4.
+- **Verified** on Qiskit 2.6.2: True, with equal hashes. The two values are
+  both 0, so no result changes; the trap is code that assumes equal
+  expressions take the same parameters when bound.
+- **The wider question**, how `==` behaves on the objects people compare,
+  checked on Qiskit 2.6.2:
+
+| Case | Status | Related |
+| --- | --- | --- |
+| `p1 * 0 == p2 * 0` | out of reach | `ParameterExpression` is compiled code qisdebug cannot observe; fixed upstream |
+| `Statevector` or `Operator` `==` on objects equal up to a global phase: False | covered | {ref}`rule-c4`, pattern p36. `Operator(transpiled) == Operator(qc)` is often False for a correct transpile, which may change the global phase |
+| `SparsePauliOp` `==` with terms in another order or not simplified: False | covered | {ref}`rule-c4` |
+| `Parameter("theta") == Parameter("theta")`: False | loud | They are different parameters; binding the wrong one raises `CircuitError` |
+| `QuantumCircuit` `==` compares structure | out of reach | Meant: `h; h` and an empty circuit differ as circuits |
+| `DensityMatrix` `==` | not a bug | A density matrix has no global phase |
+
+(issue-qiskit-14387)=
+## Qiskit #14387: a standard gate renamed with `gate.name = ...`
+
+- **Source:** [Qiskit/qiskit#14387](https://github.com/Qiskit/qiskit/issues/14387),
+  closed: `Instruction.name` should not be written after construction.
+- **Reported:** `qc.copy()` drops the new name of a renamed `RZGate`.
+- **Verified** on Qiskit 2.6.2. `RZGate(0.3)` renamed loses the name as
+  soon as it is appended; `XGate()` cannot be renamed (it raises) but
+  `XGate().to_mutable()` can, and keeps the name until a copy, transpile or
+  QPY. Noise attached to the new name then never applies, silently: an X
+  renamed `slow_x` with depolarizing noise reads `1` in every shot.
+
+| Case | Status | Related |
+| --- | --- | --- |
+| A standard gate renamed | covered | {ref}`rule-s15`, pattern p37 |
+| Noise attached to the new name never applies | covered | {ref}`rule-p9` already reported it at the run line, without the cause |
+
+(issue-qiskit-15461)=
+## Qiskit #15461: a `Layout` built from a dictionary has no registers
+
+- **Source:** [Qiskit/qiskit#15461](https://github.com/Qiskit/qiskit/issues/15461),
+  closed as intended: a layout can hold some bits of a register, so
+  `Layout({...})` does not add the registers, and `get_registers()` is
+  empty.
+- **Verified** on Qiskit 2.6.2: `transpile(..., initial_layout=Layout({...}))`
+  gives the same circuit and layout as the same layout with
+  `add_register` called, so the difference does not reach a run through
+  Qiskit's own transpiler.
+
+| Case | Status | Related |
+| --- | --- | --- |
+| `get_registers()` empty for a dictionary layout | out of reach | Only a pass or a backend plugin that reads the registers is affected, and qisdebug does not record layouts given to them |
+
 (pauli-conventions)=
 ## `Pauli` conventions that lead to silent mistakes
 

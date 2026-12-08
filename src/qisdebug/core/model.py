@@ -52,6 +52,8 @@ ParamValue = float | str
 OpOrigin = Literal["append", "compose", "derived"]
 AssertionKind = Literal["state", "distribution", "equivalent"]
 PauliNoteKind = Literal["phase", "selection"]
+ComparedKind = Literal["Operator", "Statevector", "SparsePauliOp"]
+ComparisonReason = Literal["global_phase", "terms"]
 
 
 class _Model(BaseModel):
@@ -338,6 +340,28 @@ class PauliNote(_Model):
     size: int = 0
 
 
+class ComparisonNote(_Model):
+    """A ``==`` in the user's code that found two equivalent quantum objects different.
+
+    ``global_phase``: they are equal up to a global phase, ``phase``
+    radians. ``terms``: they are the same operator with terms in another
+    order or not simplified.
+    """
+
+    kind: ComparedKind
+    at: SourceLoc
+    reason: ComparisonReason
+    phase: float | None = None
+
+
+class RenameNote(_Model):
+    """A standard gate the user's code renamed after building it (``gate.name = ...``)."""
+
+    at: SourceLoc
+    standard: str
+    name: str
+
+
 class Use(_Model):
     """A circuit the user's code handed on, other than to run or transpile it.
 
@@ -468,6 +492,8 @@ class Run(_Model):
     state_reads: list[StateRead] = Field(default_factory=list)
     uses: list[Use] = Field(default_factory=list)
     paulis: list[PauliNote] = Field(default_factory=list)
+    comparisons: list[ComparisonNote] = Field(default_factory=list)
+    renames: list[RenameNote] = Field(default_factory=list)
     assertions: list[Assertion] = Field(default_factory=list)
     ignores: list[IgnoreComment] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)

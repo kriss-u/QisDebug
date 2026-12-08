@@ -53,6 +53,7 @@ Every view lists findings and coverage under these group names:
 | [S12 Original qubit number on a transpiled circuit](rules/S12.md) | An instruction added to a transpiled circuit names a qubit by your circuit's number, but transpiling moved that qubit to another one. | problem / warning | p30 |
 | [S13 Pauli phase lost](rules/S13.md) | A Pauli operator's phase was given as an array or a fraction, or dropped when its qubits were selected. | problem / warning | p31, p32 |
 | [S14 Gate named like a standard gate](rules/S14.md) | A gate of your own has the name of a standard gate or a backend instruction but does something else, so simulators, backends and the transpiler run theirs instead. | problem / warning | p33, p34, p35 |
+| [S15 Standard gate renamed](rules/S15.md) | A standard gate was renamed after it was built; a copy, a transpile or QPY gives it back its standard name. | warning | p37 |
 
 ## P: What ran
 
@@ -75,6 +76,7 @@ Every view lists findings and coverage under these group names:
 | [C1 Bit order in a counts lookup](rules/C1.md) | Your code read a counts key whose bits look reversed. Qiskit's count keys are little-endian, read right to left: the rightmost character is classical bit 0. | warning | p04 |
 | [C2 Statevector read after a measurement](rules/C2.md) | Your code read get_statevector() from a circuit that measures, so the state is one random outcome's collapse, not the superposition before the measurements. | warning | p22 |
 | [C3 Counts key no outcome can have](rules/C3.md) | Your code read a counts key whose width or spaces no key of the result has, so it reads 0 whatever the circuit does. | problem | p26, p29 |
+| [C4 Exact comparison of equivalent objects](rules/C4.md) | `==` found two Operators, Statevectors or SparsePauliOps different, though they are equal up to a global phase or the order of their terms. | warning | p36 |
 
 ## E: Your expectations
 
@@ -173,6 +175,7 @@ rules/S11
 rules/S12
 rules/S13
 rules/S14
+rules/S15
 rules/P1
 rules/P2
 rules/P3
@@ -185,6 +188,7 @@ rules/P9
 rules/C1
 rules/C2
 rules/C3
+rules/C4
 rules/E1
 rules/E2
 ```

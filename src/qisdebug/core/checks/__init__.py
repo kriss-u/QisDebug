@@ -50,11 +50,12 @@ __all__ = [
 
 def core_checks() -> list[tuple[str, Check]]:
     """Return the SDK-neutral checks, as ``(rule id, check)`` pairs."""
-    from . import baseline, expectations, paulis, pipeline, reads, structure
+    from . import baseline, expectations, objects, paulis, pipeline, reads, structure
 
     return [
         *structure.CHECKS,
         *paulis.CHECKS,
+        *objects.CHECKS,
         *pipeline.CHECKS,
         *reads.CHECKS,
         *expectations.CHECKS,

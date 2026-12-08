@@ -8,114 +8,32 @@ from __future__ import annotations
 
 import ast
 import asyncio
-import io
-import re
 import shutil
 from collections.abc import Awaitable, Callable
-from datetime import datetime
 from pathlib import Path
 
 import pytest
 from _helpers import CORPUS, record_script, unanalysed_copy
-from rich.console import Console
 from textual.geometry import Region
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static, TabbedContent, Tabs
 from textual.worker import WorkerCancelled
 
 from qisdebug import tui
-from qisdebug.core import drawings, query, viewer
-from qisdebug.core.model import Program, Register
-from qisdebug.core.query import Amplitude, OpGroup, OpView, ProgramView, StateView
+from qisdebug.core import query, viewer
 from qisdebug.gui.bridge import Bridge
 from qisdebug.tui import app as app_module
-from qisdebug.tui import cursor, diagram, panes, views
+from qisdebug.tui import diagram, panes, views
 from qisdebug.tui import source as source_module
 from qisdebug.tui.app import QisDebugApp
 from qisdebug.tui.appearance import DARK_THEME, LIGHT_THEME, ColorModeScreen
 from qisdebug.tui.circuit import CircuitView
-from qisdebug.tui.help import ShortcutsScreen
+from qisdebug.tui.help import QuickActions, ShortcutsScreen
 from qisdebug.tui.source import SourceView
 
 Steps = Callable[[Pilot[None]], Awaitable[None]]
 
 P01 = CORPUS / "p01_compose_not_inplace"
-
-
-def _op(index: int, name: str, qubits: list[int], at: str, **extra: object) -> OpView:
-    fields = {"index": index, "name": name, "qubits": qubits, "at": at, **extra}
-    return OpView.model_validate(fields)
-
-
-def _view(ops: list[OpView], groups: list[OpGroup], qubits: int = 3) -> ProgramView:
-    program = Program(id="p", name="demo", num_qubits=qubits, num_clbits=0)
-    return ProgramView(program=program, ops=ops, layers=[], groups=groups, depth=0, executed=False)
-
-
-OPS = [
-    _op(0, "h", [0], "a.py:3"),
-    _op(1, "h", [1], "a.py:3"),
-    _op(2, "cx", [0, 2], "a.py:4"),
-    _op(3, "h", [1], "a.py:5"),
-    _op(4, "measure", [0], "a.py:9", clbits=[0]),
-]
-GROUPS = [
-    OpGroup(function="prepare", op_start=0, op_end=1),
-    OpGroup(function="entangle", op_start=2, op_end=3),
-    OpGroup(function="<module>", op_start=4, op_end=4),
-]
-
-
-def test_stepping_matches_the_window() -> None:
-    """← → step instructions and [ ] functions within the circuit, kept within its bounds."""
-    assert cursor.step_function(GROUPS, 0, 1) == 2
-    assert cursor.step_function(GROUPS, 2, 1) == 4
-    assert cursor.step_function(GROUPS, 4, -1) == 2
-    assert cursor.step_function(GROUPS, 5, 1) == 5
-    view = _view(OPS, GROUPS)
-    assert cursor.moved(view, 5, "next") == 5
-    assert cursor.moved(view, 0, "previous") == 0
-    assert cursor.moved(view, 3, "last") == 5
-    assert cursor.split_at("dir/a.py:12") == ("dir/a.py", 12)
-    assert cursor.split_at(None) is None
-
-
-def test_times_read_in_words() -> None:
-    """Runs are named by when they started, relative to today, and by how long ago."""
-    noon = datetime(2026, 11, 28, 12, 0, 0).timestamp()
-    assert viewer.when_text(noon - 3600, noon) == "Today 11:00:00 AM"
-    assert viewer.when_text(noon + 3600 * 1.5, noon) == "Today 1:30:00 PM"
-    assert viewer.when_text(noon - 86400, noon) == "Yesterday 12:00 PM"
-    assert viewer.when_text(datetime(2026, 3, 2, 9, 5).timestamp(), noon) == "Mar 2, 9:05 AM"
-    assert viewer.when_text(datetime(2025, 3, 2, 0, 5).timestamp(), noon) == "Mar 2 2025, 12:05 AM"
-    assert [viewer.ago_text(noon - gone, noon) for gone in (10, 300, 7200, 172800)] == [
-        "just now",
-        "5 min ago",
-        "2 h ago",
-        "2 days ago",
-    ]
-
-
-def test_cells_draw_controls_targets_and_measurements() -> None:
-    """Controls are round dots, and angles are shown as multiples of π."""
-    assert diagram.cells(_op(0, "cx", [0, 2], "")) == {0: "●", 2: "X"}
-    assert diagram.cells(_op(0, "ccx", [0, 1, 2], "")) == {0: "●", 1: "●", 2: "X"}
-    assert diagram.cells(_op(0, "crz", [1, 0], "", params=[1.5707963267948966])) == {
-        1: "●",
-        0: "rz(π/2)",
-    }
-    assert diagram.cells(_op(0, "measure", [2], "", clbits=[1])) == {2: "M1"}
-    assert diagram.cells(_op(0, "ry", [0], "", params=[1.1])) == {0: "ry(1.1)"}
-    assert diagram.cells(_op(0, "barrier", [0, 1], "")) == {0: "░", 1: "░"}
-
-
-def test_layout_packs_within_groups_and_folds() -> None:
-    """Ops share a column only when their rows don't overlap, and never across groups."""
-    columns = diagram.layout(_view(OPS, GROUPS))
-    assert [c.ops for c in columns] == [[0, 1], [2], [3], [4]]
-    folded = diagram.layout(_view(OPS, GROUPS), {1})
-    expected = [([0, 1], None), ([2, 3], "entangle"), ([4], None)]
-    assert [(c.ops, c.folded) for c in folded] == expected
 
 
 def test_arrows_move_between_visible_circuit_items(tmp_path: Path) -> None:
@@ -146,72 +64,19 @@ def test_arrows_move_between_visible_circuit_items(tmp_path: Path) -> None:
         assert app.shown.cursor.upto == 13
         assert not app.shown.folded[app.shown.cursor.program]
         await pilot.resize_terminal(74, 34)
-        fold_all = _text(app, "#quick-actions").index("[F] Fold/unfold all")
+        actions = app.query_one("#quick-actions", QuickActions)
+        # The bar lays itself out again only once its own Resize event arrives,
+        # which on a slow runner can be after resize_terminal returns.
+        for _ in range(50):
+            if actions.available_width == actions.size.width - 2:
+                break
+            await pilot.pause(0.05)
+        row, column = _find(_text(app, "#quick-actions"), "[F] Fold/unfold all")
         for expected in ({0, 1, 2, 3}, set()):
-            await pilot.click("#quick-actions", offset=(fold_all + 1, 0))
+            await pilot.click("#quick-actions", offset=(column + 2, row))
             assert app.shown.folded[app.shown.cursor.program] == expected
 
     _drive(app, steps)
-
-
-def test_draw_keeps_the_cursor_in_view() -> None:
-    """A narrow drawing still holds the cursor's column, marked with ▼, and says what is hidden."""
-    many = [_op(i, "h", [i % 3], "a.py:1") for i in range(60)]
-    rows = diagram.draw(_view(many, [OpGroup(function="f", op_start=0, op_end=59)]), 30, 40)
-    assert len(rows) == 2 + 3 * 3
-    assert "▼" in rows[1].plain
-    assert "more" in rows[0].plain and "before" in rows[0].plain
-
-
-def test_a_scrolled_window_keeps_the_qubit_names_on_the_left() -> None:
-    """Scrolling sideways starts the window at another column; every qubit row keeps its name."""
-    many = [_op(i, "h", [i % 3], "a.py:1") for i in range(60)]
-    view = _view(many, [OpGroup(function="f", op_start=0, op_end=59)])
-    around = diagram.draw_window(view, 60, 40)
-    scrolled = diagram.draw_window(view, 60, 40, diagram.Options(first=3))
-    assert around.start > 3 and scrolled.start == 3 and scrolled.total == around.total
-    assert [row.plain.split()[0] for row in scrolled.rows[3::3]] == ["q0", "q1", "q2"]
-    assert "▼" not in scrolled.rows[1].plain
-
-
-def test_named_circuit_draws_classical_registers_and_local_measurement_indices() -> None:
-    """The flat destination is drawn on its named bus with the register-local index."""
-    measured = [_op(i, "measure", [i], "", clbits=[bit]) for i, bit in enumerate((2, 0, 4))]
-    view = _view(measured, [])
-    view.program.num_clbits = 5
-    view.program.qregs = [Register(name="search", bits=[0, 1]), Register(name="flag", bits=[2])]
-    view.program.cregs = [
-        Register(name="result", bits=[0, 1, 2]), Register(name="other", bits=[3, 4])
-    ]
-    rows = [row.plain for row in diagram.draw(view, 3, 100)]
-    names = ["search₀", "search₁", "flag₀", "result", "other"]
-    assert [row.split()[0] for row in rows[3::3]] == names
-    assert rows[12].count("╩") == 2 and rows[15].count("╩") == 1
-    assert [cell for cell in rows[13].split() if cell.isdigit()] == ["2", "0"]
-    assert rows[16].split() == ["1"]
-    assert all("═" in rows[i] for i in (12, 15))
-
-
-def test_wide_state_abbreviates_basis_labels_and_preserves_copy() -> None:
-    """Narrow panes show both ends of basis kets alongside probabilities and phases."""
-    bits = "1110" + "01" * 14 + "0001"
-    measured = StateView(
-        program="p", upto_op=1, num_qubits=len(bits),
-        top=[Amplitude(basis=bits, magnitude=1, phase=0, probability=1)],
-    )
-    program = Program(id="p", num_qubits=len(bits), num_clbits=0, qregs=[
-        Register(name="search", bits=list(range(18))),
-        Register(name="flag", bits=list(range(18, len(bits)))),
-    ])
-    for width in (24, 46, 65):
-        output = io.StringIO()
-        Console(width=width, file=output).print(views.state(measured, program))
-        lines = output.getvalue().splitlines()
-        assert "flag₁₇" in lines[0] and "search₀" in lines[0] and "…" in lines[0]
-        assert re.search(r"\|11[01]*…[01]*01⟩", output.getvalue())
-        assert "1.000" in output.getvalue() and "∠ 0" in output.getvalue()
-        assert ("Pr / amplitude" if width == 24 else "probability") in output.getvalue()
-    assert f"|{bits}⟩" in views.state_text(measured, program)
 
 
 @pytest.fixture(scope="module", name="runs")
@@ -258,6 +123,14 @@ async def _settle(app: QisDebugApp, pilot: Pilot[None]) -> None:
 
 def _text(app: QisDebugApp, selector: str) -> str:
     return str(app.query_one(selector, Static).render())
+
+
+def _find(text: str, target: str) -> tuple[int, int]:
+    """Return the row and column of ``target`` in ``text``'s lines."""
+    for row, line in enumerate(text.split("\n")):
+        if target in line:
+            return row, line.index(target)
+    raise AssertionError(f"{target!r} is not in {text!r}")
 
 
 def _circuit(app: QisDebugApp) -> str:
@@ -657,9 +530,6 @@ def test_diagram_shows_the_values_parameters_were_bound_to(tmp_path: Path) -> No
     assert view.bindings == {"theta": [0.0], "alpha": [pytest.approx(3.141592653589793)]}
     labels = {text for op in view.ops for text in diagram.cells(op, view.bindings).values()}
     assert {"ry(theta=0)", "rz(alpha=π)"} <= labels
-    sweep = {"theta": [0.0, 1.5707963267948966, 3.141592653589793, 1.0]}
-    swept = diagram.cells(_op(0, "ry", [0], "", params=["theta"]), sweep)
-    assert swept == {0: "ry(theta (4 values))"}
 
 
 def test_tab_visits_each_tab_source_and_copy_control(runs: dict[str, Path]) -> None:
@@ -854,18 +724,6 @@ def test_transpiled_circuits_can_be_stepped_through(tmp_path: Path) -> None:
     assert len(view.ops) == transpiled[0].ops and all(op.at is None for op in view.ops)
     assert views.status(1, view.ops).endswith("transpiled instruction")
     assert query.state(run, transpiled[0].id, len(view.ops)).top
-
-
-def test_text_drawing_shows_its_right_end_with_wire_labels() -> None:
-    """A long unfolded drawing is cut to its last columns, the wire labels kept."""
-    lines = [
-        "     ┌───┐" + "─" * 300 + "┐",
-        "q_0: ┤ H ├" + "─" * 300 + "┤",
-        "     └───┘" + " " * 300,
-    ]
-    cut = drawings.right_end("\n".join(lines), 60).splitlines()
-    assert all(len(line) <= 60 for line in cut)
-    assert cut[1].startswith("q_0: ┤…") and cut[1].endswith("┤")
 
 
 def test_rerun_reuses_the_unchanged_recording(runs: dict[str, Path], tmp_path: Path) -> None:

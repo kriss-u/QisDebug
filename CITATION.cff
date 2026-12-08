@@ -37,5 +37,5 @@ keywords:
   - dynamic analysis
   - transpiler verification
   - regression testing
-version: 1.6.0
-date-released: "2026-12-05"
+version: 1.7.0
+date-released: "2026-12-08"

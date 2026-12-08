@@ -6,6 +6,97 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.7.0 (2026-12-08)
+
+### Bug Fixes
+
+- Show a transpiled circuit whole when the program added instructions to it
+  ([`50f16fc`](https://github.com/kriss-u/QisDebug/commit/50f16fcd5bb3ac209c8883e5e2551ef0ea27b02c))
+
+### Chores
+
+- Clear lint findings, scope pyright, refresh the Bugs4Q table
+  ([`d170e4e`](https://github.com/kriss-u/QisDebug/commit/d170e4e2af998f67b49521197c17022a6870e3e5))
+
+### Continuous Integration
+
+- Let the release's test job grant pull-requests: read to test.yml
+  ([`0156b06`](https://github.com/kriss-u/QisDebug/commit/0156b06c323cb04bfd651b43bd575c5cff4459fd))
+
+- Run the tests in a release, not only on pull requests
+  ([`39ffc9f`](https://github.com/kriss-u/QisDebug/commit/39ffc9f2bd8657a04bf12f8f389a25bfc15e640f))
+
+- Speed up tests and require approval for PR checks
+  ([#9](https://github.com/kriss-u/QisDebug/pull/9),
+  [`946578b`](https://github.com/kriss-u/QisDebug/commit/946578be47ee9dd7f4f87ece7e825def6fcadcec))
+
+### Documentation
+
+- Add a How it works section with an architecture diagram to the README
+  ([`ea736ee`](https://github.com/kriss-u/QisDebug/commit/ea736eebdf29eca024c5209ad4a4cc0c87a5a132))
+
+- Colour the architecture diagram with the Himalayan Rhododendron palette
+  ([`bde1fae`](https://github.com/kriss-u/QisDebug/commit/bde1fae2c23bbe6f8ea13668b6286498c84900d1))
+
+- Give every rule its own page and record real-world issues
+  ([`c4c8aa4`](https://github.com/kriss-u/QisDebug/commit/c4c8aa4f7983ebf186585753aa59ba447abe98d7))
+
+- Publish documentation only for stable releases [skip ci]
+  ([`e30d062`](https://github.com/kriss-u/QisDebug/commit/e30d062563ff50cb5da2ac4a958ee78d0580e9b4))
+
+- Render the architecture diagram to SVG for the README and the user guide
+  ([`8e3faed`](https://github.com/kriss-u/QisDebug/commit/8e3faed82cce2022eae1be1657e4e7e0cf17e687))
+
+- Restyle the architecture diagram with flat colours per stage and sentence labels
+  ([`679e60d`](https://github.com/kriss-u/QisDebug/commit/679e60d3784f541c3a59402c6f9bbe8da18f548a))
+
+- Simplify the architecture diagram and the How it works section
+  ([`625f49c`](https://github.com/kriss-u/QisDebug/commit/625f49c8e93cec09a15649159ade754173772009))
+
+- Square boxes and transparent labels beside the lines in the architecture diagram
+  ([`14f6f86`](https://github.com/kriss-u/QisDebug/commit/14f6f86a96f2e009611c1bdf50f5490ea5d4d2d9))
+
+### Features
+
+- Bound checks to the SDK versions they work on, and fix S10 before Qiskit 2.6
+  ([`8f21b0d`](https://github.com/kriss-u/QisDebug/commit/8f21b0d8746ba66b83811f1b13be8ce321f29dd4))
+
+- C3 also reports a counts key that needs a bit nothing measures into
+  ([`3d821cf`](https://github.com/kriss-u/QisDebug/commit/3d821cf96654470c30afb3260991f3c5c3cf8789))
+
+- C3 reports a counts key no outcome can have, S11 a ctrl_state read the wrong way
+  ([`b1b551b`](https://github.com/kriss-u/QisDebug/commit/b1b551b2a2a686d837f5bc4c4d7453ac4ac2f7e2))
+
+- C4 reports == calling equivalent objects different, S15 renamed gates
+  ([`9af0187`](https://github.com/kriss-u/QisDebug/commit/9af018744d30df3f7b13a82273126e6547d22c2f))
+
+- P7 reports classical bits nothing measured in a sampled circuit
+  ([`eb27ce6`](https://github.com/kriss-u/QisDebug/commit/eb27ce645c3ba14132af1922cfd7b34f6f0b87d0))
+
+- P8 reports measurements in an Estimator circuit, P9 noise on gates that never ran
+  ([`d732ef8`](https://github.com/kriss-u/QisDebug/commit/d732ef87e788d6dd6327368cc15bca44edf71323))
+
+- S12 reports original qubit numbers used on a transpiled circuit
+  ([`dddfee3`](https://github.com/kriss-u/QisDebug/commit/dddfee3928cbd0ed2c7963840271f8552a8ec0a2))
+
+- S13 reports a Pauli phase that was lost
+  ([`a81998a`](https://github.com/kriss-u/QisDebug/commit/a81998a592deb4e03eaf93a2b2468781d75a3a85))
+
+- S14 also covers backend instruction names and run-time parameters
+  ([`8798517`](https://github.com/kriss-u/QisDebug/commit/8798517763a2f03d60d39f748514626b68d1f207))
+
+- S14 reports a gate of your own named like a standard gate
+  ([`e1151bd`](https://github.com/kriss-u/QisDebug/commit/e1151bd1f8190e170383a57574f7d9dc0e195ba5))
+
+- S6 reports PUB parameter values given as a list out of creation order
+  ([`386faf7`](https://github.com/kriss-u/QisDebug/commit/386faf760149631d164aa45d1aa6c6815faf60b7))
+
+### Testing
+
+- Wait for the quick actions to lay out after a resize before clicking them
+  ([`d02bd3e`](https://github.com/kriss-u/QisDebug/commit/d02bd3e4e3278a9a5bf500fe8da58d2306cef62a))
+
+
 ## v1.6.0 (2026-12-05)
 
 ### Features

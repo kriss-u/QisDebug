@@ -32,7 +32,7 @@ SUFFIX = ".qdrun"
 # ``ignored``, so schema 2 to 4 files read as they are; schema 1 is upgraded
 # by _upgrade_schema_1. Schema 8 only added the optional ``Register.ancilla``,
 # ``Backend.noise_gates``, ``ExecItem.positional_binding`` and
-# ``parameter_order``, and ``paulis``.
+# ``parameter_order``, and ``paulis``, ``comparisons`` and ``renames``.
 READABLE_SCHEMAS = frozenset({1, 2, 3, 4, 5, 6, 7, SCHEMA_VERSION})
 SCHEMA_1_RULES = {
     "R1": "S1", "R2": "S2", "R3": "S3", "R4": "S4", "R5": "S5", "R6": "S6", "R7": "S7",

@@ -7,6 +7,7 @@ by a failed restore does nothing but call the original.
 
 from __future__ import annotations
 
+import inspect
 import os
 import threading
 from dataclasses import dataclass, field
@@ -163,6 +164,13 @@ class HookContext:
         )
         self.record_instructions(child, child_id, 0, site, "derived")
         return child_id
+
+
+def wrapper_caller() -> FrameType | None:
+    """Return the frame that called the wrapper that called this: the code a hook observes."""
+    here = inspect.currentframe()
+    wrapper = here.f_back if here is not None else None
+    return wrapper.f_back if wrapper is not None else None
 
 
 CONTEXT: HookContext | None = None

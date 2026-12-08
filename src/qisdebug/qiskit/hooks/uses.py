@@ -12,7 +12,6 @@ when the call came from user code; S1 then does not call the circuit unused.
 from __future__ import annotations
 
 import functools
-import inspect
 from collections.abc import Callable
 from types import FrameType
 from typing import Any
@@ -20,7 +19,7 @@ from typing import Any
 from ...core import patches
 from ...core.model import Use
 from .. import convert
-from . import QISDEBUG_DIR, HookContext, Reentry, active
+from . import QISDEBUG_DIR, HookContext, Reentry, active, wrapper_caller
 
 
 def install(circuit_cls: Any, clifford_cls: Any) -> tuple[bool, list[str]]:
@@ -40,7 +39,7 @@ def _converting_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
         context = active()
         if context is None:
             return original(self, *args, **kwargs)
-        _record(context, self, _caller(), original.__name__)
+        _record(context, self, wrapper_caller(), original.__name__)
         with Reentry():
             return original(self, *args, **kwargs)
 
@@ -54,18 +53,11 @@ def _clifford_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
         if context is None:
             original(self, data, *args, **kwargs)
             return
-        _record(context, data, _caller(), "Clifford")
+        _record(context, data, wrapper_caller(), "Clifford")
         with Reentry():
             original(self, data, *args, **kwargs)
 
     return init
-
-
-def _caller() -> FrameType | None:
-    """Return the frame that called the wrapper that called this."""
-    here = inspect.currentframe()
-    wrapper = here.f_back if here is not None else None
-    return wrapper.f_back if wrapper is not None else None
 
 
 def _record(context: HookContext, circuit: Any, frame: FrameType | None, default: str) -> None:

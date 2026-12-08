@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 
 from .model import (
     Assertion,
+    ComparisonNote,
     Coverage,
     Execution,
     HookError,
@@ -33,6 +34,7 @@ from .model import (
     Program,
     ProgramSpec,
     Read,
+    RenameNote,
     Run,
     SourceLoc,
     StateRead,
@@ -42,7 +44,17 @@ from .model import (
 
 MAX_HOOK_ERRORS = 50
 
-Observed = Read | StateRead | Use | Assertion | PauliNote
+Observed = Read | StateRead | Use | Assertion | PauliNote | ComparisonNote | RenameNote
+# Each observed record's list in _Observed and the kind subscribers are told.
+FILED: dict[type, tuple[str, str]] = {
+    Read: ("reads", "read"),
+    StateRead: ("state_reads", "read"),
+    Use: ("uses", "use"),
+    Assertion: ("assertions", "assertion"),
+    PauliNote: ("paulis", "pauli"),
+    ComparisonNote: ("comparisons", "comparison"),
+    RenameNote: ("renames", "rename"),
+}
 
 
 def new_id() -> str:
@@ -89,25 +101,14 @@ class _Observed:
     uses: list[Use] = field(default_factory=list)
     assertions: list[Assertion] = field(default_factory=list)
     paulis: list[PauliNote] = field(default_factory=list)
+    comparisons: list[ComparisonNote] = field(default_factory=list)
+    renames: list[RenameNote] = field(default_factory=list)
 
     def add(self, record: Observed) -> str:
         """File ``record`` in its list and return its kind, for subscribers."""
-        match record:
-            case Read():
-                self.reads.append(record)
-                return "read"
-            case StateRead():
-                self.state_reads.append(record)
-                return "read"
-            case Use():
-                self.uses.append(record)
-                return "use"
-            case Assertion():
-                self.assertions.append(record)
-                return "assertion"
-            case PauliNote():
-                self.paulis.append(record)
-                return "pauli"
+        attribute, kind = FILED[type(record)]
+        getattr(self, attribute).append(record)
+        return kind
 
 
 @dataclass
@@ -260,7 +261,9 @@ class Recorder:
 
         That is a counts key or statevector it read from a result, a circuit
         it handed on (``Statevector(qc)``), an expectation from an
-        ``assert_*`` call, or a Pauli whose phase may not be the one it meant.
+        ``assert_*`` call, a Pauli whose phase may not be the one it meant, a
+        ``==`` that called equivalent objects different, or a standard gate
+        it renamed.
         """
         with self._lock:
             kind = self._state.observed.add(record)
@@ -332,6 +335,8 @@ class Recorder:
                 state_reads=list(state.observed.state_reads),
                 uses=list(state.observed.uses),
                 paulis=list(state.observed.paulis),
+                comparisons=list(state.observed.comparisons),
+                renames=list(state.observed.renames),
                 assertions=list(state.observed.assertions),
                 ignores=list(ignores),
                 coverage=coverage,

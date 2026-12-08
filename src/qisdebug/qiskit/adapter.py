@@ -2,8 +2,9 @@
 
 Layers: ``construction`` (appends, compose, derived circuits), ``transpile``
 (pass-manager runs), ``execution`` (backends and primitives), ``results``
-(counts lookups), ``uses`` (circuits handed to ``Statevector`` and the like)
-and ``operators`` (Pauli phases that may be lost). Each layer that cannot
+(counts lookups), ``uses`` (circuits handed to ``Statevector`` and the like),
+``operators`` (Pauli phases that may be lost) and ``objects`` (comparisons
+of quantum objects and renamed standard gates). Each layer that cannot
 find its patch targets is reported as not attached, with the missing
 targets listed in the run's coverage.
 """
@@ -24,12 +25,12 @@ from ..core.budget import Budget
 from ..core.checks import CheckContext, CheckResult
 from ..core.compat import Bounds
 from ..core.config import Config
-from ..core.model import Op, SourceLoc
+from ..core.model import ComparedKind, Op, SourceLoc
 from ..core.recorder import Recorder
 from ..core.source import SourceLocator
 from . import ancillas, checks, convert, hooks, names, shadow, state_checks
 from .compat import distribution_version, resolve, when_imported
-from .hooks import construction, execution, operators, results, transpile, uses
+from .hooks import construction, execution, objects, operators, results, transpile, uses
 
 BOUNDS_FILE = "bounds.json"
 
@@ -49,6 +50,22 @@ def _attach(
     applied, missing = install(*classes)
     report.missing.extend(missing)
     report.hooks[layer] = applied
+
+
+def _install_objects(
+    operator_cls: Any, statevector_cls: Any, sparse_cls: Any, instruction_cls: Any
+) -> tuple[bool, list[str]]:
+    """Install the ``objects`` hooks: comparisons of quantum objects and renamed standard gates."""
+    from qiskit.circuit.library import get_standard_gate_name_mapping
+
+    gates = get_standard_gate_name_mapping().values()
+    standard = frozenset(getattr(gate, "base_class", type(gate)) for gate in gates)
+    compared: dict[ComparedKind, Any] = {
+        "Operator": operator_cls,
+        "Statevector": statevector_cls,
+        "SparsePauliOp": sparse_cls,
+    }
+    return objects.install(compared, instruction_cls, standard)
 
 
 class QiskitAdapter:
@@ -127,6 +144,17 @@ class QiskitAdapter:
             "Pauli",
             operators.install,
             resolve("qiskit.quantum_info.operators.symplectic.pauli", "Pauli"),
+        )
+
+        _attach(
+            report,
+            "objects",
+            "Operator/Statevector/SparsePauliOp/Instruction",
+            _install_objects,
+            resolve("qiskit.quantum_info.operators.operator", "Operator"),
+            resolve("qiskit.quantum_info.states.statevector", "Statevector"),
+            resolve("qiskit.quantum_info.operators.symplectic.sparse_pauli_op", "SparsePauliOp"),
+            resolve("qiskit.circuit.instruction", "Instruction"),
         )
 
         hooks.CONTEXT = hooks.HookContext(recorder=recorder, locator=locator, config=config)

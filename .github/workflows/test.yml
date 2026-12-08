@@ -52,6 +52,9 @@ jobs:
   test:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
     needs: lint-and-package
+    # approve-pr-checks is skipped outside pull requests, and a job with no if:
+    # is skipped when any job before it was, so say what this one needs.
+    if: ${{ !cancelled() && needs.lint-and-package.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -89,6 +92,9 @@ jobs:
   test-windows:
     name: Test (windows-latest, Python ${{ matrix.python-version }}, ${{ matrix.suite }})
     needs: lint-and-package
+    # approve-pr-checks is skipped outside pull requests, and a job with no if:
+    # is skipped when any job before it was, so say what this one needs.
+    if: ${{ !cancelled() && needs.lint-and-package.result == 'success' }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -179,7 +185,7 @@ jobs:
 
   docs:
     name: Docs build
-    if: inputs.build-docs
+    if: ${{ !cancelled() && inputs.build-docs && needs.lint-and-package.result == 'success' }}
     needs: lint-and-package
     runs-on: ubuntu-latest
     steps:

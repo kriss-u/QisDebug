@@ -1,9 +1,11 @@
-"""The Qiskit adapter: installs the four hook layers for a session.
+"""The Qiskit adapter: installs the hook layers for a session.
 
 Layers: ``construction`` (appends, compose, derived circuits), ``transpile``
-(pass-manager runs), ``execution`` (backends and primitives) and ``results``
-(counts lookups). Each layer that cannot find its patch targets is reported
-as not attached, with the missing targets listed in the run's coverage.
+(pass-manager runs), ``execution`` (backends and primitives), ``results``
+(counts lookups), ``uses`` (circuits handed to ``Statevector`` and the like)
+and ``operators`` (Pauli phases that may be lost). Each layer that cannot
+find its patch targets is reported as not attached, with the missing
+targets listed in the run's coverage.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 from ..core.adapter import (
     Amplitudes, Evolved, InstallReport, Instruction, PartialMeasurement, Skip, Tracked,
@@ -26,9 +29,26 @@ from ..core.recorder import Recorder
 from ..core.source import SourceLocator
 from . import ancillas, checks, convert, hooks, shadow, state_checks
 from .compat import distribution_version, resolve, when_imported
-from .hooks import construction, execution, results, transpile, uses
+from .hooks import construction, execution, operators, results, transpile, uses
 
 BOUNDS_FILE = "bounds.json"
+
+
+def _attach(
+    report: InstallReport,
+    layer: str,
+    absent: str,
+    install: Callable[..., tuple[bool, list[str]]],
+    *classes: Any,
+) -> None:
+    """Install one hook layer on ``classes``, or mark it missing when any of them is absent."""
+    if any(cls is None for cls in classes):
+        report.hooks[layer] = False
+        report.missing.append(absent)
+        return
+    applied, missing = install(*classes)
+    report.missing.extend(missing)
+    report.hooks[layer] = applied
 
 
 class QiskitAdapter:
@@ -56,14 +76,13 @@ class QiskitAdapter:
                 applied and construction.reached_by_gate_methods(circuit_cls)
             )
 
-        pass_manager_cls = resolve("qiskit.transpiler.passmanager", "PassManager")
-        if pass_manager_cls is None:
-            report.hooks["transpile"] = False
-            report.missing.append("PassManager")
-        else:
-            applied, missing = transpile.install(pass_manager_cls)
-            report.missing.extend(missing)
-            report.hooks["transpile"] = applied
+        _attach(
+            report,
+            "transpile",
+            "PassManager",
+            transpile.install,
+            resolve("qiskit.transpiler.passmanager", "PassManager"),
+        )
 
         applied, missing = execution.install(resolve)
         report.missing.extend(missing)
@@ -94,14 +113,21 @@ class QiskitAdapter:
             report.missing.extend(missing)
             report.hooks["results"] = applied
 
-        clifford_cls = resolve("qiskit.quantum_info.operators.symplectic.clifford", "Clifford")
-        if circuit_cls is None or clifford_cls is None:
-            report.hooks["uses"] = False
-            report.missing.append("QuantumCircuit/Clifford")
-        else:
-            applied, missing = uses.install(circuit_cls, clifford_cls)
-            report.missing.extend(missing)
-            report.hooks["uses"] = applied
+        _attach(
+            report,
+            "uses",
+            "QuantumCircuit/Clifford",
+            uses.install,
+            circuit_cls,
+            resolve("qiskit.quantum_info.operators.symplectic.clifford", "Clifford"),
+        )
+        _attach(
+            report,
+            "operators",
+            "Pauli",
+            operators.install,
+            resolve("qiskit.quantum_info.operators.symplectic.pauli", "Pauli"),
+        )
 
         hooks.CONTEXT = hooks.HookContext(recorder=recorder, locator=locator, config=config)
         return report

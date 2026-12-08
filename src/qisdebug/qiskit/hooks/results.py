@@ -90,7 +90,7 @@ def _get_statevector_wrapper(original: Callable[..., Any]) -> Callable[..., Any]
             index = _item_index(experiment, tag[1], self)
             if index is not None and context.locator.is_user_code(frame.f_code):
                 try:
-                    context.recorder.add_read(
+                    context.recorder.observe(
                         StateRead(execution=tag[0], item=index, at=context.locator.location(frame))
                     )
                 except Exception as error:  # never let recording break reading a result
@@ -158,7 +158,7 @@ def _record_read(
     if not context.locator.is_user_code(frame.f_code):
         return
     try:
-        context.recorder.add_read(
+        context.recorder.observe(
             Read(
                 execution=execution_id,
                 item=index,

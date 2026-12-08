@@ -1,0 +1,26 @@
+{
+  "id": "p32",
+  "title": "Selecting qubits of a signed Pauli drops its sign",
+  "group": "structure",
+  "symptom": "Buggy prints <-ZZ> = 1: full[0:2] of -IZZ is ZZ; fixed (full.delete([2])) prints -1.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S13",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 8,
+        "line_contains": "observable = full[0:2]"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

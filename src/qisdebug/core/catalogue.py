@@ -106,6 +106,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "instruction added after transpile",
         "instructions added after transpile",
     ),
+    "S13": CheckInfo(
+        "Pauli phase lost",
+        "A Pauli operator's phase was given as an array or a fraction, or dropped when "
+        "its qubits were selected.",
+        "Pauli whose phase could be lost",
+        "Paulis whose phase could be lost",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",

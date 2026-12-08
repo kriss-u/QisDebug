@@ -47,7 +47,10 @@
   subcircuit named `"cz"` and made a gate with `to_gate()` runs as a plain
   CZ on simulators and devices, whatever it holds, while `Statevector`
   follows its definition; Qiskit does not warn (Qiskit #16938, pattern
-  p33). The finding is placed where the gate was added.
+  p33). Names a backend knows count too: Aer runs a gate named `mcx` as its
+  own multi-controlled X (p34). A gate whose parameters get values only in
+  a Sampler PUB is compared at a chosen value (p35). The finding is placed
+  where the gate was added.
 - **P5 no longer reports a correct transpile of such a gate.** qisdebug's
   own simulator handed Aer any gate whose name Aer knows, so it ran a gate
   of yours named `cz` as a CZ too. It now runs your gates by their

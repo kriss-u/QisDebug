@@ -57,8 +57,11 @@ buggy/fixed pair in `bench/patterns/` and its expected finding.
 3. Write the check in `qisdebug/core/checks/` (or `qisdebug/qiskit/checks.py`
    if it needs Qiskit semantics), add its id to `RULE_TIERS`, and make the
    pattern pass without new problems on any other pattern.
-4. Describe it in `docs/rules.md`: what it detects, the run-time fact it
-   needs, its pattern and its known false positives.
+4. Give it a page, `docs/rules/<ID>.md`, labelled `(rule-<id>)=` so any
+   page can link it as ``{ref}`rule-<id>` ``: what it detects, the run-time
+   fact it needs, its pattern and its known false positives. Add its row to
+   the table in `docs/rules.md` and its id to that page's hidden toctree.
+5. If the bug came from a real report, add it to `docs/real-world.md`.
 
 See [CLAUDE.md](https://github.com/kriss-u/QisDebug/blob/main/CLAUDE.md) for the full design rules.
 

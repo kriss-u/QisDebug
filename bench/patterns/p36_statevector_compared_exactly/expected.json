@@ -1,0 +1,26 @@
+{
+  "id": "p36",
+  "title": "A state checked with == against its target, which differs only by a global phase",
+  "group": "results",
+  "symptom": "Buggy prints {'0': 100}: RX(pi)|0> is -i|1>, so == said it missed |1> and the code added an X; fixed prints {'1': 100}.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "C4",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 11,
+        "line_contains": "if Statevector(qc) != target:"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

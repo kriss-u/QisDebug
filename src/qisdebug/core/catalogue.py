@@ -120,6 +120,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "circuit that ran",
         "circuits that ran",
     ),
+    "S15": CheckInfo(
+        "Standard gate renamed",
+        "A standard gate was renamed after it was built; a copy, a transpile or QPY gives it "
+        "back its standard name.",
+        "renamed standard gate",
+        "renamed standard gates",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",
@@ -200,6 +207,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "reads 0 whatever the circuit does.",
         "counts lookup",
         "counts lookups",
+    ),
+    "C4": CheckInfo(
+        "Exact comparison of equivalent objects",
+        "`==` found two Operators, Statevectors or SparsePauliOps different, though they are "
+        "equal up to a global phase or the order of their terms.",
+        "comparison that found equivalent objects different",
+        "comparisons that found equivalent objects different",
     ),
     "E1": CheckInfo(
         "Your assertions",

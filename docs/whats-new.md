@@ -51,6 +51,14 @@
   own multi-controlled X (p34). A gate whose parameters get values only in
   a Sampler PUB is compared at a chosen value (p35). The finding is placed
   where the gate was added.
+- **C4 finds `==` calling equivalent objects different.**
+  `Statevector(qc) == target` is False when the two differ only by a
+  global phase, and `SparsePauliOp ==` depends on the order of terms; code
+  that branches on it goes the wrong way silently (pattern p36). The
+  finding gives the phase and points to `equiv`.
+- **S15 finds a standard gate renamed after it was built.** A copy, a
+  transpile or QPY gives it back its standard name, so noise attached to
+  the new name never applies (Qiskit #14387, pattern p37).
 - **P5 no longer reports a correct transpile of such a gate.** qisdebug's
   own simulator handed Aer any gate whose name Aer knows, so it ran a gate
   of yours named `cz` as a CZ too. It now runs your gates by their
@@ -63,8 +71,8 @@
   coverage names the version and why, so it is never reported as passing.
   S10 now works on Qiskit 2.4 and 2.5, where it found nothing before, and
   is bounded to 2.4 and later. Run files are schema 8 (`paulis`,
-  `Register.ancilla` and how a PUB's values were given); older files read
-  unchanged.
+  `Register.ancilla`, how a PUB's values were given, `comparisons` and
+  `renames`); older files read unchanged.
   `packaging` is a new dependency.
 
 ## 1.6

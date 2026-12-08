@@ -11,7 +11,6 @@ is a phase to lose; S13 decides what to report.
 from __future__ import annotations
 
 import functools
-import inspect
 from collections.abc import Callable
 from types import FrameType
 from typing import Any
@@ -20,7 +19,7 @@ import numpy as np
 
 from ...core import patches
 from ...core.model import PauliNote, SourceLoc
-from . import HookContext, Reentry, active
+from . import HookContext, Reentry, active, wrapper_caller
 
 MAX_LABEL = 64
 MAX_GIVEN = 8
@@ -47,7 +46,7 @@ def _init_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
             original(self, *args, **kwargs)
         given = _odd_phase(args[0] if args else kwargs.get("data"))
         if given is not None:
-            _record(context, _caller(), lambda at: _phase_note(at, self, given))
+            _record(context, wrapper_caller(), lambda at: _phase_note(at, self, given))
 
     return init
 
@@ -61,17 +60,10 @@ def _select_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
         with Reentry():
             selected = original(self, qubits)
         if np.any(np.asarray(self.phase) != 0):
-            _record(context, _caller(), lambda at: _selection_note(at, self, selected))
+            _record(context, wrapper_caller(), lambda at: _selection_note(at, self, selected))
         return selected
 
     return select
-
-
-def _caller() -> FrameType | None:
-    """Return the frame that called the wrapper that called this."""
-    here = inspect.currentframe()
-    wrapper = here.f_back if here is not None else None
-    return wrapper.f_back if wrapper is not None else None
 
 
 def _odd_phase(data: Any) -> np.ndarray | None:

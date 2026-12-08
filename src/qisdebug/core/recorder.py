@@ -29,6 +29,7 @@ from .model import (
     Op,
     OpOrigin,
     ParamValue,
+    PauliNote,
     Program,
     ProgramSpec,
     Read,
@@ -40,6 +41,8 @@ from .model import (
 )
 
 MAX_HOOK_ERRORS = 50
+
+Observed = Read | StateRead | Use | Assertion | PauliNote
 
 
 def new_id() -> str:
@@ -79,12 +82,32 @@ class ProgramRecord:
 
 @dataclass
 class _Observed:
-    """What the user's code did with circuits and results: lookups, uses and assertions."""
+    """What the user's code did with circuits, results and operators: lookups, uses, assertions."""
 
     reads: list[Read] = field(default_factory=list)
     state_reads: list[StateRead] = field(default_factory=list)
     uses: list[Use] = field(default_factory=list)
     assertions: list[Assertion] = field(default_factory=list)
+    paulis: list[PauliNote] = field(default_factory=list)
+
+    def add(self, record: Observed) -> str:
+        """File ``record`` in its list and return its kind, for subscribers."""
+        match record:
+            case Read():
+                self.reads.append(record)
+                return "read"
+            case StateRead():
+                self.state_reads.append(record)
+                return "read"
+            case Use():
+                self.uses.append(record)
+                return "use"
+            case Assertion():
+                self.assertions.append(record)
+                return "assertion"
+            case PauliNote():
+                self.paulis.append(record)
+                return "pauli"
 
 
 @dataclass
@@ -232,26 +255,16 @@ class Recorder:
         self._notify("execution", record)
         return record
 
-    def add_read(self, record: Read | StateRead) -> None:
-        """Record a counts key or a statevector the user's code read from a result."""
-        with self._lock:
-            if isinstance(record, StateRead):
-                self._state.observed.state_reads.append(record)
-            else:
-                self._state.observed.reads.append(record)
-        self._notify("read", record)
+    def observe(self, record: Observed) -> None:
+        """Record something the user's code did with a circuit, a result or an operator.
 
-    def add_use(self, record: Use) -> None:
-        """Record a circuit the user's code handed on (``Statevector(qc)`` and the like)."""
+        That is a counts key or statevector it read from a result, a circuit
+        it handed on (``Statevector(qc)``), an expectation from an
+        ``assert_*`` call, or a Pauli whose phase may not be the one it meant.
+        """
         with self._lock:
-            self._state.observed.uses.append(record)
-        self._notify("use", record)
-
-    def add_assertion(self, record: Assertion) -> None:
-        """Record an expectation from an ``assert_*`` call."""
-        with self._lock:
-            self._state.observed.assertions.append(record)
-        self._notify("assertion", record)
+            kind = self._state.observed.add(record)
+        self._notify(kind, record)
 
     def assertion_count(self) -> int:
         """Return how many assertions have been recorded."""
@@ -318,6 +331,7 @@ class Recorder:
                 reads=list(state.observed.reads),
                 state_reads=list(state.observed.state_reads),
                 uses=list(state.observed.uses),
+                paulis=list(state.observed.paulis),
                 assertions=list(state.observed.assertions),
                 ignores=list(ignores),
                 coverage=coverage,

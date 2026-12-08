@@ -100,7 +100,7 @@ def _append_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
                     appended = _appended_circuit(args, kwargs)
                     if appended is not None:
                         appended_id = context.ensure_program(appended, site[0])
-                        context.recorder.add_use(
+                        context.recorder.observe(
                             Use(
                                 program=appended_id,
                                 version=context.recorder.version(appended_id),
@@ -147,7 +147,7 @@ def _compose_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
                         other_id = context.ensure_program(other, site[0])
                     if inplace:
                         if other_id is not None:
-                            context.recorder.add_use(
+                            context.recorder.observe(
                                 Use(
                                     program=other_id,
                                     version=context.recorder.version(other_id),

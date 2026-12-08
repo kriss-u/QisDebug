@@ -102,7 +102,7 @@ def _record(active: _session.Session, circuit: object, pending: _Pending) -> Non
             if reference_b64 is None:
                 name = type(pending.reference).__name__
                 raise TypeError(f"cannot serialize the reference ({name})")
-        recorder.add_assertion(
+        recorder.observe(
             Assertion(
                 id=f"a{recorder.assertion_count() + 1}",
                 program=tracked.program,

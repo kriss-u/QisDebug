@@ -36,6 +36,13 @@
   4 measures two idle qubits and reads `00` every shot (pattern p30). It is
   a problem when the qubit holds none of yours, and a warning when it holds
   another of yours.
+- **S13 finds a Pauli phase that was lost.** `Pauli((z, x, phases))`
+  given an array of phases reads only the first one (Qiskit #17212, pattern
+  p31), a phase with a fraction prints differently from the matrix it
+  gives, and `pauli[0:2]` drops the phase, so `Pauli('-IZZ')[0:2]` is `ZZ`
+  (pattern p32, a warning). Each was silent; S13 needs the new `operators`
+  hook layer on `Pauli`. Real reports like these are now collected in
+  {doc}`real-world`, and every rule has its own page.
 - **P2 no longer reports gates an Aer simulator runs.** A noise model
   narrows `AerSimulator`'s target to the noise model's gates, yet it runs
   every gate its method supports; P2 called an `x` gate unsupported there.
@@ -43,8 +50,9 @@
   known not to work on the Qiskit version a run used is skipped, and its
   coverage names the version and why, so it is never reported as passing.
   S10 now works on Qiskit 2.4 and 2.5, where it found nothing before, and
-  is bounded to 2.4 and later. Run files are schema 8 (`Register.ancilla`
-  and how a PUB's values were given); older files read unchanged.
+  is bounded to 2.4 and later. Run files are schema 8 (`paulis`,
+  `Register.ancilla` and how a PUB's values were given); older files read
+  unchanged.
   `packaging` is a new dependency.
 
 ## 1.6

@@ -93,7 +93,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 ::selection { background: var(--accent-soft); }
-#app { display: flex; flex-direction: column; height: 100vh; }
+#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 code, .num { font-family: var(--mono); font-size: 12px; }
 :where(p, h1, h2, h3, h4, span:not(.spacer), strong, pre, code, kbd, dt, dd, th, td, time,
        .check-body, .diff-first, .compare-agreement) { cursor: text; }
@@ -858,3 +858,51 @@ svg.circuit { display: block; }
 }
 .icon-button:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
 .icon-button.done { color: var(--good); }
+
+/* Narrow windows: phones, portrait tablets and small embedding frames. The
+   pane switcher shows one pane at a time over the whole width. */
+.pane-switch { flex: none; flex-wrap: nowrap; }
+.pane-switch button { flex: 1; }
+.pane-switch button.active, .pane-switch button.active:hover { background: var(--accent-soft); color: var(--accent); }
+main.narrow { display: flex; flex-direction: column; }
+main.narrow > * { flex: 1; }
+main.narrow > .splitter.cols,
+main.narrow.show-left > :is(.source, .right),
+main.narrow.show-source > :is(.left, .right),
+main.narrow.show-right > :is(.left, .source) { display: none; }
+main.narrow .circuit-box { max-height: 45%; }
+
+@media (max-width: 899px) {
+  header { flex-wrap: wrap; gap: 6px 10px; padding: 6px 10px; }
+  header .run-title { flex: 1 1 auto; }
+  header .color-mode > span { display: none; }
+  .banner { flex-wrap: wrap; padding: 8px 10px; }
+  .circuit-head { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
+  .circuit-head .choice { flex: 1 1 14rem; }
+  .number { width: 60px; }
+  .code { font-size: 12px; }
+  .state-body { padding: 10px; }
+  .amplitudes { min-width: 100%; }
+  .overlay-head { flex-wrap: wrap; padding: 8px 10px; }
+  .compare-body { grid-template-columns: 1fr; overflow: auto; }
+  .compare-side { overflow: visible; }
+  .compare-circuit { max-height: 40vh; }
+}
+
+/* Touch screens: targets big enough for a finger, and a row handle with room to grab. */
+@media (pointer: coarse) {
+  button { min-height: 36px; }
+  .tabs button, button.small, .icon-button, .tabs .icon-button { min-height: 34px; }
+  .icon-button, .tabs .icon-button { width: 34px; height: 34px; }
+  .shortcut-help { width: 34px; height: 34px; }
+  .choice-option { min-height: 36px; }
+  .number-action, .location-action { min-height: 0; }
+  .splitter.rows { height: 14px; }
+  .splitter.rows::after { top: 6px; }
+  .run-select { width: 20px; height: 20px; }
+}
+
+/* No hover usually means no keyboard, so the shortcut list has nothing to offer. */
+@media (hover: none) {
+  .shortcut-help { display: none; }
+}

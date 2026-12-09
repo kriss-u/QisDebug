@@ -17,6 +17,10 @@ const html = htm.bind(h);
 const WATCH_MS = 3000;
 const COLOR_MODES = ["System", "Light", "Dark"].map((label) => ({ label, value: label.toLowerCase() }));
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+// Below this width (phones, a portrait tablet, a small embedding frame) the
+// three panes do not fit side by side, so one is shown at a time.
+const narrowWidth = window.matchMedia("(max-width: 899px)");
+const PANES = [["left", "Findings"], ["source", "Source"], ["right", "Circuit"]];
 document.documentElement.dataset.color = systemDark.matches ? "dark" : "light";
 
 function whenReady() {
@@ -514,7 +518,7 @@ function SourceTabs({ files, active, onFile }) {
   </div>`;
 }
 
-function Source({ api, run, files, file, focus, findingLine, findingLines, cursorLine, shownLine, hoveredLine, onLine, onHover, onMarked, onFile }) {
+function Source({ api, run, files, file, focus, visible, findingLine, findingLines, cursorLine, shownLine, hoveredLine, onLine, onHover, onMarked, onFile }) {
   const [text, setText] = useState(null);
   const body = useRef(null);
   useEffect(() => {
@@ -533,7 +537,7 @@ function Source({ api, run, files, file, focus, findingLine, findingLines, curso
     if (!focus || focus.file !== text?.file) return;
     const row = body.current?.querySelector(`[data-line="${focus.line}"]`);
     if (row) row.scrollIntoView({ block: "center" });
-  }, [text, focus]);
+  }, [text, focus, visible]);
   useEffect(() => {
     if (body.current) return paintSourceSelection(body.current);
   }, [text]);
@@ -623,6 +627,15 @@ function App({ api, preference }) {
   const [sourceChanged, setSourceChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  const [narrow, setNarrow] = useState(narrowWidth.matches);
+  const [pane, setPane] = useState("left");
+
+  useEffect(() => {
+    const match = () => setNarrow(narrowWidth.matches);
+    narrowWidth.addEventListener("change", match);
+    match();
+    return () => narrowWidth.removeEventListener("change", match);
+  }, []);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.color = dark ? "dark" : "light";
@@ -825,6 +838,7 @@ function App({ api, preference }) {
   const goTo = (at) => {
     const location = sourceLocation(at);
     if (!location) return;
+    setPane("source");
     const { file: path, line } = location;
     const here = ov.findings.find((f) => f.at && f.at.file === path && f.at.line === line);
     if (here) { selectFinding(here); return; }
@@ -1011,7 +1025,13 @@ function App({ api, preference }) {
     ${ov.raised && html`<div class="banner warn">${ov.raised[0].toUpperCase() + ov.raised.slice(1)}.</div>`}
     ${ov.analysis.state === "failed" && html`<div class="banner warn">Analysis failed${ov.analysis.error ? `: ${ov.analysis.error}` : ""}</div>`}
     ${ov.analysis.state !== "done" && ov.analysis.state !== "failed" && html`<div class="banner">Analysing the run… findings appear when the checks finish.</div>`}
-    <main ref=${mainRef} style=${{ gridTemplateColumns: columns }}>
+    ${narrow && html`
+      <nav class="tabs pane-switch" aria-label="Panes">
+        ${PANES.map(([key, label]) => html`
+          <button class=${pane === key ? "active" : ""} aria-pressed=${pane === key} onClick=${() => setPane(key)}>${label}</button>`)}
+      </nav>`}
+    <main ref=${mainRef} class=${narrow ? `narrow show-${pane}` : ""}
+          style=${narrow ? {} : { gridTemplateColumns: columns }}>
       <aside class="left">
         <div class="tabs">
           ${[["findings", `Findings (${ov.findings.length})`], ["coverage", "Coverage"], ["runs", "Runs"]].map(([key, label]) => html`
@@ -1033,7 +1053,7 @@ function App({ api, preference }) {
                 <${FindingCard} key=${f.id} finding=${f} selected=${f.id === selected} expanded=${f.id === expanded} showFile=${showFile}
                                 labels=${f.target?.compared_with ? undefined : qubitsByProgram.get(f.target?.program)}
                                 onToggle=${(item) => item.id === expanded ? setExpanded(null) : selectFinding(item)}
-                                onLocate=${(item) => selectFinding(item, false)} onSource=${goTo}
+                                onLocate=${(item) => { setPane("source"); selectFinding(item, false); }} onSource=${goTo}
                                 onCompare=${setComparing} onCopy=${(id) => copied(api.copy("finding", id))} />`)}</ul>`)}
           ${tab === "coverage" && html`<${Coverage} coverage=${ov.coverage} groups=${ov.checks_by_group} showFile=${showFile} onGo=${goTo} />`}
           ${tab === "runs" && html`<${Runs} api=${api} ov=${ov} onOpen=${openRun} onCompared=${compareRun} onTrashed=${runsTrashed}
@@ -1042,6 +1062,7 @@ function App({ api, preference }) {
       </aside>
       <${Splitter} onDrag=${dragLeft} onReset=${() => setSizes({ ...sizes, left: null, right: null })} />
       <${Source} api=${api} run=${ov.path} files=${ov.files} file=${file} focus=${focus}
+                 visible=${!narrow || pane === "source"}
                  cursorLine=${cursorAt?.file === file ? cursorAt.line : null}
                  hoveredLine=${hoveredAt?.file === file ? hoveredAt.line : null}
                  findingLine=${finding && finding.at && finding.at.file === file ? finding.at.line : null}

@@ -2,7 +2,7 @@ name: Test
 
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize]
+    types: [opened, reopened, synchronize]
   workflow_call:
     inputs:
       build-docs:
@@ -18,43 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  approve-pr-checks:
-    name: Approve PR checks
-    if: >-
-      github.event_name == 'pull_request' &&
-      contains(fromJSON('["development", "main", "beta"]'), github.base_ref)
-    runs-on: ubuntu-latest
-    permissions: {}
-    environment:
-      name: pr-tests
-      deployment: false
-    steps:
-      - name: Confirm approval
-        run: echo "PR checks approved"
-
-  pr-title:
-    name: Conventional PR title
-    needs: approve-pr-checks
-    if: >-
-      ${{ !cancelled() && github.event_name == 'pull_request' &&
-          (needs.approve-pr-checks.result == 'success' ||
-           needs.approve-pr-checks.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    steps:
-      # Squash merges can use the PR title as the release commit message.
-      - name: Validate PR title
-        uses: amannn/action-semantic-pull-request@v6
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   test:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
     needs: lint-and-package
-    # approve-pr-checks is skipped outside pull requests, and a job with no if:
-    # is skipped when any job before it was, so say what this one needs.
-    if: ${{ !cancelled() && needs.lint-and-package.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -92,9 +58,6 @@ jobs:
   test-windows:
     name: Test (windows-latest, Python ${{ matrix.python-version }}, ${{ matrix.suite }})
     needs: lint-and-package
-    # approve-pr-checks is skipped outside pull requests, and a job with no if:
-    # is skipped when any job before it was, so say what this one needs.
-    if: ${{ !cancelled() && needs.lint-and-package.result == 'success' }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -119,14 +82,8 @@ jobs:
 
   lint-and-package:
     name: Lint, type check and package
-    needs: approve-pr-checks
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Require PR checks approval
-        if: needs.approve-pr-checks.result != 'success' && needs.approve-pr-checks.result != 'skipped'
-        run: exit 1
-
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -185,7 +142,7 @@ jobs:
 
   docs:
     name: Docs build
-    if: ${{ !cancelled() && inputs.build-docs && needs.lint-and-package.result == 'success' }}
+    if: inputs.build-docs
     needs: lint-and-package
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,26 @@
+name: PR title
+
+# Its own workflow so that editing a pull request's title or description
+# checks the title again without rerunning (and cancelling) the tests.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: Conventional PR title
+    runs-on: ubuntu-latest
+    steps:
+      # Squash merges use the PR title as the commit message, which
+      # semantic-release reads to decide the next version.
+      - name: Validate PR title
+        uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -43,12 +43,6 @@ jobs:
     name: Test
     needs: check
     if: needs.check.outputs.next != needs.check.outputs.last
-    # A called workflow's jobs can ask for no more than this job grants, and
-    # test.yml's pr-title job asks for pull-requests: read (it only runs on
-    # pull requests, so it never uses it here).
-    permissions:
-      contents: read
-      pull-requests: read
     uses: ./.github/workflows/test.yml
     with:
       build-docs: ${{ github.ref == 'refs/heads/main' }}
@@ -119,6 +113,14 @@ jobs:
           semantic-release version
           semantic-release publish
           echo "tag=$(semantic-release version --print-last-released-tag)" >> "$GITHUB_OUTPUT"
+
+      # Every change reaches main through development, so the release commit is
+      # the only one development lacks. Fast-forward only: if development has
+      # diverged, warn and leave it to be rebased by hand.
+      - name: Bring development up to date
+        run: |
+          git push origin HEAD:refs/heads/development \
+            || echo "::warning::development could not be fast-forwarded to the release; rebase it onto main by hand."
 
       - name: Upload distributions
         uses: actions/upload-artifact@v7

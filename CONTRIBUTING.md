@@ -83,7 +83,8 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
 
 ## Development workflow
 
-1. Create a branch off `development`.
+1. Fork the repository and create a branch off `development`, the default
+   branch. Every change goes to `development` first, fixes included.
 2. Make your change.
 3. Add or update tests. Hooks are tested in isolation, one test module per
    hook, since they are the parts most likely to break across Qiskit
@@ -102,12 +103,35 @@ See [INSTALL.md](https://github.com/kriss-u/QisDebug/blob/main/INSTALL.md) for d
 6. Open a pull request into `development` describing what changed and why.
    Reference the Qiskit version(s) you tested against, especially if you
    touched a hook.
-7. A reviewer opens the **Test** run in **Actions** and uses
-   **Review deployments** to approve the checks. Each new commit needs its own
-   approval. Once the checks pass, squash-merge the pull request to keep
-   `development` linear.
+7. Give the pull request a [Conventional Commits](#commit-messages-and-releases)
+   title; CI checks it. On your first pull request from a fork, a maintainer
+   approves the checks before they run, as GitHub requires for outside
+   contributors. Once they pass, the pull request is squash-merged into
+   `development`.
 
-PRs into `main` and `beta` use the same approval for their checks.
+### Releasing (maintainers)
+
+`main` holds exactly what is on PyPI, and the repository requires linear
+history, so no merge commit ever lands on `development` or `main`.
+
+1. Open a pull request from `development` into `main` to run the checks.
+2. When they pass, land it from the command line instead of the merge button:
+
+   ```bash
+   git fetch origin
+   git push origin origin/development:main
+   ```
+
+   This fast-forwards `main`, so it keeps the same commits as `development`
+   and GitHub marks the pull request merged. The merge button would squash
+   or rebase them into new commits, and `development` could no longer
+   fast-forward to `main`.
+3. The push to `main` starts the release. Its last step fast-forwards
+   `development` to the release commit.
+
+A fix that cannot wait while `development` holds work not ready to release
+may go to `main` in its own pull request. Afterwards, rebase `development`
+onto `main` and push it with `--force-with-lease`.
 
 ### The architecture diagram
 
@@ -147,8 +171,8 @@ version number by hand.
 | `feat!: ...` or a `BREAKING CHANGE:` footer | major (`1.0.0` → `2.0.0`) |
 | `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `build:`, `style:` | no release |
 
-Pull requests are squash-merged, so the PR title becomes the commit on
-`main` and is what decides the release; CI rejects titles that don't follow
+Pull requests are squash-merged, so the PR title becomes the commit that
+reaches `main` and is what decides the release; CI rejects titles that don't follow
 the convention. Pushing to the `beta` branch publishes prereleases such as
 `1.1.0b1`. Bring `beta` up to date with `main` before starting a new
 prerelease series, so its version is counted from the latest release.

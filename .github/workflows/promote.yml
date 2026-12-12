@@ -1,0 +1,85 @@
+name: Release development
+
+# Run by hand from the development branch. Tests development's tip, then
+# fast-forwards main to it. That push starts release.yml, which versions,
+# publishes, and fast-forwards development to the release commit.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: promote-development
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check development can fast-forward main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the development branch
+        if: github.ref != 'refs/heads/development'
+        run: |
+          echo "::error::Run this workflow from the development branch, not ${GITHUB_REF_NAME}."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compare with main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor origin/main "${GITHUB_SHA}"; then
+            echo "::error::main has commits development lacks. Rebase development onto main first."
+            exit 1
+          fi
+          ahead=$(git rev-list --count "origin/main..${GITHUB_SHA}")
+          if [ "$ahead" -eq 0 ]; then
+            echo "::error::development has nothing main lacks; there is nothing to release."
+            exit 1
+          fi
+          {
+            echo "### Commits going to main"
+            echo
+            git log --format='- %h %s' "origin/main..${GITHUB_SHA}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Test
+    needs: check
+    uses: ./.github/workflows/test.yml
+    with:
+      build-docs: true
+
+  promote:
+    name: Fast-forward main
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      # main is protected; only the release app, a ruleset bypass actor, can
+      # push to it. Its pushes also start workflows, which GITHUB_TOKEN's do
+      # not, so this push is what starts release.yml. The workflows permission
+      # is needed whenever the commits being moved change a workflow file.
+      - name: Create release app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      # A plain push is refused unless it is a fast-forward, so a main that
+      # moved after the check job fails here instead of being overwritten.
+      - name: Push the tested commit to main
+        run: git push origin "${GITHUB_SHA}:refs/heads/main"

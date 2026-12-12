@@ -1,4 +1,4 @@
-name: Release development
+name: Promote development to main
 
 # Run by hand from the development branch. Tests development's tip, then
 # fast-forwards main to it. That push starts release.yml, which versions,

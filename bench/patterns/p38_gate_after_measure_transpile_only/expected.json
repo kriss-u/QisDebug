@@ -1,0 +1,26 @@
+{
+  "id": "p38",
+  "title": "A gate after the final measurement in a circuit that is only transpiled",
+  "group": "structure",
+  "symptom": "Neither script runs a circuit. Buggy's transpiled order has the x after a measure ('... cx measure x measure'), where it can never change a result; fixed has it before ('... cx x measure measure').",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S3",
+        "severity": "warning",
+        "file": "buggy.py",
+        "line": 12,
+        "line_contains": "qc.x(0)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

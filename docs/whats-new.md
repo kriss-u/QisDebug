@@ -1,5 +1,16 @@
 # What's new
 
+## 1.8
+
+- **S2–S5 also read a circuit that was only transpiled.** They read only
+  circuits sent to run, so a script that transpiles a circuit and draws it,
+  with an `x` after the measurements, got no S3 warning (pattern p38).
+  Transpiling now counts: it says which circuit is meant to run. A circuit
+  only built, or only composed into another, is still left out. S3's
+  message now ends "when this circuit runs", and when nothing was run or
+  transpiled, S2–S5 say `n/a: no measured circuits were run or transpiled`
+  instead of the untrue "no measured circuits in this run".
+
 ## 1.7.1
 
 - **The window fits a phone.** Under 900 pixels wide, the window shows one

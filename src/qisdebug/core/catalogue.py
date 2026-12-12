@@ -17,13 +17,22 @@ from typing import NamedTuple
 
 
 class CheckInfo(NamedTuple):
-    """A check's name, a one-line description, and what it examines (singular, plural)."""
+    """A check's name, a one-line description, and what it examines (singular, plural).
+
+    ``absent`` replaces ``no <things> in this run`` when that would be
+    false: S2-S5 examine only measured circuits that were run or
+    transpiled, so a run whose measured circuit was only drawn does have a
+    measured circuit.
+    """
 
     title: str
     summary: str
     one: str
     many: str
+    absent: str | None = None
 
+
+ABSENT_MEASURED = "no measured circuits were run or transpiled"
 
 CATALOGUE: dict[str, CheckInfo] = {
     "S1": CheckInfo(
@@ -38,24 +47,28 @@ CATALOGUE: dict[str, CheckInfo] = {
         "`measure_all()` on a circuit that already has classical bits adds a second register.",
         "measured circuit",
         "measured circuits",
+        ABSENT_MEASURED,
     ),
     "S3": CheckInfo(
         "Gate after final measurement",
         "A gate on a qubit after its last measurement cannot change any result.",
         "measured circuit",
         "measured circuits",
+        ABSENT_MEASURED,
     ),
     "S4": CheckInfo(
         "Overwritten classical bit",
         "A classical bit is measured into twice before anything reads the first result.",
         "measured circuit",
         "measured circuits",
+        ABSENT_MEASURED,
     ),
     "S5": CheckInfo(
         "Measured qubit never touched",
         "A measured qubit got no gate while the qubits measured with it all did.",
         "measured circuit",
         "measured circuits",
+        ABSENT_MEASURED,
     ),
     "S6": CheckInfo(
         "Parameters bound by position",
@@ -235,6 +248,12 @@ CATALOGUE: dict[str, CheckInfo] = {
 def info(rule: str) -> CheckInfo:
     """Return what is known about ``rule``, or a plain entry for a check not listed here."""
     return CATALOGUE.get(rule, CheckInfo(rule, "", "item", "items"))
+
+
+def absent(rule: str) -> str:
+    """Return why ``rule`` had nothing to examine, as ``no assertions in this run``."""
+    entry = info(rule)
+    return entry.absent or f"no {entry.many} in this run"
 
 
 def counted(rule: str, number: int) -> str:

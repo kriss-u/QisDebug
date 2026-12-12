@@ -135,7 +135,7 @@ def _status(rule: str, result: CheckResult, findings: list[Finding], ignored: in
     if result.examined == 0 and reasons:
         return "skipped: " + "; ".join(reasons) + note
     if result.examined == 0:
-        return f"n/a: no {catalogue.info(rule).many} in this run{note}"
+        return f"n/a: {catalogue.absent(rule)}{note}"
     done = f"ok: {catalogue.counted(rule, result.examined)} checked{note}"
     return f"{done} (some skipped: {'; '.join(reasons)})" if reasons else done
 

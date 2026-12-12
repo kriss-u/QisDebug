@@ -391,6 +391,51 @@ def test_a_gate_whose_qubits_are_never_measured_again_is_s3() -> None:
     assert "S3" in [rule for rule, _ in rules(record_and_analyze(body))]
 
 
+def test_a_circuit_only_transpiled_is_checked_for_s3() -> None:
+    """Transpiling states which circuit is meant to run, so S3 reads it though nothing ran."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.measure([0, 1], [0, 1])
+        qc.x(0)
+        transpile(qc, SIM, seed_transpiler=1)
+
+    run = record_and_analyze(body)
+    assert ("S3", "warning") in rules(run)
+    finding = next(f for f in run.findings if f.rule == "S3")
+    assert finding.message.endswith("cannot change any result when this circuit runs")
+
+
+def test_a_circuit_only_built_is_not_read_by_s2_to_s5() -> None:
+    """A circuit neither run nor transpiled may be a part, and n/a says what was missing."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.measure([0, 1], [0, 1])
+        qc.x(0)
+
+    run = record_and_analyze(body)
+    assert run.findings == []
+    for rule in ("S2", "S3", "S4", "S5"):
+        assert run.coverage.checks[rule] == "n/a: no measured circuits were run or transpiled"
+
+
+def test_a_bit_overwritten_in_a_circuit_only_transpiled_was_not_after_a_run() -> None:
+    """S4 on a transpiled circuit that never ran says the bit is overwritten, not rerun."""
+
+    def body() -> None:
+        qc = QuantumCircuit(2, 1)
+        qc.h(0)
+        qc.measure(0, 0)
+        qc.measure(1, 0)
+        transpile(qc, SIM, seed_transpiler=1)
+
+    finding = next(f for f in record_and_analyze(body).findings if f.rule == "S4")
+    assert finding.evidence["after_run"] is False
+
+
 def test_a_spare_qubit_beside_one_two_qubit_gate_is_not_s5() -> None:
     """One ``cx(0, 1)`` is not a loop cut short, so an idle measured qubit 2 is left alone.
 

@@ -43,6 +43,10 @@ jobs:
     name: Test
     needs: check
     if: needs.check.outputs.next != needs.check.outputs.last
+    # actions: read lets test.yml look up earlier passes of this tree.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/test.yml
     with:
       build-docs: ${{ github.ref == 'refs/heads/main' }}

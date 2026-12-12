@@ -41,7 +41,7 @@ Every view lists findings and coverage under these group names:
 | --- | --- | --- | --- |
 | [S1 Unused derived circuit](rules/S1.md) | A circuit returned by `compose`, `copy`, `assign_parameters`, `inverse`, `power`, or `from_qasm_str` called on a circuit, is never used. | problem | p01, p19 |
 | [S2 Second register from measure_all](rules/S2.md) | `measure_all()` on a circuit that already has classical bits adds a second register. | warning | p03 |
-| [S3 Gate after final measurement](rules/S3.md) | A gate on a qubit after its last measurement cannot change any result. | warning | p06 |
+| [S3 Gate after final measurement](rules/S3.md) | A gate on a qubit after its last measurement cannot change any result. | warning | p06, p38 |
 | [S4 Overwritten classical bit](rules/S4.md) | A classical bit is measured into twice before anything reads the first result. | warning | p07 |
 | [S5 Measured qubit never touched](rules/S5.md) | A measured qubit got no gate while the qubits measured with it all did. | warning | p05 |
 | [S6 Parameters bound by position](rules/S6.md) | A list of values given to `assign_parameters` or in a Sampler or Estimator PUB binds in name order, not the order the parameters were created. | warning | p02, p28 |
@@ -98,6 +98,12 @@ exception and the user's line it came from. The CLI's verdict, the MCP
 `run` reply (`script_failed`, `script_raised`, a `script` entry in
 `skipped_checks`) and both views' banners say so: the findings cover only
 what ran before it.
+
+S2–S5 read each measured circuit that was run or transpiled. A script that
+only transpiles and draws a circuit is checked too; a circuit that was only
+built, or only composed into another, is not, since ops after a measurement
+there may be meant. When none was run or transpiled, their coverage reads
+`n/a: no measured circuits were run or transpiled`.
 
 Each rule's page lists its known false positives: the cases where it fires on code that is not wrong.
 

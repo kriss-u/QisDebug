@@ -25,7 +25,10 @@ CASES = sorted(
 def test_corpus_script_records_completely(
     directory: Path, script: str, corpus_recording: CorpusRecorder
 ) -> None:
-    """Every layer attaches, no hook errors, op counts match, and ops sit on real lines."""
+    """Every layer attaches, no hook errors, op counts match, and ops sit on real lines.
+
+    A script that only transpiles (p38) records a transpile in place of a run.
+    """
     result = corpus_recording(directory, script)
     run = load_run(Path(run_summary(result.stdout)["run"]))
 
@@ -33,7 +36,7 @@ def test_corpus_script_records_completely(
     assert run.coverage.missing_targets == []
     assert run.coverage.hook_errors == []
     assert run.coverage.op_count_match and all(run.coverage.op_count_match.values())
-    assert run.ops and run.executions
+    assert run.ops and (run.executions or run.transpiles)
     for op in run.ops:
         assert op.at is not None, op
         source = directory / op.at.file

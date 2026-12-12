@@ -33,7 +33,7 @@ Each pattern's `group` is the group of checks meant to catch it (see
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
 | `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, n01 |
-| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, p34, p35, p37, n02, s01 |
+| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, p34, p35, p37, p38, n02, s01 |
 | `results` (C) | The user's own result lookups | p04, p22, p26, p29, p36 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
 
@@ -134,6 +134,7 @@ pass.
 | p35 | A two-qubit RY layer named `ry`, bound in an Aer Sampler PUB: Aer runs one RY and reads `00` | S14 | problem |
 | p36 | `Statevector(qc) != target` after `rx(pi)`: equal up to the phase -i, so the code adds an X and ends at \|0⟩ | C4 | warning |
 | p37 | An X gate renamed `slow_x` for its own noise: transpiling gives back the name `x`, so the noise never applies (Qiskit #14387) | S15 | warning |
+| p38 | A swapped Bell pair measured, then an `x`, and only transpiled, never run: the `x` can never change a result | S3 | warning |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
 | s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | S1 | problem |

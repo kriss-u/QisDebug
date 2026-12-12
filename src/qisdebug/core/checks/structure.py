@@ -23,6 +23,8 @@ binding.
   qubit number, after transpiling moved that qubit (problem when the qubit
   it lands on holds none of your circuit's qubits, warning when it holds
   another one)
+
+S2-S5 read each measured circuit that was run or transpiled.
 """
 
 from __future__ import annotations
@@ -71,18 +73,32 @@ def _measured_at(ops: list[Op]) -> SourceLoc | None:
     return next((op.at for op in ops if op.name == "measure" and op.at is not None), None)
 
 
-def _measured_programs(index: RunIndex) -> Iterable[tuple[str, list[Op]]]:
-    """Yield each circuit sent to run that measures, as it was built, once per version.
+def _measured_programs(
+    index: RunIndex, transpiled: bool = True
+) -> Iterable[tuple[str, list[Op]]]:
+    """Yield each measured circuit sent to run or transpiled, as it was built, once per version.
 
     A run whose results never came back (the script raised in ``result()``)
-    still counts: these checks read the circuit, not its outcomes.
+    still counts: these checks read the circuit, not its outcomes. So does
+    a circuit that was only transpiled, which is how a script that never
+    runs anything (one that drew a circuit and its transpiled form) states
+    which circuit it means to run. A circuit only built, or only composed
+    into another, is left out: ops after a measurement there may be meant.
+    ``transpiled=False`` yields only what was sent to run.
     """
     seen: set[tuple[str, int]] = set()
+    candidates: list[tuple[str, list[Op]]] = []
     for _, _, item in index.submitted_items():
         logical = index.logical_ops(item)
-        if logical is None:
-            continue
-        program_id, ops = logical
+        if logical is not None:
+            candidates.append(logical)
+    if transpiled:
+        for transpile in index.run.transpiles:
+            ops = index.resolved_ops(transpile.input)
+            candidates.append(
+                (transpile.input, [op for op in ops if op.index < transpile.input_version])
+            )
+    for program_id, ops in candidates:
         key = (program_id, len(ops))
         if not any(op.name == "measure" for op in ops):
             continue
@@ -188,7 +204,7 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
             if late and all(last_measure.get(q, -1) < position for q in op.qubits):
                 message = (
                     f"`{op.name}` on qubit {late[0]} comes after its final measurement, "
-                    "so it cannot change the results"
+                    "so it cannot change any result when this circuit runs"
                 )
                 detail = Detail(
                     next_step="Move the gate before the measurement, or remove it.",
@@ -203,7 +219,7 @@ def gate_after_final_measure(context: CheckContext) -> CheckResult:
 def _run_ends(index: RunIndex) -> dict[str, set[int]]:
     """Return, for each measured circuit, the op index each of its runs stopped at."""
     ends: dict[str, set[int]] = {}
-    for program_id, ops in _measured_programs(index):
+    for program_id, ops in _measured_programs(index, transpiled=False):
         ends.setdefault(program_id, set()).add(ops[-1].index + 1)
     return ends
 
@@ -245,8 +261,9 @@ def clbit_overwritten(context: CheckContext) -> CheckResult:
         result.saw(_measured_at(ops))
         pending: dict[int, Op] = {}
         ran: set[int] = set()
+        program_ends = ends.get(program_id, set())
         for op in ops:
-            if op.index in ends[program_id]:
+            if op.index in program_ends:
                 ran.update(pending)
             if op.name != "measure":
                 for clbit in op.clbits:

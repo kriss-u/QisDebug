@@ -68,7 +68,13 @@ jobs:
 
   test:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    needs: lint-and-package
+    needs: [fingerprint, lint-and-package]
+    # A job skipped by its own if: reports under its unexpanded matrix name,
+    # never satisfying the required checks. So when this tree passed before,
+    # the job still runs and only its steps are skipped.
+    if: >-
+      always() && needs.fingerprint.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.lint-and-package.result)
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -82,9 +88,11 @@ jobs:
             python-version: "3.14"
     steps: &pytest-steps
       - name: Checkout
+        if: needs.fingerprint.outputs.tests != 'true'
         uses: actions/checkout@v7
 
       - name: Setup uv
+        if: needs.fingerprint.outputs.tests != 'true'
         uses: astral-sh/setup-uv@v10.3.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -93,9 +101,11 @@ jobs:
           cache-dependency-glob: pyproject.toml
 
       - name: Install dependencies
+        if: needs.fingerprint.outputs.tests != 'true'
         run: uv pip install -e ".[dev]"
 
       - name: Run tests
+        if: needs.fingerprint.outputs.tests != 'true'
         env:
           # Each pytest worker has its own simulators and subprocesses.
           OMP_NUM_THREADS: "1"
@@ -105,7 +115,7 @@ jobs:
 
   test-windows:
     name: Test (windows-latest, Python ${{ matrix.python-version }}, ${{ matrix.suite }})
-    needs: lint-and-package
+    needs: [fingerprint, lint-and-package]
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -134,6 +144,7 @@ jobs:
   record-pass:
     name: Record that this tree passed
     needs: [fingerprint, test, windows-check]
+    if: needs.fingerprint.outputs.tests != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Write the record

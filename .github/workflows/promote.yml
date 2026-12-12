@@ -51,6 +51,10 @@ jobs:
   test:
     name: Test
     needs: check
+    # actions: read lets test.yml look up earlier passes of this tree.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/test.yml
     with:
       build-docs: true

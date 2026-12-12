@@ -130,6 +130,10 @@ the same script appears in the directory, a banner offers to open it. The
 window opens before the checks finish ("Analysing the run…") and fills in
 when they do. Drag the bars between the panes (and the one between the
 circuit and the state) to resize them; double-click a bar to reset it.
+On a narrow screen (a phone, a portrait tablet, or the window embedded in
+a small frame, as in a browser build of Python) the panes do not fit side
+by side: **Findings**, **Source** and **Circuit** buttons under the header
+show one at a time, and **Go to line** on a finding switches to the source.
 
 In the window header, **Color mode** offers **System**, **Light**, and
 **Dark**. System follows the desktop appearance. The window and terminal

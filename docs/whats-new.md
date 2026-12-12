@@ -1,5 +1,14 @@
 # What's new
 
+## 1.7.1
+
+- **The window fits a phone.** Under 900 pixels wide, the window shows one
+  pane at a time, with **Findings**, **Source** and **Circuit** buttons to
+  switch between them, and on a touch screen its buttons are big enough
+  for a finger. This is for the window running in a browser build of
+  Python (Pyodide), where it can be opened on a phone or a tablet. The
+  desktop window is unchanged.
+
 ## 1.7
 
 - **P7 finds classical bits nothing measured.** A circuit run for counts

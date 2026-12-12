@@ -279,16 +279,28 @@ export function Circuit(props) {
     ? item.op.index === active
     : item.group.op_start <= active && active <= item.group.op_end);
   const cursorX = current ? geo.starts[current.col] + geo.widths[current.col] : left;
-  useEffect(() => {
+  const follow = () => {
     const el = scroller.current;
-    if (!el) return;
+    if (!el || !el.clientWidth) return;
     // Before the first instruction there is no gate to follow: go to the start.
     if (!current) { if (props.upto === 0) el.scrollLeft = 0; return; }
     const cx = x(current.col);
     if (cx < el.scrollLeft + left || cx > el.scrollLeft + el.clientWidth - COL) {
       el.scrollLeft = Math.max(0, cx - el.clientWidth / 2);
     }
-  }, [props.upto, view, cursorX]);
+  };
+  useEffect(follow, [props.upto, view, cursorX]);
+  const onResize = useRef(null);
+  onResize.current = () => { follow(); measure(); };
+  // A hidden drawing (the narrow layout shows one pane at a time) has no
+  // width, so what is in view is worked out again once it is shown or resized.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return undefined;
+    const observer = new ResizeObserver(() => onResize.current());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const [first, last] = viewport;
   const visible = placed.items.filter((item) => item.col >= first && item.col <= last);

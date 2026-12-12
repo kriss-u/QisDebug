@@ -6,6 +6,27 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.7.1 (2026-12-12)
+
+### Bug Fixes
+
+- Fit the window on phones and tablets ([#16](https://github.com/kriss-u/QisDebug/pull/16),
+  [`cbac51b`](https://github.com/kriss-u/QisDebug/commit/cbac51b1557f1fe12c78561e13dd0ffdc380063d))
+
+### Continuous Integration
+
+- Add a manual workflow that releases development
+  ([#17](https://github.com/kriss-u/QisDebug/pull/17),
+  [`689a868`](https://github.com/kriss-u/QisDebug/commit/689a8685c381544b5d1493265ba49fa37e641c15))
+
+- Gate only outside contributors' checks and keep development in step with releases
+  ([#15](https://github.com/kriss-u/QisDebug/pull/15),
+  [`6b6cade`](https://github.com/kriss-u/QisDebug/commit/6b6cadeb5142a65f5d8bfa478820e43669e84c12))
+
+- Name the promotion workflow after what it does
+  ([`fb161e9`](https://github.com/kriss-u/QisDebug/commit/fb161e9fa68b24a193e4562d86b34ce5d2971565))
+
+
 ## v1.7.0 (2026-12-08)
 
 ### Bug Fixes

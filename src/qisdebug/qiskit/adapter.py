@@ -3,8 +3,9 @@
 Layers: ``construction`` (appends, compose, derived circuits), ``transpile``
 (pass-manager runs), ``execution`` (backends and primitives), ``results``
 (counts lookups), ``uses`` (circuits handed to ``Statevector`` and the like),
-``operators`` (Pauli phases that may be lost) and ``objects`` (comparisons
-of quantum objects and renamed standard gates). Each layer that cannot
+``operators`` (Pauli phases that may be lost, values given to an operator as
+a list), ``exports`` (circuits written as QPY or OpenQASM 3) and ``objects``
+(comparisons of quantum objects and renamed standard gates). Each layer that cannot
 find its patch targets is reported as not attached, with the missing
 targets listed in the run's coverage.
 """
@@ -28,9 +29,11 @@ from ..core.config import Config
 from ..core.model import ComparedKind, Op, SourceLoc
 from ..core.recorder import Recorder
 from ..core.source import SourceLocator
-from . import ancillas, checks, convert, hooks, names, shadow, state_checks
+from . import (
+    ancillas, checks, conditions, convert, estimates, hooks, names, shadow, state_checks,
+)
 from .compat import distribution_version, resolve, when_imported
-from .hooks import construction, execution, objects, operators, results, transpile, uses
+from .hooks import construction, execution, exports, objects, operators, results, transpile, uses
 
 BOUNDS_FILE = "bounds.json"
 
@@ -141,10 +144,14 @@ class QiskitAdapter:
         _attach(
             report,
             "operators",
-            "Pauli",
+            "Pauli/SparsePauliOp",
             operators.install,
             resolve("qiskit.quantum_info.operators.symplectic.pauli", "Pauli"),
+            resolve("qiskit.quantum_info.operators.symplectic.sparse_pauli_op", "SparsePauliOp"),
         )
+        applied, missing = exports.install()
+        report.missing.extend(missing)
+        report.hooks["exports"] = applied
 
         _attach(
             report,
@@ -182,8 +189,15 @@ class QiskitAdapter:
         return shadow.exact_distribution(circuit_b64, parameter_values, budget)
 
     def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
-        """Return the Qiskit-specific checks (S7, S8, S9, S10, P2, P5)."""
-        return [*checks.CHECKS, *state_checks.CHECKS, *ancillas.CHECKS, *names.CHECKS]
+        """Return the Qiskit-specific checks (S7-S11, S14, S16, P2, P5, P10)."""
+        return [
+            *checks.CHECKS,
+            *state_checks.CHECKS,
+            *ancillas.CHECKS,
+            *names.CHECKS,
+            *conditions.CHECKS,
+            *estimates.CHECKS,
+        ]
 
     def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
         """Return the program behind ``circuit``, its length and QPY bytes, while recording."""

@@ -367,7 +367,11 @@ def _primitive_factory(
                                 for k, v in kwargs.items()
                                 if isinstance(v, (int, float, str, bool))
                             },
-                            items=[_pub_item(context, pub, kind, site[0], kwargs) for pub in pubs],
+                            items=_with_precision(
+                                self,
+                                kind,
+                                [_pub_item(context, pub, kind, site[0], kwargs) for pub in pubs],
+                            ),
                         )
                     )
                 except Exception as error:  # never let recording stop the user's job
@@ -387,7 +391,8 @@ def _primitive_factory(
 def _primitive_backend(primitive: Any) -> Backend:
     inner = getattr(primitive, "backend", None) or getattr(primitive, "_backend", None)
     if inner is not None and not callable(inner):
-        described = describe_backend(inner)
+        run_options = _option(primitive, "run_options")
+        described = describe_backend(inner, run_options if isinstance(run_options, dict) else None)
         return described.model_copy(update={"cls": f"{type(primitive).__name__}({described.cls})"})
     cls = type(primitive).__name__
     return Backend(
@@ -439,6 +444,9 @@ def _pub_item(
 
             item.observables_layout_applied = _observables_mapped(pub)
             coerced = EstimatorPub.coerce(pub, kwargs.get("precision"))
+            item.precision = coerced.precision
+            item.observables_shape = list(coerced.observables.shape)
+            item.bindings_shape = list(coerced.parameter_values.shape)
             item.observables = [
                 {str(k): float(v) for k, v in dict(term).items()}
                 for term in np.asarray(coerced.observables.tolist(), dtype=object).ravel()
@@ -452,6 +460,33 @@ def _pub_item(
     except Exception as error:  # an unusual PUB shape; the circuit is still recorded
         context.recorder.hook_error("execution", error)
     return item
+
+
+def _default_precision(primitive: Any) -> float | None:
+    """Return the precision an Estimator uses when a run names none, or None if unknown.
+
+    IBM Runtime's ``default_shots`` takes the place of its precision.
+    """
+    options = getattr(primitive, "options", None)
+    shots = getattr(options, "default_shots", None)
+    if isinstance(shots, int) and shots > 0:
+        return float(shots) ** -0.5
+    for value in (
+        getattr(primitive, "_default_precision", None),
+        getattr(options, "default_precision", None),
+    ):
+        if isinstance(value, (int, float)):
+            return float(value)
+    return None
+
+
+def _with_precision(primitive: Any, kind: Kind, items: list[ExecItem]) -> list[ExecItem]:
+    """Give an Estimator's items that name no precision the one ``primitive`` uses."""
+    if kind == "estimator":
+        for item in items:
+            if item.precision is None:
+                item.precision = _default_precision(primitive)
+    return items
 
 
 def _positional(pub: Any, position: int) -> bool | None:

@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -54,6 +54,7 @@ AssertionKind = Literal["state", "distribution", "equivalent"]
 PauliNoteKind = Literal["phase", "selection"]
 ComparedKind = Literal["Operator", "Statevector", "SparsePauliOp"]
 ComparisonReason = Literal["global_phase", "terms"]
+ExportFormat = Literal["qpy", "qasm3"]
 
 
 class _Model(BaseModel):
@@ -265,7 +266,10 @@ class ExecItem(_Model):
     ``observables_layout_applied`` says whether every observable passed was
     produced by ``apply_layout``. ``positional_binding`` says whether a PUB's
     parameter values came as a plain sequence, which Qiskit binds in
-    ``parameter_order``; None when it could not be told.
+    ``parameter_order``; None when it could not be told. An Estimator's
+    ``evs`` are flat: ``observables_shape`` and ``bindings_shape``, broadcast
+    together, say which observable and which parameter values each belongs
+    to. ``precision`` is the standard error asked of it (0 for exact values).
     """
 
     program: str | None = None
@@ -282,6 +286,9 @@ class ExecItem(_Model):
     stds: list[float] | None = None
     positional_binding: bool | None = None
     parameter_order: list[str] | None = None
+    observables_shape: list[int] | None = None
+    bindings_shape: list[int] | None = None
+    precision: float | None = None
 
 
 class Execution(_Model):
@@ -360,6 +367,47 @@ class RenameNote(_Model):
     at: SourceLoc
     standard: str
     name: str
+
+
+class OperatorBinding(_Model):
+    """Values the user's code gave an operator's parameters as a list.
+
+    ``order`` is the order the SDK paired the values with the parameters in.
+    ``fixed_order`` is false when the SDK keeps those parameters in an
+    unordered set, so the pairing changes from run to run.
+    """
+
+    at: SourceLoc
+    order: list[str]
+    fixed_order: bool
+
+
+class MarginalNote(_Model):
+    """A ``marginal_counts`` call in the user's code and the bit order it asked for.
+
+    ``same_either_way`` is true when the counts read the same in the order
+    asked for and in the one returned.
+    """
+
+    at: SourceLoc
+    indices: list[int]
+    same_either_way: bool = False
+
+
+class ExportChange(_Model):
+    """A gate a file format does not store as it is: what it was, and what was written."""
+
+    gate: str
+    given: str
+    written: str
+
+
+class ExportNote(_Model):
+    """A circuit the user's code wrote as QPY or OpenQASM 3, and the gates that changed."""
+
+    at: SourceLoc
+    format: ExportFormat
+    changes: list[ExportChange] = Field(default_factory=list)
 
 
 class Use(_Model):
@@ -494,6 +542,9 @@ class Run(_Model):
     paulis: list[PauliNote] = Field(default_factory=list)
     comparisons: list[ComparisonNote] = Field(default_factory=list)
     renames: list[RenameNote] = Field(default_factory=list)
+    operator_bindings: list[OperatorBinding] = Field(default_factory=list)
+    marginals: list[MarginalNote] = Field(default_factory=list)
+    exports: list[ExportNote] = Field(default_factory=list)
     assertions: list[Assertion] = Field(default_factory=list)
     ignores: list[IgnoreComment] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)

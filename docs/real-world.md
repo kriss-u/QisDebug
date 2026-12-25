@@ -116,6 +116,55 @@ qisdebug reports it as {ref}`rule-s13`.
 | --- | --- | --- |
 | `get_registers()` empty for a dictionary layout | out of reach | Only a pass or a backend plugin that reads the registers is affected, and qisdebug does not record layouts given to them |
 
+(issue-aer-2323)=
+## Qiskit Aer #2323: swept controlled rotations run at angle 0
+
+- **Source:** [Qiskit/qiskit-aer#2323](https://github.com/Qiskit/qiskit-aer/issues/2323), open.
+- **Reported:** Aer's Sampler ignores the angle of a `cry` given in the PUB; a
+  commenter found the Estimator returns gradients of exactly 0.
+- **Verified** on Qiskit 2.6.2 and Aer 0.18.4 for `crx`, `cry`, `crz` and `cp`, also
+  after `transpile(qc, AerSimulator())`; `rxx` and `rzz` are right.
+
+| Case | Status | Related |
+| --- | --- | --- |
+| Estimator values | covered | {ref}`rule-p10`, pattern p39 |
+| Sampler counts | covered | {ref}`rule-p4`, or {ref}`rule-p3` when an outcome is impossible |
+
+(issue-qiskit-17823)=
+## Qiskit #17823: a list given to `SparsePauliOp.assign_parameters`
+
+- **Source:** [Qiskit/qiskit#17823](https://github.com/Qiskit/qiskit/issues/17823), open, with a fix proposed.
+- **Reported:** the values go to the parameters in the order of a set.
+- **Verified** on Qiskit 2.6.2: the same script gave ⟨H⟩ = 6 and then 2, where 8 is right.
+
+| Case | Status | Related |
+| --- | --- | --- |
+| Values as a list | covered | {ref}`rule-s6`, pattern p41 |
+
+(issue-qiskit-17000)=
+## Qiskit #17000: QPY loses the inverse of a `StatePreparation`
+
+- **Source:** [Qiskit/qiskit#17000](https://github.com/Qiskit/qiskit/issues/17000), open.
+- **Reported:** `StatePreparation(v).inverse()` loads back as `StatePreparation(v)`.
+- **Verified** on Qiskit 2.6.2, also inside a gate of your own and a control-flow block;
+  a controlled one is stored correctly. qisdebug stores circuits as QPY and
+  was affected itself (pattern n03).
+
+| Case | Status | Related |
+| --- | --- | --- |
+| Saving such a circuit | covered | {ref}`rule-s17`, pattern p43 |
+
+(issue-qiskit-17572)=
+## Qiskit #17572: OpenQASM 3 exchanges a gate's parameters
+
+- **Source:** [Qiskit/qiskit#17572](https://github.com/Qiskit/qiskit/issues/17572), open.
+- **Reported:** a gate's definition lists its parameters by name, its call by position.
+- **Verified** on Qiskit 2.6.2: the exported circuit read back is not equivalent.
+
+| Case | Status | Related |
+| --- | --- | --- |
+| Exporting a gate whose parameters are not in name order | covered | {ref}`rule-s17`, pattern p44 |
+
 (pauli-conventions)=
 ## `Pauli` conventions that lead to silent mistakes
 

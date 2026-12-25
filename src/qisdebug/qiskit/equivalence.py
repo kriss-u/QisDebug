@@ -23,6 +23,9 @@ chose.
   with the ancillas back at ``|0⟩``.
 
 Circuits that measure part way, reset or branch are skipped as dynamic.
+Parameters still without values are given fixed ones, the same in both
+circuits: what a pass does to a symbol it does for every value, so one
+generic value tells the circuits apart.
 """
 
 from __future__ import annotations
@@ -39,6 +42,8 @@ from . import statevector
 TRIALS = 3
 SEED = 20261128
 TOLERANCE = 1e-6
+# Within the domain of every function a parameter expression can hold (arcsin, log).
+PARAMETER_RANGE = (0.1, 0.9)
 IGNORED = frozenset({"barrier", "delay"})
 DYNAMIC = frozenset(
     {"reset", "initialize", "if_else", "while_loop", "for_loop", "switch_case", "box"}
@@ -122,6 +127,11 @@ def compare(
     With ``use_layout`` false the two are compared qubit for qubit (two
     snapshots of one transpile between relabelling passes).
     """
+    if source.num_parameters or transpiled.num_parameters:
+        verdict = compare(*_with_values(source, transpiled), budget, use_layout)
+        if isinstance(verdict, Verdict) and verdict.difference:
+            verdict.difference += ", with a fixed value given to each parameter"
+        return verdict
     left, right = _split(source), _split(transpiled)
     if isinstance(left, Skip):
         return left
@@ -144,6 +154,18 @@ def compare(
             ),
         )
     return _simulate(left, right, placed, budget)
+
+
+def _with_values(source: Any, transpiled: Any) -> tuple[Any, Any]:
+    """Return both circuits with each free parameter given one fixed value, matched by name."""
+    names = sorted({p.name for circuit in (source, transpiled) for p in circuit.parameters})
+    drawn = np.random.default_rng(SEED).uniform(*PARAMETER_RANGE, size=len(names))
+    values = dict(zip(names, drawn.tolist()))
+
+    def bound(circuit: Any) -> Any:
+        return circuit.assign_parameters({p: values[p.name] for p in circuit.parameters})
+
+    return bound(source), bound(transpiled)
 
 
 class _Setup(BaseModel):

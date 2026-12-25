@@ -1,0 +1,26 @@
+{
+  "id": "p45",
+  "title": "A custom transpiler pass breaks a circuit whose angle is bound later",
+  "group": "pipeline",
+  "symptom": "p14 with a Parameter in place of the angle, bound after transpiling: buggy returns '10', which the built circuit cannot produce; fixed returns '11'. P5 compares the circuits with values of its own for the parameter.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "P5",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 39,
+        "line_contains": "isa = pm.run(qc)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

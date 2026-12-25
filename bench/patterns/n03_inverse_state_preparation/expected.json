@@ -1,0 +1,13 @@
+{
+  "id": "n03",
+  "title": "A state preparation undone by its inverse (false-positive guard)",
+  "group": "pipeline",
+  "symptom": "Every shot reads 00. QPY, which qisdebug stores circuits in, loads the inverse back as the forward preparation, so P5 and P4 once reported this correct circuit.",
+  "symptom_kind": "none",
+  "requires": [],
+  "script": {
+    "script": "script.py",
+    "expect": [],
+    "allow": []
+  }
+}

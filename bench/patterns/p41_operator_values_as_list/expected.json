@@ -1,0 +1,26 @@
+{
+  "id": "p41",
+  "title": "SparsePauliOp.assign_parameters pairs a list with its parameters in no fixed order",
+  "group": "structure",
+  "symptom": "Buggy prints 'energy is right: False': the weights land on the wrong terms, in an order that changes from run to run (Qiskit #17823). Fixed prints True.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S6",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 15,
+        "line_contains": "hamiltonian.assign_parameters(values)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

@@ -44,7 +44,7 @@ Every view lists findings and coverage under these group names:
 | [S3 Gate after final measurement](rules/S3.md) | A gate on a qubit after its last measurement cannot change any result. | warning | p06, p38 |
 | [S4 Overwritten classical bit](rules/S4.md) | A classical bit is measured into twice before anything reads the first result. | warning | p07 |
 | [S5 Measured qubit never touched](rules/S5.md) | A measured qubit got no gate while the qubits measured with it all did. | warning | p05 |
-| [S6 Parameters bound by position](rules/S6.md) | A list of values given to `assign_parameters` or in a Sampler or Estimator PUB binds in name order, not the order the parameters were created. | warning | p02, p28 |
+| [S6 Parameters bound by position](rules/S6.md) | A list of values given to `assign_parameters` or in a Sampler or Estimator PUB binds in name order, not the order the parameters were created; given to a SparsePauliOp, in no fixed order. | problem / warning | p02, p28, p41 |
 | [S7 Observable not mapped to the layout](rules/S7.md) | An Estimator observable was not mapped with `apply_layout` after transpiling moved qubits. | problem | p10 |
 | [S8 Reset of an entangled qubit](rules/S8.md) | A `reset` on a qubit entangled with others acts like measuring it, so their superposition is lost. | warning | p17 |
 | [S9 Circuit that does nothing](rules/S9.md) | No gate before the first measurement changes the state, so every shot reads all zeros. | warning | p18 |
@@ -54,6 +54,8 @@ Every view lists findings and coverage under these group names:
 | [S13 Pauli phase lost](rules/S13.md) | A Pauli operator's phase was given as an array or a fraction, or dropped when its qubits were selected. | problem / warning | p31, p32 |
 | [S14 Gate named like a standard gate](rules/S14.md) | A gate of your own has the name of a standard gate or a backend instruction but does something else, so simulators, backends and the transpiler run theirs instead. | problem / warning | p33, p34, p35 |
 | [S15 Standard gate renamed](rules/S15.md) | A standard gate was renamed after it was built; a copy, a transpile or QPY gives it back its standard name. | warning | p37 |
+| [S16 Condition on a bit not written yet](rules/S16.md) | An `if_test`, `switch` or `while_loop` reads classical bits before anything measures into them, so it takes the same branch in every shot. | problem / warning | p40 |
+| [S17 Circuit changed by saving it](rules/S17.md) | QPY or OpenQASM 3 stored a gate of the circuit as a different one, without an error. | problem | p43, p44 |
 
 ## P: What ran
 
@@ -63,11 +65,12 @@ Every view lists findings and coverage under these group names:
 | [P2 Transpiled for a different backend](rules/P2.md) | A circuit transpiled for one backend ran on a backend with a different target. | problem / warning | p09 |
 | [P3 Impossible or unlikely counts](rules/P3.md) | An ideal backend returned an outcome the built circuit cannot produce (P3), or counts far less likely than shot noise allows (P4). | problem | none (n01 for the skip) |
 | [P4 Counts that do not fit the circuit](rules/P4.md) | The counts are far less likely than shot noise allows under the exact probabilities. | warning | none |
-| [P5 Transpiled circuit does something else](rules/P5.md) | The circuit a transpile returned does not do what the circuit it was given does (compared from the all-zeros start, up to global phase and layout). | problem | p14, p20 |
+| [P5 Transpiled circuit does something else](rules/P5.md) | The circuit a transpile returned does not do what the circuit it was given does (compared from the all-zeros start, up to global phase and layout). | problem | p14, p20, p45 |
 | [P6 Gates added after the run](rules/P6.md) | Gates added to a circuit after it last ran never ran; its results come from the circuit without them. | warning | p16 |
 | [P7 Classical bits nothing measured](rules/P7.md) | A circuit sampled for counts has classical bits no measurement writes, so they read 0 in every shot. | problem / warning | p23 |
 | [P8 Measurements in an Estimator circuit](rules/P8.md) | An Estimator ran a circuit whose measurements collapse qubits its observables or later gates depend on, so the values are not those of the circuit without them. | problem | p24 |
 | [P9 Noise on gates that never ran](rules/P9.md) | A noise model adds errors to gates the circuit that ran does not contain, so its gates ran without noise. | problem / warning | p25 |
+| [P10 Estimator value that does not fit the circuit](rules/P10.md) | An ideal Estimator returned a value that is not the observable's on the circuit it was given, by more than its precision allows. | problem | p39 |
 
 ## C: Reading results
 
@@ -77,6 +80,7 @@ Every view lists findings and coverage under these group names:
 | [C2 Statevector read after a measurement](rules/C2.md) | Your code read get_statevector() from a circuit that measures, so the state is one random outcome's collapse, not the superposition before the measurements. | warning | p22 |
 | [C3 Counts key no outcome can have](rules/C3.md) | Your code read a counts key whose width or spaces no key of the result has, so it reads 0 whatever the circuit does. | problem | p26, p29 |
 | [C4 Exact comparison of equivalent objects](rules/C4.md) | `==` found two Operators, Statevectors or SparsePauliOps different, though they are equal up to a global phase or the order of their terms. | warning | p36 |
+| [C5 Order of marginal_counts indices](rules/C5.md) | `marginal_counts` ignores the order of the indices it is given; its keys keep the circuit's bit order. | warning | p42 |
 
 ## E: Your expectations
 
@@ -182,6 +186,8 @@ rules/S12
 rules/S13
 rules/S14
 rules/S15
+rules/S16
+rules/S17
 rules/P1
 rules/P2
 rules/P3
@@ -191,10 +197,12 @@ rules/P6
 rules/P7
 rules/P8
 rules/P9
+rules/P10
 rules/C1
 rules/C2
 rules/C3
 rules/C4
+rules/C5
 rules/E1
 rules/E2
 ```

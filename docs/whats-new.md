@@ -11,6 +11,33 @@
   transpiled, S2–S5 say `n/a: no measured circuits were run or transpiled`
   instead of the untrue "no measured circuits in this run".
 
+- **P10 checks an Estimator's values.** qisdebug recorded them but compared
+  them with nothing. Each value an ideal Estimator returns is now checked
+  against the exact one, within its precision. It finds a fault in Aer: the
+  angle of a `crx`, `cry`, `crz` or `cp` given with the run is ignored, so
+  a sweep or a gradient through one is flat (qiskit-aer #2323, pattern p39).
+- **P5 checks circuits with free parameters.** A circuit transpiled before
+  its values are bound was `skipped: unbound parameters`; both circuits are
+  now compared with the same fixed values (pattern p45).
+- **S16 finds a condition on a bit not measured yet.** An `if_test` placed
+  before its `measure` reads 0 in every shot (pattern p40). It works on
+  dynamic circuits, which the exact checks skip.
+- **S6 also checks values given to a `SparsePauliOp` as a list.** Qiskit
+  pairs them with the operator's parameters in an order that changes from
+  run to run (Qiskit #17823, pattern p41).
+- **S17 finds a circuit changed by saving it.** QPY loads an inverted
+  `StatePreparation` back as the forward one (Qiskit #17000, pattern p43),
+  and OpenQASM 3 exchanges the parameters of a gate of your own (Qiskit
+  #17572, pattern p44).
+- **C5 finds indices `marginal_counts` reorders.** `marginal_counts(counts,
+  [2, 0])` returns the counts of `[0, 2]` (pattern p42).
+- **P4 and P5 no longer report a correct circuit with an inverted
+  `StatePreparation`.** qisdebug stores circuits as QPY, so it lost the
+  inverse too and compared the run with the wrong circuit.
+- **Noise in an Aer primitive's `run_options` is seen.** Such a run was
+  taken for an ideal one. Run files are schema 9; older files read
+  unchanged.
+
 ## 1.7.1
 
 - **The window fits a phone.** Under 900 pixels wide, the window shows one

@@ -1,4 +1,4 @@
-"""C4 and S15: what the user's code did to quantum objects outside a circuit.
+"""C4, C5, S15 and S17: what the user's code did with quantum objects outside a circuit.
 
 * **C4** a ``==`` between two ``Operator``, ``Statevector`` or
   ``SparsePauliOp`` objects found them different, though they are the same
@@ -9,13 +9,18 @@
   warning). A copy, a transpile or QPY gives it back its standard name, so
   a noise model, a target or ``count_ops`` that looks for the new name
   misses it (Qiskit #14387).
+* **C5** ``marginal_counts`` given its indices in an order it does not keep
+  (warning): the keys it returns hold the bits in circuit order.
+* **S17** a circuit written as QPY or OpenQASM 3 that the format stores as a
+  different one (problem): an inverted ``StatePreparation`` in QPY (Qiskit
+  #17000), a gate's parameters exchanged in OpenQASM 3 (Qiskit #17572).
 """
 
 from __future__ import annotations
 
 import math
 
-from ..model import ComparisonNote, RenameNote
+from ..model import ComparisonNote, ExportNote, MarginalNote, RenameNote
 from .base import CheckContext, CheckResult, Detail, make_finding
 
 EQUIV_STEP = (
@@ -94,4 +99,75 @@ def renamed_standard_gate(context: CheckContext) -> CheckResult:
     return result
 
 
-CHECKS = [("C4", exact_comparison), ("S15", renamed_standard_gate)]
+FORMATS = {"qpy": "QPY", "qasm3": "OpenQASM 3"}
+EXPORT_STEP = (
+    "Write the gate's contents instead: `circuit.decompose(gate_name)` before saving, and "
+    "compare the loaded circuit with the one saved."
+)
+
+
+def _export_message(note: ExportNote) -> str:
+    if note.format == "qpy":
+        changed = ", ".join(f"`{c.given}` loads back as `{c.written}`" for c in note.changes)
+        return f"QPY does not store this circuit as it is, and does not say so: {changed}"
+    changed = "; ".join(f"`{c.written}` is called as `{c.given}`" for c in note.changes)
+    return (
+        "the OpenQASM 3 written here gives a gate its parameters in one order and defines it "
+        f"in another, so its values are exchanged: {changed}"
+    )
+
+
+def changed_by_export(context: CheckContext) -> CheckResult:
+    """S17: a circuit written to a file format that stores another circuit in its place."""
+    result = CheckResult()
+    reported: set[tuple[str, int]] = set()
+    for note in context.run.exports:
+        result.saw(note.at)
+        if not note.changes or (note.at.file, note.at.line) in reported:
+            continue
+        reported.add((note.at.file, note.at.line))
+        detail = Detail(
+            next_step=EXPORT_STEP,
+            evidence={"format": FORMATS[note.format], "gates": [c.gate for c in note.changes]},
+        )
+        result.findings.append(
+            make_finding("S17", "problem", _export_message(note), note.at, detail)
+        )
+    return result
+
+
+def _marginal_message(note: MarginalNote) -> str:
+    return (
+        f"`marginal_counts` was given the indices {note.indices}, but it ignores their order: "
+        f"the counts it returns are those of {sorted(note.indices)}, with bit "
+        f"{min(note.indices)} rightmost"
+    )
+
+
+def marginal_order(context: CheckContext) -> CheckResult:
+    """C5: ``marginal_counts`` given its indices in an order it does not keep."""
+    result = CheckResult()
+    reported: set[tuple[str, int]] = set()
+    for note in context.run.marginals:
+        result.saw(note.at)
+        where = (note.at.file, note.at.line)
+        if note.indices == sorted(note.indices) or note.same_either_way or where in reported:
+            continue
+        reported.add(where)
+        detail = Detail(
+            next_step="Use `marginal_distribution(counts, indices)`, which keeps the order, or "
+            "list the indices in increasing order and read the key that way.",
+            evidence={"indices": [str(index) for index in note.indices]},
+        )
+        result.findings.append(
+            make_finding("C5", "warning", _marginal_message(note), note.at, detail)
+        )
+    return result
+
+
+CHECKS = [
+    ("C4", exact_comparison),
+    ("C5", marginal_order),
+    ("S15", renamed_standard_gate),
+    ("S17", changed_by_export),
+]

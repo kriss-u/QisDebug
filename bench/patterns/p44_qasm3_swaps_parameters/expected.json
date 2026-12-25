@@ -1,0 +1,26 @@
+{
+  "id": "p44",
+  "title": "OpenQASM 3 export swaps the parameters of a gate of your own",
+  "group": "structure",
+  "symptom": "Buggy prints 'gate tilt(alpha, beta)' called as 'tilt(beta, alpha)', so the two angles are exchanged (Qiskit #17572). Fixed exports the gate's contents instead.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S17",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 29,
+        "line_contains": "qasm3.dumps(qc)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

@@ -14,6 +14,8 @@ hamiltonian = SparsePauliOp(labels, [1 * weight for weight in weights])
 values = [float(k) for k in range(TERMS)]
 bound = hamiltonian.assign_parameters(dict(zip(weights, values)))
 
+# Qiskit 2.0 and 2.1 leave the bound coefficients as objects, which the Estimator refuses.
+bound = SparsePauliOp(bound.paulis, bound.coeffs.astype(complex))
 qc = QuantumCircuit(TERMS)
 for k in range(TERMS):
     qc.ry(0.3 * k, k)

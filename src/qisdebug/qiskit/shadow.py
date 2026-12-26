@@ -50,7 +50,7 @@ from ..core.adapter import (
 )
 from ..core.budget import Budget
 from ..core.model import Op
-from . import convert, equivalence, gate_names, statevector
+from . import control_flow, convert, equivalence, gate_names, statevector
 
 MAX_BINDINGS = 16
 CACHED_CIRCUITS = 32
@@ -429,6 +429,106 @@ def _walk_with_aer(circuit: Any, start: tuple[int, Amplitudes], upto: int) -> Ev
     return Evolved(upto, statevector.run(state, gates, width, use_aer=True))
 
 
+class Estimate(NamedTuple):
+    """An observable's exact value, and an upper bound on its standard deviation per shot."""
+
+    value: float
+    spread: float
+
+
+# Each label's one-qubit matrix: the Paulis, and the projectors an Estimator accepts.
+ONE_QUBIT = {
+    "X": np.array([[0, 1], [1, 0]], dtype=np.complex128),
+    "Y": np.array([[0, -1j], [1j, 0]], dtype=np.complex128),
+    "Z": np.array([[1, 0], [0, -1]], dtype=np.complex128),
+    "0": np.array([[1, 0], [0, 0]], dtype=np.complex128),
+    "1": np.array([[0, 0], [0, 1]], dtype=np.complex128),
+    "+": np.array([[0.5, 0.5], [0.5, 0.5]], dtype=np.complex128),
+    "-": np.array([[0.5, -0.5], [-0.5, 0.5]], dtype=np.complex128),
+    "r": np.array([[0.5, -0.5j], [0.5j, 0.5]], dtype=np.complex128),
+    "l": np.array([[0.5, 0.5j], [-0.5j, 0.5]], dtype=np.complex128),
+}
+# Amplitudes times one-qubit factors above which estimating takes minutes.
+ESTIMATE_WORK = 4e9
+
+
+@_serialised
+def expectation_values(
+    circuit_b64: str,
+    values: list[float] | None,
+    observables: list[dict[str, float]],
+    budget: Budget,
+) -> list[Estimate] | Skip:
+    """Return each observable's exact value on the circuit's final state.
+
+    ``values`` are the circuit's parameters', in the order Qiskit lists them.
+    A circuit that measures is skipped: what an Estimator does with it
+    depends on the Estimator (P8 looks at those).
+    """
+    circuit = _load(circuit_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    if circuit.num_parameters and values is not None:
+        circuit = circuit.assign_parameters(dict(zip(circuit.parameters, values)))
+    readout = _estimable(circuit, observables, budget)
+    if isinstance(readout, Skip):
+        return readout
+    position = {qubit: i for i, qubit in enumerate(readout.active)}
+    state = _simulate(readout.gates, position)
+    if isinstance(state, Skip):
+        return state
+    amplitudes = np.asarray(state.data, dtype=np.complex128)
+    found = {
+        label: _term_value(amplitudes, position, label)
+        for label in {label for terms in observables for label in terms}
+    }
+    return [_estimate(terms, found) for terms in observables]
+
+
+def _estimable(
+    circuit: Any, observables: list[dict[str, float]], budget: Budget
+) -> _Readout | Skip:
+    """Return what to simulate to estimate ``observables`` on ``circuit``, or why it cannot be."""
+    if circuit.num_parameters:
+        return Skip(reason="unbound parameters")
+    readout = _readout(circuit)
+    if isinstance(readout, Skip):
+        return readout
+    if readout.measured:
+        return Skip(reason="the Estimator's circuit has measurements")
+    width = len(readout.active)
+    reason = budget.too_large(budget.statevector_bytes(width))
+    factors = sum(len(label) - label.count("I") for terms in observables for label in terms)
+    if reason is None and factors * 2**width > ESTIMATE_WORK:
+        reason = f"{width} qubits and too many observable terms"
+    return readout if reason is None else Skip(reason=reason)
+
+
+def _estimate(terms: Mapping[str, float], found: Mapping[str, float]) -> Estimate:
+    """Combine Pauli terms; standard deviations add at most linearly, whatever is grouped."""
+    value = sum(weight * found[label] for label, weight in terms.items())
+    spread = sum(
+        abs(weight) * (max(0.0, 1 - found[label] ** 2) ** 0.5 if set(label) <= set("IXYZ") else 1)
+        for label, weight in terms.items()
+    )
+    return Estimate(float(value), float(spread))
+
+
+def _term_value(state: Amplitudes, position: Mapping[int, int], label: str) -> float:
+    """Return ``⟨state|label|state⟩``; a qubit not in ``position`` is still at ``|0⟩``."""
+    width = max(len(position), 1)
+    factor, applied = 1.0, state
+    for qubit, name in enumerate(reversed(label)):
+        if name == "I":
+            continue
+        matrix = ONE_QUBIT[name]
+        if qubit in position:
+            applied = statevector.apply(applied, matrix, [position[qubit]], width)
+        else:
+            factor *= float(np.real(matrix[0, 0]))
+    return factor * float(np.real(np.vdot(state, applied)))
+
+
 class AncillaLeak(NamedTuple):
     """An ancilla still entangled with a qubit when a gate that mixes amplitudes acts on it.
 
@@ -788,6 +888,13 @@ def open_controls(circuit_b64: str) -> dict[int, OpenControl] | Skip:
         controls = [circuit.find_bit(q).index for q in item.qubits[:count]]
         found[position] = OpenControl(controls, operation.ctrl_state)
     return found
+
+
+@_serialised
+def early_conditions(circuit_b64: str) -> control_flow.Conditions | Skip:
+    """Return a circuit's conditions that read bits not written yet (see :mod:`.control_flow`)."""
+    circuit = _load(circuit_b64)
+    return circuit if isinstance(circuit, Skip) else control_flow.walk(circuit)
 
 
 @_serialised

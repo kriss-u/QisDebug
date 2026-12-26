@@ -17,6 +17,9 @@ from ..core.model import Layout, ParamValue, Register, Target
 
 ID_ATTRIBUTE = "_qisdebug_id"
 MAX_PARAM_TEXT = 60
+# QPY does not store that a StatePreparation is inverted, and loads it back as
+# the forward one, silently (Qiskit #17000).
+INVERSE_PREPARATION = "state_preparation_dg"
 
 
 def program_id_of(circuit: Any) -> str | None:
@@ -112,15 +115,72 @@ def instruction_parts(
 
 
 def qpy_b64(circuit: Any) -> str | None:
-    """Serialize ``circuit`` with QPY and return it base64-encoded, or None on failure."""
+    """Serialize ``circuit`` with QPY and return it base64-encoded, or None on failure.
+
+    A gate QPY would load back as a different one is stored by its definition.
+    """
     try:
         from qiskit import qpy
 
         buffer = io.BytesIO()
-        qpy.dump(circuit, buffer)
+        qpy.dump(_storable(circuit), buffer)
         return base64.b64encode(buffer.getvalue()).decode("ascii")
     except Exception:  # QPY rejects some exotic objects; the run then lacks that circuit's bytes
         return None
+
+
+def own_definition(operation: Any) -> Any | None:
+    """Return the circuit defining a gate the user made from a circuit, or None for any other."""
+    from qiskit.circuit import Gate, Instruction
+
+    if type(operation) not in (Gate, Instruction):
+        return None
+    return operation.definition
+
+
+def _storable(circuit: Any) -> Any:
+    """Return ``circuit``, or a copy whose inverted state preparations QPY stores correctly.
+
+    They are looked for in the circuit, in the definitions of the user's own
+    gates and in control-flow blocks.
+    """
+    from qiskit.circuit.library import get_standard_gate_name_mapping
+
+    if not set(circuit.count_ops()) - set(get_standard_gate_name_mapping()):
+        return circuit
+    replacements = [_storable_operation(instruction.operation) for instruction in circuit.data]
+    if all(new is old.operation for new, old in zip(replacements, circuit.data)):
+        return circuit
+    # Appended to an empty copy: assigning to ``data`` panics in Qiskit 2.6
+    # when the instruction holds a control-flow block.
+    stored = circuit.copy_empty_like()
+    for replacement, instruction in zip(replacements, circuit.data):
+        stored.append(instruction.replace(operation=replacement), copy=False)
+    return stored
+
+
+def _storable_operation(operation: Any) -> Any:
+    """Return ``operation``, or one QPY stores correctly that does the same."""
+    from qiskit.circuit import Gate
+
+    if operation.name == INVERSE_PREPARATION:
+        stored = Gate(INVERSE_PREPARATION, operation.num_qubits, [])
+        stored.definition = operation.definition
+        return stored
+    blocks = getattr(operation, "blocks", None)
+    if blocks:
+        kept = [_storable(block) for block in blocks]
+        same = all(new is old for new, old in zip(kept, blocks))
+        return operation if same else operation.replace_blocks(kept)
+    definition = own_definition(operation)
+    if definition is None:
+        return operation
+    inner = _storable(definition)
+    if inner is definition:
+        return operation
+    stored = operation.copy()
+    stored.definition = inner
+    return stored
 
 
 def circuit_from_b64(data: str) -> Any:

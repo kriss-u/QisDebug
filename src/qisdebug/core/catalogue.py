@@ -73,7 +73,8 @@ CATALOGUE: dict[str, CheckInfo] = {
     "S6": CheckInfo(
         "Parameters bound by position",
         "A list of values given to `assign_parameters` or in a Sampler or Estimator PUB binds "
-        "in name order, not the order the parameters were created.",
+        "in name order, not the order the parameters were created; given to a SparsePauliOp, "
+        "in no fixed order.",
         "positional binding",
         "positional bindings",
     ),
@@ -140,6 +141,19 @@ CATALOGUE: dict[str, CheckInfo] = {
         "renamed standard gate",
         "renamed standard gates",
     ),
+    "S16": CheckInfo(
+        "Condition on a bit not written yet",
+        "An `if_test`, `switch` or `while_loop` reads classical bits before anything measures "
+        "into them, so it takes the same branch in every shot.",
+        "circuit with a condition on classical bits",
+        "circuits with a condition on classical bits",
+    ),
+    "S17": CheckInfo(
+        "Circuit changed by saving it",
+        "QPY or OpenQASM 3 stored a gate of the circuit as a different one, without an error.",
+        "saved circuit",
+        "saved circuits",
+    ),
     "P1": CheckInfo(
         "Gates added after transpile",
         "The transpiled copy that ran lacks gates added to its source circuit afterwards.",
@@ -200,6 +214,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "noisy run",
         "noisy runs",
     ),
+    "P10": CheckInfo(
+        "Estimator value that does not fit the circuit",
+        "An ideal Estimator returned a value that is not the observable's on the circuit it was "
+        "given, by more than its precision allows.",
+        "Estimator circuit",
+        "Estimator circuits",
+    ),
     "C1": CheckInfo(
         "Bit order in a counts lookup",
         "Your code read a counts key whose bits look reversed. Qiskit's count keys are "
@@ -227,6 +248,13 @@ CATALOGUE: dict[str, CheckInfo] = {
         "equal up to a global phase or the order of their terms.",
         "comparison that found equivalent objects different",
         "comparisons that found equivalent objects different",
+    ),
+    "C5": CheckInfo(
+        "Order of `marginal_counts` indices",
+        "`marginal_counts` ignores the order of the indices it is given; its keys keep the "
+        "circuit's bit order.",
+        "`marginal_counts` call",
+        "`marginal_counts` calls",
     ),
     "E1": CheckInfo(
         "Your assertions",

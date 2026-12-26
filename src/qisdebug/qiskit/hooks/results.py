@@ -16,24 +16,31 @@ user's code with no ``loc``, it returns a :class:`RecordedCounts` instead:
 a dict subclass that records lookups and otherwise behaves as the dict,
 pickling back to a plain dict. Each register's bits record reads against
 that register; ``join_data()`` bits record them against the whole circuit.
+
+``marginal_counts`` is wrapped, in each namespace that holds it, to record the
+indices the user's code gave it: it returns the bits in circuit order
+whatever order they are listed in (check C5).
 """
 
 from __future__ import annotations
 
 import functools
+import importlib
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from types import FrameType
 
 from ...core import patches
-from ...core.model import Read, StateRead
+from ...core.model import MarginalNote, Read, StateRead
 from .. import convert
 from . import active
 from .execution import BITS_TAG, PUB_TAG, RESULT_TAG
 
 COUNTS_TAG = "_qisdebug_counts"
+_MARGINAL = "marginal_counts"
+_MARGINAL_MODULES = ("qiskit.result", "qiskit.result.utils")
 
 
 def install(
@@ -55,6 +62,10 @@ def install(
         missing.append("BitArray.get_counts")
     if not patches.patch(pub_result_cls, "join_data", _join_data_wrapper):
         missing.append("SamplerPubResult.join_data")
+    modules = [importlib.import_module(name) for name in _MARGINAL_MODULES]
+    applied = [patches.patch(module, _MARGINAL, _marginal_wrapper) for module in modules]
+    if not all(applied):
+        missing.append(_MARGINAL)
     return not missing, missing
 
 
@@ -213,6 +224,50 @@ def _bits_counts_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
         return RecordedCounts(counts, tag)
 
     return get_counts
+
+
+def _marginal_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(original)
+    def marginal_counts(result: Any, *args: Any, **kwargs: Any) -> Any:
+        marginal = original(result, *args, **kwargs)
+        context = active()
+        indices = args[0] if args else kwargs.get("indices")
+        if context is None or indices is None:
+            return marginal
+        # Fast frame access; inspect.stack() reads every frame's source.
+        frame = sys._getframe(1)  # pylint: disable=protected-access
+        if context.locator.is_user_code(frame.f_code):
+            try:
+                asked = [int(index) for index in indices]
+                context.recorder.observe(
+                    MarginalNote(
+                        at=context.locator.location(frame),
+                        indices=asked,
+                        same_either_way=_same_either_way(marginal, asked),
+                    )
+                )
+            except Exception as error:  # never let recording break reading a result
+                context.recorder.hook_error("results", error)
+        return marginal
+
+    return marginal_counts
+
+
+def _same_either_way(marginal: Any, indices: list[int]) -> bool:
+    """Return whether ``marginal`` reads the same with its bits in the order of ``indices``.
+
+    ``marginal`` holds them in circuit order, the lowest index rightmost. A
+    ``Result``, or counts formatted with other bits between, is not compared.
+    """
+    if not isinstance(marginal, Mapping) or any(len(key) != len(indices) for key in marginal):
+        return False
+    ordered = sorted(indices)
+    width = len(indices)
+    asked = {
+        "".join(key[width - 1 - ordered.index(index)] for index in reversed(indices)): count
+        for key, count in marginal.items()
+    }
+    return asked == dict(marginal)
 
 
 def _join_data_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:

@@ -1,0 +1,28 @@
+{
+  "id": "p40",
+  "title": "if_test reads a classical bit before anything measures into it",
+  "group": "structure",
+  "symptom": "Buggy prints '01': the bit is still 0 at the if_test, so the X never runs. Fixed prints '11'.",
+  "requires": [
+    "aer"
+  ],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S16",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 8,
+        "line_contains": "with qc.if_test("
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

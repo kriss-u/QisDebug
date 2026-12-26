@@ -1,0 +1,26 @@
+{
+  "id": "p43",
+  "title": "QPY loads an inverted StatePreparation back as the forward one",
+  "group": "structure",
+  "symptom": "Buggy counts all four outcomes; fixed counts only 00. QPY does not store that a StatePreparation is inverted (Qiskit #17000).",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "S17",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 15,
+        "line_contains": "qpy.dump(qc, stream)"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

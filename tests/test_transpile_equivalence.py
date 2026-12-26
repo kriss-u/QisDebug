@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from _helpers import drop_cx, record_and_analyze, rules
 from qiskit import QuantumCircuit, transpile
+from qiskit.circuit import Parameter
 from qiskit.circuit.library import QFTGate
 from qiskit.providers.fake_provider import GenericBackendV2
 
@@ -196,3 +197,22 @@ def test_a_multi_controlled_gate_built_with_an_idle_helper_qubit_is_equivalent()
             qc.measure(3, 0)
         verdict = equivalence.compare(qc, transpile(qc, BasicSimulator()), BUDGET)
         assert isinstance(verdict, equivalence.Verdict) and verdict.equivalent, verdict
+
+
+def test_free_parameters_are_compared_at_fixed_values() -> None:
+    """A correct transpile of a parameterised circuit passes, and a broken one is reported."""
+    a, b = Parameter("a"), Parameter("b")
+    qc = QuantumCircuit(3)
+    qc.ry(a, 0)
+    qc.cx(0, 2)
+    qc.rz(2 * b + a, 2)
+    qc.cx(0, 2)
+    qc.rx(b.arcsin(), 1)
+    verdict = equivalence.compare(qc, transpile(qc, LINE, seed_transpiler=1), BUDGET)
+    assert isinstance(verdict, equivalence.Verdict) and verdict.equivalent
+    broken = qc.copy_empty_like()
+    for instruction in qc.data[:-1]:
+        broken.append(instruction)
+    verdict = equivalence.compare(qc, broken, BUDGET)
+    assert isinstance(verdict, equivalence.Verdict) and not verdict.equivalent
+    assert "fixed value given to each parameter" in verdict.difference

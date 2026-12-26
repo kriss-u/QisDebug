@@ -7,8 +7,8 @@ then writing the check that makes it pass. The corpus is not shipped in the
 wheel.
 
 The patterns use Qiskit's built-in `BasicSimulator`, `StatevectorEstimator`
-and `GenericBackendV2`, so they run without Aer. Only `n01_noisy_backend`
-needs `qiskit-aer`. All randomness is seeded, so every script prints the same
+and `GenericBackendV2`, so they run without Aer. The patterns whose
+`expected.json` requires `aer` also need `qiskit-aer`. All randomness is seeded, so every script prints the same
 output on every run.
 
 ## Layout
@@ -32,9 +32,9 @@ Each pattern's `group` is the group of checks meant to catch it (see
 
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
-| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, n01 |
-| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, p34, p35, p37, p38, n02, s01 |
-| `results` (C) | The user's own result lookups | p04, p22, p26, p29, p36 |
+| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, p39, p45, n01, n03 |
+| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, p34, p35, p37, p38, p40, p41, p43, p44, n02, s01 |
+| `results` (C) | The user's own result lookups | p04, p22, p26, p29, p36, p42 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
 
 Expectations-group bugs are wrong but valid circuits: the program does exactly what the
@@ -135,8 +135,16 @@ pass.
 | p36 | `Statevector(qc) != target` after `rx(pi)`: equal up to the phase -i, so the code adds an X and ends at \|0⟩ | C4 | warning |
 | p37 | An X gate renamed `slow_x` for its own noise: transpiling gives back the name `x`, so the noise never applies (Qiskit #14387) | S15 | warning |
 | p38 | A swapped Bell pair measured, then an `x`, and only transpiled, never run: the `x` can never change a result | S3 | warning |
+| p39 | The angle of a `cry` swept in an Aer Estimator PUB: Aer ignores it (qiskit-aer #2323), so every point reads 1 | P10 | problem |
+| p40 | An `if_test` placed before the `measure` it depends on: the bit is still 0, so its body never runs | S16 | problem |
+| p41 | `SparsePauliOp.assign_parameters([...])`: the values go to the terms in no fixed order (Qiskit #17823) | S6 | problem |
+| p42 | `marginal_counts(counts, [2, 0])` returns the counts of `[0, 2]` | C5 | warning |
+| p43 | An inverted `StatePreparation` saved with QPY loads back as the forward one (Qiskit #17000) | S17 | problem |
+| p44 | A gate of your own exported to OpenQASM 3 with its two parameters exchanged (Qiskit #17572) | S17 | problem |
+| p45 | p14's broken pass on a circuit whose angle is bound after transpiling | P5 | problem |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
+| n03 | A state preparation undone by its inverse: QPY loses the inverse, so qisdebug once reported it | | |
 | s01 | Token in `argv`, environment, a service call and a flagged line: must never appear in output | S1 | problem |
 
 Notes from building the corpus on qiskit 2.6.2:

@@ -16,18 +16,23 @@ import weakref
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypeVar
+
+from pydantic import BaseModel
 
 from .model import (
     Assertion,
     ComparisonNote,
     Coverage,
     Execution,
+    ExportNote,
     HookError,
     IgnoreComment,
     Lineage,
     Manifest,
+    MarginalNote,
     Op,
+    OperatorBinding,
     OpOrigin,
     ParamValue,
     PauliNote,
@@ -44,17 +49,32 @@ from .model import (
 
 MAX_HOOK_ERRORS = 50
 
-Observed = Read | StateRead | Use | Assertion | PauliNote | ComparisonNote | RenameNote
-# Each observed record's list in _Observed and the kind subscribers are told.
-FILED: dict[type, tuple[str, str]] = {
-    Read: ("reads", "read"),
-    StateRead: ("state_reads", "read"),
-    Use: ("uses", "use"),
-    Assertion: ("assertions", "assertion"),
-    PauliNote: ("paulis", "pauli"),
-    ComparisonNote: ("comparisons", "comparison"),
-    RenameNote: ("renames", "rename"),
+Observed = (
+    Read
+    | StateRead
+    | Use
+    | Assertion
+    | PauliNote
+    | ComparisonNote
+    | RenameNote
+    | OperatorBinding
+    | MarginalNote
+    | ExportNote
+)
+# The kind subscribers are told for each observed record.
+KINDS: dict[type, str] = {
+    Read: "read",
+    StateRead: "read",
+    Use: "use",
+    Assertion: "assertion",
+    PauliNote: "pauli",
+    ComparisonNote: "comparison",
+    RenameNote: "rename",
+    OperatorBinding: "operator_binding",
+    MarginalNote: "marginal",
+    ExportNote: "export",
 }
+Record = TypeVar("Record", bound=BaseModel)
 
 
 def new_id() -> str:
@@ -96,19 +116,16 @@ class ProgramRecord:
 class _Observed:
     """What the user's code did with circuits, results and operators: lookups, uses, assertions."""
 
-    reads: list[Read] = field(default_factory=list)
-    state_reads: list[StateRead] = field(default_factory=list)
-    uses: list[Use] = field(default_factory=list)
-    assertions: list[Assertion] = field(default_factory=list)
-    paulis: list[PauliNote] = field(default_factory=list)
-    comparisons: list[ComparisonNote] = field(default_factory=list)
-    renames: list[RenameNote] = field(default_factory=list)
+    records: dict[type, list[Any]] = field(default_factory=dict)
 
     def add(self, record: Observed) -> str:
-        """File ``record`` in its list and return its kind, for subscribers."""
-        attribute, kind = FILED[type(record)]
-        getattr(self, attribute).append(record)
-        return kind
+        """File ``record`` under its type and return its kind, for subscribers."""
+        self.records.setdefault(type(record), []).append(record)
+        return KINDS[type(record)]
+
+    def of(self, kind: type[Record]) -> list[Record]:
+        """Return the records of one type, in the order they were made."""
+        return list(self.records.get(kind, []))
 
 
 @dataclass
@@ -262,8 +279,9 @@ class Recorder:
         That is a counts key or statevector it read from a result, a circuit
         it handed on (``Statevector(qc)``), an expectation from an
         ``assert_*`` call, a Pauli whose phase may not be the one it meant, a
-        ``==`` that called equivalent objects different, or a standard gate
-        it renamed.
+        ``==`` that called equivalent objects different, a standard gate it
+        renamed, values it gave an operator as a list, a marginal it took, or
+        a circuit it wrote to a file format.
         """
         with self._lock:
             kind = self._state.observed.add(record)
@@ -272,7 +290,7 @@ class Recorder:
     def assertion_count(self) -> int:
         """Return how many assertions have been recorded."""
         with self._lock:
-            return len(self._state.observed.assertions)
+            return len(self._state.observed.of(Assertion))
 
     def hook_error(self, hook: str, error: BaseException) -> None:
         """Record an exception a hook swallowed, so the gap shows in coverage."""
@@ -331,13 +349,16 @@ class Recorder:
                 ops=ops,
                 transpiles=list(state.transpiles),
                 executions=list(state.executions),
-                reads=list(state.observed.reads),
-                state_reads=list(state.observed.state_reads),
-                uses=list(state.observed.uses),
-                paulis=list(state.observed.paulis),
-                comparisons=list(state.observed.comparisons),
-                renames=list(state.observed.renames),
-                assertions=list(state.observed.assertions),
+                reads=state.observed.of(Read),
+                state_reads=state.observed.of(StateRead),
+                uses=state.observed.of(Use),
+                paulis=state.observed.of(PauliNote),
+                comparisons=state.observed.of(ComparisonNote),
+                renames=state.observed.of(RenameNote),
+                operator_bindings=state.observed.of(OperatorBinding),
+                marginals=state.observed.of(MarginalNote),
+                exports=state.observed.of(ExportNote),
+                assertions=state.observed.of(Assertion),
                 ignores=list(ignores),
                 coverage=coverage,
             )

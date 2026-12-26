@@ -18,7 +18,9 @@ binding.
 * **S6** parameter values given as a list, where creation order differs
   from the alphabetical order Qiskit binds in (warning): to
   ``assign_parameters``, or in a Sampler or Estimator PUB
-  (``sampler.run([(qc, [1.0, 0.5])])``), which binds the same way
+  (``sampler.run([(qc, [1.0, 0.5])])``), which binds the same way. Given to
+  an operator (``SparsePauliOp.assign_parameters``) whose parameters the SDK
+  keeps in no fixed order, a list is a problem
 * **S12** an instruction added to a transpiled circuit by your circuit's
   qubit number, after transpiling moved that qubit (problem when the qubit
   it lands on holds none of your circuit's qubits, warning when it holds
@@ -430,6 +432,24 @@ def _positional_pubs(context: CheckContext, result: CheckResult) -> None:
         )
 
 
+def _operator_bindings(context: CheckContext, result: CheckResult) -> None:
+    """Add S6 for values given to an operator as a list its parameters have no fixed order for."""
+    for note in context.run.operator_bindings:
+        result.saw(note.at)
+        if note.fixed_order:
+            continue
+        message = (
+            "`assign_parameters` on an operator got its values as a list, but this Qiskit "
+            "keeps an operator's parameters in no fixed order, so which value goes to which "
+            f"parameter changes from run to run; this run used {note.order}"
+        )
+        detail = Detail(
+            next_step="Pass a dict `{parameter: value}`, so each value lands on its parameter.",
+            evidence={"binding_order": note.order},
+        )
+        result.findings.append(make_finding("S6", "problem", message, note.at, detail))
+
+
 def positional_binding(context: CheckContext) -> CheckResult:
     """S6: values bound by position in an order that differs from the parameters' creation."""
     result = CheckResult()
@@ -453,6 +473,7 @@ def positional_binding(context: CheckContext) -> CheckResult:
                 )
             )
     _positional_pubs(context, result)
+    _operator_bindings(context, result)
     return result
 
 

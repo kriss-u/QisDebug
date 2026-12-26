@@ -141,6 +141,10 @@ A bounded check is never reported as passing. The bounds come from running
 the pattern corpus on each Qiskit version, and the versions compared are
 the ones the run recorded, not the ones installed where it is analysed.
 
+The corpus was last run in full on Qiskit 2.0.3, 2.1.2, 2.2.3, 2.3.1, 2.4.0,
+2.5.2 and 2.6.3, and on Aer 0.17.2 and 0.18.4. Every check works on all of
+them except the one below.
+
 | Check | Works on | Why |
 | --- | --- | --- |
 | S10 | Qiskit 2.4 and later | QPY before Qiskit 2.4 cannot load a circuit that holds an `AncillaRegister` |

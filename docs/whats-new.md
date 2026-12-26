@@ -1,5 +1,23 @@
 # What's new
 
+## 1.8.1
+
+- **Values bound after transpiling no longer hide a run's source.** A sweep
+  often transpiles once and then runs `isa.assign_parameters(...)` for each
+  value. qisdebug lost track of the circuit you built there, so P1, P2 and
+  S7 did not check those runs, and P3 and P4 compared the circuit that ran
+  with itself. They now trace it back and give your circuit the same values
+  (patterns p45, p46 and p47). Binding a parameter to another parameter
+  still ends the trace.
+- **P3 and P4 also check a circuit whose transpile dropped a parameter**,
+  such as an `rz` just before a measurement.
+- **Gates added to a transpiled circuit before it is copied or bound count.**
+  After `isa.measure_all()`, a run of `isa.copy()` was compared with the
+  circuit before the measurements.
+- **S9 is quiet about the zero of a sweep.** At angle 0 the gates do nothing;
+  that is no fault when the same circuit does something at another angle.
+- Run files are schema 10. Older files still open, but lack the bound values.
+
 ## 1.8
 
 - **S2–S5 also read a circuit that was only transpiled.** They read only

@@ -6,7 +6,7 @@ without importing the registry that imports the rule modules.
 
 from __future__ import annotations
 
-import math
+import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -23,6 +23,7 @@ from ..model import (
     FindingTarget,
     Lineage,
     Op,
+    ParamValue,
     Program,
     Run,
     Severity,
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
     from ..adapter import Adapter
 
 ALIGNED_DERIVATIONS = frozenset({"copy", "assign_parameters"})
+SAME_CIRCUIT = ALIGNED_DERIVATIONS | {"transpile"}
 MAX_PLACES = 50
 
 Evidence = float | int | str | bool | None | list[str]
@@ -105,6 +107,25 @@ class CheckResult:
 Check = Callable[["CheckContext"], CheckResult]
 
 
+def _with_values(op: Op, values: Mapping[str, float]) -> Op:
+    """Return ``op`` with its named parameters given their values.
+
+    A parameter inside an expression cannot be evaluated without the SDK, so
+    its value is written after the expression.
+    """
+    params: list[ParamValue] = []
+    for param in op.params:
+        if isinstance(param, str) and param in values:
+            params.append(values[param])
+        elif isinstance(param, str):
+            used = [name for name in values if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", param)]
+            given = ", ".join(f"{name}={values[name]:g}" for name in used)
+            params.append(f"{param} ({given})" if given else param)
+        else:
+            params.append(param)
+    return op if params == op.params else op.model_copy(update={"params": params})
+
+
 class RunIndex:
     """Lookups over one run, built once per analysis."""
 
@@ -127,22 +148,47 @@ class RunIndex:
         self._resolved: dict[str, list[Op]] = {}
 
     def transpile_of(self, program_id: str | None) -> Transpile | None:
-        """Return the transpile that produced ``program_id``, looking through copies of its output.
+        """Return the transpile behind ``program_id``, through copies and binds of its output.
 
-        ``measure_all(inplace=False)`` and ``copy()`` on a transpiled circuit
-        run a copy of the transpile's output, which still ran what was
-        transpiled.
+        ``measure_all(inplace=False)``, ``copy()`` and ``assign_parameters``
+        on a transpiled circuit run a circuit derived from the transpile's
+        output, which still ran what was transpiled.
         """
-        seen: set[str] = set()
+        edges = self._since_transpile(program_id)
+        if program_id is None or edges is None:
+            return None
+        return self.transpile_by_output[edges[-1].parent if edges else program_id]
+
+    def _since_transpile(self, program_id: str | None) -> list[Lineage] | None:
+        """Return the derivations from ``program_id`` back to a transpile's output, None if none."""
+        edges: list[Lineage] = []
         current = program_id
-        while current is not None and current not in seen:
-            transpile = self.transpile_by_output.get(current)
-            if transpile is not None:
-                return transpile
-            seen.add(current)
+        while current is not None and len(edges) <= len(self.parents):
+            if current in self.transpile_by_output:
+                return edges
             edge = self.parents.get(current)
-            current = edge.parent if edge is not None and edge.via == "copy" else None
+            if edge is None or not edge.same_gates:
+                return None
+            edges.append(edge)
+            current = edge.parent
         return None
+
+    def origin(self, program_id: str) -> str:
+        """Return the circuit ``program_id`` was copied, bound or transpiled from, however often."""
+        seen = {program_id}
+        edge = self.parents.get(program_id)
+        while edge is not None and edge.via in SAME_CIRCUIT and edge.parent not in seen:
+            program_id = edge.parent
+            seen.add(program_id)
+            edge = self.parents.get(program_id)
+        return program_id
+
+    def bound_since_transpile(self, item: ExecItem) -> dict[str, float]:
+        """Return the values given with ``assign_parameters`` to the transpiled circuit that ran."""
+        values: dict[str, float] = {}
+        for edge in self._since_transpile(item.program) or []:
+            values = edge.bound | values
+        return values
 
     def resolved_ops(self, program_id: str) -> list[Op]:
         """Return a program's ops with copied and bound ops attributed to their original lines."""
@@ -167,24 +213,41 @@ class RunIndex:
         """Return the built program behind an executed item and its ops as they were when it ran.
 
         For a transpiled circuit, or a copy of one, this is the transpile's
-        input at the version that was transpiled; otherwise the executed
-        program itself.
+        input at the version that was transpiled, with the values bound since
+        in its parameters; otherwise the executed program itself.
         """
         if item.program is None:
             return None
         transpile = self.transpile_of(item.program)
         if transpile is not None:
+            values = self.bound_since_transpile(item)
             ops = self.resolved_ops(transpile.input)
-            return transpile.input, [op for op in ops if op.index < transpile.input_version]
+            return transpile.input, [
+                _with_values(op, values) for op in ops if op.index < transpile.input_version
+            ]
         ops = self.resolved_ops(item.program)
         limit = item.version if item.version is not None else len(ops)
         return item.program, [op for op in ops if op.index < limit]
 
+    def ops_after_transpile(self, item: ExecItem) -> list[Op]:
+        """Return the instructions the program added to a transpiled circuit before it ran.
+
+        They may have been added to the circuit that ran, or to the one it
+        was copied or bound from.
+        """
+        versions = {item.program or "": item.version}
+        for edge in self._since_transpile(item.program) or []:
+            versions[edge.parent] = edge.parent_version
+        return [
+            op
+            for program, version in versions.items()
+            for op in self.ops.get(program, [])
+            if op.origin != "derived" and (version is None or op.index < version)
+        ]
+
     def added_after_transpile(self, item: ExecItem) -> bool:
         """Return whether the program added instructions to a transpiled circuit before it ran."""
-        limit = item.version if item.version is not None else math.inf
-        ops = self.ops.get(item.program or "", [])
-        return any(op.origin != "derived" and op.index < limit for op in ops)
+        return bool(self.ops_after_transpile(item))
 
     def submitted_items(self) -> list[tuple[Execution, int, ExecItem]]:
         """Return every item sent to run, whether or not its results came back."""
@@ -230,13 +293,20 @@ class CheckContext:
         """Return the bytes of the circuit as built behind an executed item.
 
         For a transpiled circuit that is the transpile's input, so a
-        transpiler or layout fault shows as a difference from it. When the
+        transpiler or layout fault shows as a difference from it, with the
+        values bound after transpiling bound in it too. When the
         program added instructions to the transpiled circuit itself (a
         ``measure_all()`` on the result, say), the input lacks them, so the
         circuit that ran is the one it built.
         """
         transpile = self._built_from(item)
-        return transpile.input_b64 if transpile is not None else item.circuit_b64
+        if transpile is None or transpile.input_b64 is None:
+            return item.circuit_b64
+        if item.circuit_b64 is None:
+            return transpile.input_b64
+        values = self.index.bound_since_transpile(item)
+        bound = self.adapter.bound_as(transpile.input_b64, values, item.circuit_b64)
+        return bound if isinstance(bound, str) else transpile.input_b64
 
     def built_program(self, item: ExecItem) -> Program | None:
         """Return the program whose bytes :meth:`built_bytes` gives, with its registers."""

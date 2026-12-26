@@ -21,10 +21,13 @@ from __future__ import annotations
 
 import functools
 import inspect
+import math
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence, ValuesView
 from types import FrameType
 from typing import Any
+
+import numpy as np
 
 from ...core import patches
 from ...core.model import LineageVia, Use
@@ -32,6 +35,8 @@ from . import Reentry, active
 
 _probe = {"hits": 0}
 _circuit_class: dict[str, Any] = {}
+
+REREADABLE = (Sequence, ValuesView, np.ndarray)
 
 DERIVATIONS: tuple[tuple[str, LineageVia], ...] = (
     ("copy", "copy"),
@@ -188,16 +193,16 @@ def _derivation_factory(via: LineageVia) -> Callable[[Callable[..., Any]], Calla
             # Fast frame access; inspect.stack() reads every frame's source.
             frame = sys._getframe(1)  # pylint: disable=protected-access
             with Reentry():
+                details = {}
+                if via == "assign_parameters":
+                    # Read before the call: bound in place, the circuit has no parameters left.
+                    with context.recorder.suspended():
+                        details = _binding_details(signature, self, args, kwargs)
                 with context.recorder.suspended():
                     result = original(self, *args, **kwargs)
                 try:
                     site = context.append_site(self, frame)
                     if site is not None:
-                        details = (
-                            _binding_details(signature, self, args, kwargs)
-                            if via == "assign_parameters"
-                            else {}
-                        )
                         child = result if result is not None and hasattr(result, "data") else None
                         if child is not None:
                             context.derive(self, child, via, site, **details)
@@ -302,15 +307,48 @@ def _instance_call_factory(via: LineageVia) -> Callable[[Callable[..., Any]], _S
 def _binding_details(
     signature: inspect.Signature, circuit: Any, args: tuple[Any, ...], kwargs: dict[str, Any]
 ) -> dict[str, Any]:
-    """Return whether ``assign_parameters`` got a positional sequence, and Qiskit's bind order."""
+    """Return how ``assign_parameters`` was called: by position or not, Qiskit's order, the values.
+
+    This runs before the user's call, so it raises nothing.
+    """
     try:
         values = signature.bind(circuit, *args, **kwargs).arguments.get("parameters")
-    except TypeError:
+        parameters = list(circuit.parameters)
+        return {
+            "positional_binding": not isinstance(values, Mapping),
+            "parameter_order": [str(p.name) for p in parameters],
+            "parameter_values": _numbers(parameters, values),
+        }
+    except Exception:  # a call Qiskit itself refuses, or a mapping or sequence of the user's own
         return {}
-    return {
-        "positional_binding": not isinstance(values, Mapping),
-        "parameter_order": [str(getattr(p, "name", p)) for p in getattr(circuit, "parameters", [])],
-    }
+
+
+def _numbers(parameters: list[Any], values: Any) -> list[float | None] | None:
+    """Return the number given to each of ``parameters``, or None if any was not a real number.
+
+    A mapping may be keyed by a parameter, its name or a whole vector; a
+    parameter it leaves out is None. Only containers known to give their
+    values again are read: reading an iterator here, even one with a length,
+    would leave the user's call nothing to read.
+    """
+    if not isinstance(values, Mapping):
+        if not isinstance(values, REREADABLE) or len(values) != len(parameters):
+            return None
+        given = {p.name: value for p, value in zip(parameters, values)}
+    else:
+        given = {}
+        for key, value in values.items():
+            if hasattr(key, "params"):
+                if not isinstance(value, REREADABLE):
+                    return None
+                given.update({p.name: v for p, v in zip(key.params, value)})
+            else:
+                given[getattr(key, "name", key)] = value
+    try:
+        found = [None if p.name not in given else float(given[p.name]) for p in parameters]
+    except (TypeError, ValueError, RuntimeError):  # an expression, or a complex number
+        return None
+    return found if all(n is None or math.isfinite(n) for n in found) else None
 
 
 def reached_by_gate_methods(circuit_cls: Any) -> bool:

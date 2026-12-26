@@ -34,8 +34,9 @@ SUFFIX = ".qdrun"
 # ``Backend.noise_gates``, ``ExecItem.positional_binding`` and
 # ``parameter_order``, and ``paulis``, ``comparisons`` and ``renames``, and
 # schema 9 the optional ``ExecItem.observables_shape``, ``bindings_shape`` and
-# ``precision``, and ``operator_bindings``, ``marginals`` and ``exports``.
-READABLE_SCHEMAS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, SCHEMA_VERSION})
+# ``precision``, and ``operator_bindings``, ``marginals`` and ``exports``, and
+# schema 10 the optional ``Lineage.parameter_values``.
+READABLE_SCHEMAS = frozenset({1, 2, 3, 4, 5, 6, 7, 8, 9, SCHEMA_VERSION})
 SCHEMA_1_RULES = {
     "R1": "S1", "R2": "S2", "R3": "S3", "R4": "S4", "R5": "S5", "R6": "S6", "R7": "S7",
     "R8": "P1", "R9": "P2", "A1": "P3", "A2": "P4", "C1": "C1", "D1": "E1",

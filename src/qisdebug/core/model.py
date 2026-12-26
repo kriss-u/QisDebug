@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 Severity = Literal["problem", "warning"]
 Group = Literal["structure", "pipeline", "results", "expectations"]
@@ -160,7 +160,12 @@ class Program(ProgramSpec):
 
 
 class Lineage(_Model):
-    """A program derived from another one."""
+    """A program derived from another one.
+
+    ``parameter_values`` are the numbers ``assign_parameters`` gave the
+    parameters in ``parameter_order``, None for one it left free. The list
+    itself is None when a value was not a number (another parameter, say).
+    """
 
     child: str
     parent: str
@@ -170,6 +175,18 @@ class Lineage(_Model):
     other: str | None = None
     positional_binding: bool | None = None
     parameter_order: list[str] | None = None
+    parameter_values: list[float | None] | None = None
+
+    @property
+    def same_gates(self) -> bool:
+        """Whether the child is the parent's gates again: a copy, or bound to known numbers."""
+        return self.via == "copy" or self.parameter_values is not None
+
+    @property
+    def bound(self) -> dict[str, float]:
+        """The number each parameter this derivation bound was given."""
+        pairs = zip(self.parameter_order or [], self.parameter_values or [])
+        return {name: value for name, value in pairs if value is not None}
 
 
 class Op(_Model):

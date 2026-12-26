@@ -71,11 +71,8 @@ def _install_objects(
     return objects.install(compared, instruction_cls, standard)
 
 
-class QiskitAdapter:
-    """Implements :class:`qisdebug.core.adapter.Adapter` for Qiskit."""
-
-    name = "qiskit"
-    sdk_package = "qiskit"
+class QiskitRecording:
+    """Implements :class:`qisdebug.core.adapter.Recording`: hooks and live Qiskit circuits."""
 
     def __init__(self) -> None:
         """Start with nothing installed."""
@@ -178,27 +175,6 @@ class QiskitAdapter:
         """Return the installed Qiskit version."""
         return distribution_version("qiskit")
 
-    def bounds(self) -> Bounds:
-        """Return the Qiskit versions each bounded check works on, from ``bounds.json``."""
-        return _bounds()
-
-    def exact_distribution(
-        self, circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
-    ) -> dict[str, float] | Skip:
-        """Return a recorded circuit's exact outcome distribution, keyed like Qiskit counts."""
-        return shadow.exact_distribution(circuit_b64, parameter_values, budget)
-
-    def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
-        """Return the Qiskit-specific checks (S7-S11, S14, S16, P2, P5, P10)."""
-        return [
-            *checks.CHECKS,
-            *state_checks.CHECKS,
-            *ancillas.CHECKS,
-            *names.CHECKS,
-            *conditions.CHECKS,
-            *estimates.CHECKS,
-        ]
-
     def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
         """Return the program behind ``circuit``, its length and QPY bytes, while recording."""
         context = hooks.CONTEXT
@@ -216,6 +192,47 @@ class QiskitAdapter:
             return convert.qpy_b64(circuit)
         with hooks.Reentry(), context.recorder.suspended():
             return convert.qpy_b64(circuit)
+
+    def extras(self) -> dict[str, str]:
+        """Return versions of optional Qiskit packages that are installed."""
+        found = {}
+        for name in ("qiskit-aer", "qiskit-ibm-runtime"):
+            version = distribution_version(name)
+            if version is not None:
+                found[name] = version
+        return found
+
+
+class QiskitAdapter(QiskitRecording):
+    """Implements :class:`qisdebug.core.adapter.Adapter` for Qiskit."""
+
+    name = "qiskit"
+    sdk_package = "qiskit"
+
+    def bounds(self) -> Bounds:
+        """Return the Qiskit versions each bounded check works on, from ``bounds.json``."""
+        return _bounds()
+
+    def exact_distribution(
+        self, circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
+    ) -> dict[str, float] | Skip:
+        """Return a recorded circuit's exact outcome distribution, keyed like Qiskit counts."""
+        return shadow.exact_distribution(circuit_b64, parameter_values, budget)
+
+    def bound_as(self, circuit_b64: str, values: dict[str, float], ran_b64: str) -> str | Skip:
+        """Return a transpile's input with the parameters that were bound in ``ran_b64`` bound."""
+        return shadow.bound_as(circuit_b64, values, ran_b64)
+
+    def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
+        """Return the Qiskit-specific checks (S7-S11, S14, S16, P2, P5, P10)."""
+        return [
+            *checks.CHECKS,
+            *state_checks.CHECKS,
+            *ancillas.CHECKS,
+            *names.CHECKS,
+            *conditions.CHECKS,
+            *estimates.CHECKS,
+        ]
 
     def load_circuit_file(self, path: Path) -> str:
         """Read a QPY or OpenQASM file and return its circuit as base64 QPY."""
@@ -275,15 +292,6 @@ class QiskitAdapter:
     def draw_text(self, circuit_b64: str, upto: int | None) -> str | Skip:
         """Return Qiskit's text drawing of a prefix, unfolded."""
         return shadow.draw_text(circuit_b64, upto)
-
-    def extras(self) -> dict[str, str]:
-        """Return versions of optional Qiskit packages that are installed."""
-        found = {}
-        for name in ("qiskit-aer", "qiskit-ibm-runtime"):
-            version = distribution_version(name)
-            if version is not None:
-                found[name] = version
-        return found
 
 
 @cache

@@ -502,12 +502,10 @@ def _whole_circuit_calls(ops: list[Op], width: int) -> set[int]:
 
 def _added_ops(context: CheckContext, item: ExecItem, width: int) -> list[Op]:
     """Return the instructions the program added to a transpiled circuit before it ran."""
-    recorded = context.index.ops.get(item.program or "", [])
-    limit = item.version if item.version is not None else len(recorded)
     ops = [
         op
-        for op in recorded
-        if op.origin != "derived" and op.index < limit and op.name not in IGNORED_AFTER_TRANSPILE
+        for op in context.index.ops_after_transpile(item)
+        if op.name not in IGNORED_AFTER_TRANSPILE
     ]
     whole = _whole_circuit_calls(ops, width)
     return [op for op in ops if op.call not in whole]
@@ -560,11 +558,11 @@ def transpiled_qubit_moved(context: CheckContext) -> CheckResult:
         for op in _added_ops(context, item, program.num_qubits):
             result.saw(op.at)
             moved = _moved_qubit(op, transpile.layout)
-            where = (item.program or "", op.call)
+            where = (op.program, op.call)
             if moved is None or where in reported:
                 continue
             reported.add(where)
-            result.findings.append(_moved_finding(item.program or "", op, moved))
+            result.findings.append(_moved_finding(op.program, op, moved))
     return result
 
 

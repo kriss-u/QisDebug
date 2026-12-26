@@ -30,6 +30,7 @@ generic value tells the circuits apart.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
@@ -156,11 +157,16 @@ def compare(
     return _simulate(left, right, placed, budget)
 
 
+def fixed_values(names: Iterable[str]) -> dict[str, float]:
+    """Return one fixed value for each parameter name, the same on every analysis."""
+    ordered = sorted(set(names))
+    drawn = np.random.default_rng(SEED).uniform(*PARAMETER_RANGE, size=len(ordered))
+    return dict(zip(ordered, drawn.tolist()))
+
+
 def _with_values(source: Any, transpiled: Any) -> tuple[Any, Any]:
     """Return both circuits with each free parameter given one fixed value, matched by name."""
-    names = sorted({p.name for circuit in (source, transpiled) for p in circuit.parameters})
-    drawn = np.random.default_rng(SEED).uniform(*PARAMETER_RANGE, size=len(names))
-    values = dict(zip(names, drawn.tolist()))
+    values = fixed_values(p.name for circuit in (source, transpiled) for p in circuit.parameters)
 
     def bound(circuit: Any) -> Any:
         return circuit.assign_parameters({p: values[p.name] for p in circuit.parameters})

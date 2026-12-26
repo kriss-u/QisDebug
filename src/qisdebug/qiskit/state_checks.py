@@ -8,8 +8,9 @@
   in ``|0⟩`` are the usual cause, so a circuit of single-qubit gates alone
   (a ``z`` on ``|0⟩`` shown on purpose) is not reported. Neither is one
   input of several: when the program also ran the same gates after ``x``
-  gates that prepare another input, the all-zeros case is meant, and
-  neither is a circuit run on a unitary simulator, where the unitary is
+  gates that prepare another input, the all-zeros case is meant. Neither is
+  one value of a sweep: the same gates with other angles did change the
+  state. Neither is a circuit run on a unitary simulator, where the unitary is
   what the program reads.
 * **S11** a gate's ``ctrl_state`` is never met on any run, while the same
   state read in the other direction is (warning). ``ctrl_state`` strings
@@ -211,14 +212,26 @@ def _idle_candidate(instructions: list[Instruction], prepared: set[Body]) -> lis
     return gates
 
 
+def _gates_only(instructions: list[Instruction], gates: list[int]) -> Body:
+    """Return the names and qubits of ``gates``: what a sweep's circuits share."""
+    return tuple((instructions[p].name, tuple(instructions[p].qubits)) for p in gates)
+
+
+def _first_line(execution: Execution, first: Op | None) -> SourceLoc | None:
+    """Return the line of the circuit's first gate, or of the run when it was not recorded."""
+    return first.at if first is not None else execution.at
+
+
 def _idle_finding(
     execution: Execution,
-    program: str,
-    at: SourceLoc | None,
+    first: tuple[str, Op | None],
     instructions: list[Instruction],
     gates: list[int],
 ) -> Finding:
-    """Return the S9 finding for a circuit whose ``gates`` leave the state unchanged."""
+    """Return the S9 finding for a circuit whose ``gates`` leave the state unchanged.
+
+    ``first`` is the circuit and the recorded op of its first gate.
+    """
     cause = (
         ", each controlled by a qubit still in |0⟩"
         if all(_controlled(instructions[p].name) for p in gates)
@@ -232,10 +245,10 @@ def _idle_finding(
         related=[loc for loc in (execution.at,) if loc],
         next_step="Prepare the qubits first (an `h` or `x` on the controls), "
         "or check which qubits the gates act on.",
-        target=FindingTarget(program=program, op_start=gates[0], op_end=gates[-1]),
+        target=FindingTarget(program=first[0], op_start=gates[0], op_end=gates[-1]),
         evidence={"gates": len(gates)},
     )
-    return make_finding("S9", "warning", message, at, detail)
+    return make_finding("S9", "warning", message, _first_line(execution, first[1]), detail)
 
 
 def idle_circuit(context: CheckContext) -> CheckResult:
@@ -243,18 +256,24 @@ def idle_circuit(context: CheckContext) -> CheckResult:
     result = CheckResult()
     ran = list(circuits_ran(context))
     prepared = _other_inputs(ran)
+    idle: list[tuple[Body, Finding]] = []
+    working: set[Body] = set()
     for execution, item, data, instructions in ran:
         gates = _idle_candidate(instructions, prepared)
         if gates is None or _reads_unitary(execution):
             continue
-        program, first = op_at(context, item, gates[0])
-        at: SourceLoc | None = first.at if first else execution.at
-        result.saw(at)
+        first = op_at(context, item, gates[0])
+        result.saw(_first_line(execution, first[1]))
         changed, skipped = _changes(context, data, gates)
         if skipped is not None:
             result.skipped.append(skipped)
-        elif not changed:
-            result.findings.append(_idle_finding(execution, program, at, instructions, gates))
+            continue
+        body = _gates_only(instructions, gates)
+        if changed:
+            working.add(body)
+        else:
+            idle.append((body, _idle_finding(execution, first, instructions, gates)))
+    result.findings.extend(found for body, found in idle if body not in working)
     return result
 
 

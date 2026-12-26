@@ -222,7 +222,7 @@ def _item(context: HookContext, circuit: Any, at: Any, shots: int | None) -> Exe
     program_id = context.ensure_program(circuit, at)
     with context.recorder.suspended():
         circuit_b64 = convert.qpy_b64(circuit)
-    source = _transpile_source(context, program_id)
+    source = context.recorder.transpile_source(program_id)
     return ExecItem(
         program=program_id,
         version=context.recorder.version(program_id),
@@ -230,17 +230,6 @@ def _item(context: HookContext, circuit: Any, at: Any, shots: int | None) -> Exe
         circuit_b64=circuit_b64,
         shots=shots,
     )
-
-
-def _transpile_source(context: HookContext, program_id: str) -> str | None:
-    """Return the program transpiled into ``program_id``, looking through copies of it."""
-    current: str | None = program_id
-    while current is not None:
-        source = context.recorder.parent_of(current, "transpile")
-        if source is not None:
-            return source
-        current = context.recorder.parent_of(current, "copy")
-    return None
 
 
 def _backend_wrapper(original: Callable[..., Any]) -> Callable[..., Any]:

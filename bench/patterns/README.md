@@ -32,8 +32,8 @@ Each pattern's `group` is the group of checks meant to catch it (see
 
 | Group | Source of the oracle | Patterns |
 | --- | --- | --- |
-| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, p39, p45, n01, n03 |
-| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, p34, p35, p37, p38, p40, p41, p43, p44, n02, s01 |
+| `pipeline` (P) | Built vs executed: what ran differs from what was built | p08, p09, p14, p16, p20, p23, p24, p25, p39, p45, p46, n01, n03 |
+| `structure` (S) | Structure rules that need run-time facts | p01, p02, p03, p05, p06, p07, p10, p17, p18, p19, p21, p27, p28, p30, p31, p32, p33, p34, p35, p37, p38, p40, p41, p43, p44, p47, n02, s01 |
 | `results` (C) | The user's own result lookups | p04, p22, p26, p29, p36, p42 |
 | `expectations` (E) | An expectation supplied by an assertion, a baseline or an agent | p11, p12, p13, p15 |
 
@@ -141,7 +141,9 @@ pass.
 | p42 | `marginal_counts(counts, [2, 0])` returns the counts of `[0, 2]` | C5 | warning |
 | p43 | An inverted `StatePreparation` saved with QPY loads back as the forward one (Qiskit #17000) | S17 | problem |
 | p44 | A gate of your own exported to OpenQASM 3 with its two parameters exchanged (Qiskit #17572) | S17 | problem |
-| p45 | p14's broken pass on a circuit whose angle is bound after transpiling | P5 | problem |
+| p45 | p14's broken pass on a circuit whose angle is bound after transpiling | P5, P3 | problem |
+| p46 | A sweep that binds a circuit transpiled before its last gates were added | P1 | problem |
+| p47 | A sweep that binds a transpiled circuit, with an observable not mapped to it | S7 | problem |
 | n01 | Correct circuit on a noisy backend: must be `skipped`, not a problem | | |
 | n02 | Intentional mid-circuit measure and reset: must stay quiet | | |
 | n03 | A state preparation undone by its inverse: QPY loses the inverse, so qisdebug once reported it | | |

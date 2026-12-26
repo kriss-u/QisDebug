@@ -1,0 +1,26 @@
+{
+  "id": "p46",
+  "title": "A sweep binds a circuit transpiled before its last gates were added",
+  "group": "pipeline",
+  "symptom": "Buggy reads qubit 1 as 0 at every angle; fixed reads 1 in all 100 shots.",
+  "requires": [],
+  "symptom_kind": "differs",
+  "buggy": {
+    "script": "buggy.py",
+    "expect": [
+      {
+        "rule": "P1",
+        "severity": "problem",
+        "file": "buggy.py",
+        "line": 17,
+        "line_contains": "backend.run(bound"
+      }
+    ],
+    "allow": []
+  },
+  "fixed": {
+    "script": "fixed.py",
+    "expect": [],
+    "allow": []
+  }
+}

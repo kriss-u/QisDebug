@@ -91,15 +91,8 @@ class InstallReport(BaseModel):
     missing: list[str] = Field(default_factory=list)
 
 
-class Adapter(Protocol):
-    """What the core needs from an SDK adapter.
-
-    ``sdk_package`` is the distribution whose version ``sdk_version``
-    reports, the name a bound on the SDK uses.
-    """
-
-    name: str
-    sdk_package: str
+class Recording(Protocol):
+    """What an adapter does in the user's process, with live circuits."""
 
     def install(self, recorder: Recorder, locator: SourceLocator, config: Config) -> InstallReport:
         """Install the SDK's hooks so they feed ``recorder``."""
@@ -117,6 +110,25 @@ class Adapter(Protocol):
         """Return versions of optional SDK packages present (for example a simulator)."""
         raise NotImplementedError
 
+    def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
+        """Return the program behind a live circuit, its length and bytes; None if not a circuit."""
+        raise NotImplementedError
+
+    def serialize(self, circuit: object) -> str | None:
+        """Return a live circuit as base64 bytes, or None if it cannot be serialized."""
+        raise NotImplementedError
+
+
+class Adapter(Recording, Protocol):
+    """What the core needs from an SDK adapter.
+
+    ``sdk_package`` is the distribution whose version ``sdk_version``
+    reports, the name a bound on the SDK uses.
+    """
+
+    name: str
+    sdk_package: str
+
     def bounds(self) -> Bounds:
         """Return the package versions each bounded check works on, for this SDK."""
         raise NotImplementedError
@@ -127,16 +139,17 @@ class Adapter(Protocol):
         """Return the exact outcome distribution of a circuit, keyed as the SDK's counts are."""
         raise NotImplementedError
 
+    def bound_as(self, circuit_b64: str, values: dict[str, float], ran_b64: str) -> str | Skip:
+        """Return a transpile's input with the parameters bound since its transpile bound too.
+
+        ``ran_b64`` is the circuit that ran: a parameter still free in it
+        stays free. One it lacks and ``values`` does not name was dropped by
+        the transpiler, so no value of it matters, and it gets a fixed one.
+        """
+        raise NotImplementedError
+
     def checks(self) -> list[tuple[str, Callable[[CheckContext], CheckResult]]]:
         """Return the SDK-specific checks, as ``(rule id, check)`` pairs."""
-        raise NotImplementedError
-
-    def track(self, circuit: object, at: SourceLoc | None) -> Tracked | None:
-        """Return the program behind a live circuit, its length and bytes; None if not a circuit."""
-        raise NotImplementedError
-
-    def serialize(self, circuit: object) -> str | None:
-        """Return a live circuit as base64 bytes, or None if it cannot be serialized."""
         raise NotImplementedError
 
     def load_circuit_file(self, path: Path) -> str:

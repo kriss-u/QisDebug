@@ -259,6 +259,15 @@ class Recorder:
                     return edge.parent
         return None
 
+    def transpile_source(self, program_id: str) -> str | None:
+        """Return the program transpiled into ``program_id``, looking through copies and binds."""
+        with self._lock:
+            edges = {edge.child: edge for edge in self._state.lineage}
+        edge = edges.get(program_id)
+        while edge is not None and edge.same_gates:
+            edge = edges.get(edge.parent)
+        return edge.parent if edge is not None and edge.via == "transpile" else None
+
     def add_transpile(self, record: Transpile) -> Transpile:
         """Record a pass-manager run; the caller may keep filling in ``record``."""
         with self._lock:

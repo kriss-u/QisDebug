@@ -147,6 +147,34 @@ def gate_usage(
 
 
 @_serialised
+def bound_as(circuit_b64: str, values: dict[str, float], ran_b64: str) -> str | Skip:
+    """Return a circuit with each parameter that is no longer free in ``ran_b64`` bound.
+
+    Parameters are matched by name. One that ``values`` does not name was
+    dropped by the transpiler and gets a fixed value, as in P5.
+    """
+    return _bound_as(circuit_b64, tuple(sorted(values.items())), ran_b64)
+
+
+@lru_cache(maxsize=CACHED_CIRCUITS)
+def _bound_as(
+    circuit_b64: str, values: tuple[tuple[str, float], ...], ran_b64: str
+) -> str | Skip:
+    circuit, ran = _load(circuit_b64), _load(ran_b64)
+    if isinstance(circuit, Skip):
+        return circuit
+    if isinstance(ran, Skip):
+        return ran
+    free = {p.name for p in ran.parameters}
+    settled = [p for p in circuit.parameters if p.name not in free]
+    if not settled:
+        return circuit_b64
+    fixed = equivalence.fixed_values(p.name for p in settled) | dict(values)
+    bound = convert.qpy_b64(circuit.assign_parameters({p: fixed[p.name] for p in settled}))
+    return bound if bound is not None else Skip(reason="the bound circuit could not be stored")
+
+
+@_serialised
 def exact_distribution(
     circuit_b64: str, parameter_values: list[list[float]] | None, budget: Budget
 ) -> dict[str, float] | Skip:

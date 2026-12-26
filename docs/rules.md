@@ -45,7 +45,7 @@ Every view lists findings and coverage under these group names:
 | [S4 Overwritten classical bit](rules/S4.md) | A classical bit is measured into twice before anything reads the first result. | warning | p07 |
 | [S5 Measured qubit never touched](rules/S5.md) | A measured qubit got no gate while the qubits measured with it all did. | warning | p05 |
 | [S6 Parameters bound by position](rules/S6.md) | A list of values given to `assign_parameters` or in a Sampler or Estimator PUB binds in name order, not the order the parameters were created; given to a SparsePauliOp, in no fixed order. | problem / warning | p02, p28, p41 |
-| [S7 Observable not mapped to the layout](rules/S7.md) | An Estimator observable was not mapped with `apply_layout` after transpiling moved qubits. | problem | p10 |
+| [S7 Observable not mapped to the layout](rules/S7.md) | An Estimator observable was not mapped with `apply_layout` after transpiling moved qubits. | problem | p10, p47 |
 | [S8 Reset of an entangled qubit](rules/S8.md) | A `reset` on a qubit entangled with others acts like measuring it, so their superposition is lost. | warning | p17 |
 | [S9 Circuit that does nothing](rules/S9.md) | No gate before the first measurement changes the state, so every shot reads all zeros. | warning | p18 |
 | [S10 Ancilla not uncomputed](rules/S10.md) | An AncillaRegister qubit is still entangled with qubits a later gate makes interfere, so it had to be returned to |0⟩ first. | problem | p21 |
@@ -61,9 +61,9 @@ Every view lists findings and coverage under these group names:
 
 | Rule | What it reports | Severity | Pattern |
 | --- | --- | --- | --- |
-| [P1 Gates added after transpile](rules/P1.md) | The transpiled copy that ran lacks gates added to its source circuit afterwards. | problem | p08 |
+| [P1 Gates added after transpile](rules/P1.md) | The transpiled copy that ran lacks gates added to its source circuit afterwards. | problem | p08, p46 |
 | [P2 Transpiled for a different backend](rules/P2.md) | A circuit transpiled for one backend ran on a backend with a different target. | problem / warning | p09 |
-| [P3 Impossible or unlikely counts](rules/P3.md) | An ideal backend returned an outcome the built circuit cannot produce (P3), or counts far less likely than shot noise allows (P4). | problem | none (n01 for the skip) |
+| [P3 Impossible or unlikely counts](rules/P3.md) | An ideal backend returned an outcome the built circuit cannot produce (P3), or counts far less likely than shot noise allows (P4). | problem | p45 (n01 for the skip) |
 | [P4 Counts that do not fit the circuit](rules/P4.md) | The counts are far less likely than shot noise allows under the exact probabilities. | warning | none |
 | [P5 Transpiled circuit does something else](rules/P5.md) | The circuit a transpile returned does not do what the circuit it was given does (compared from the all-zeros start, up to global phase and layout). | problem | p14, p20, p45 |
 | [P6 Gates added after the run](rules/P6.md) | Gates added to a circuit after it last ran never ran; its results come from the circuit without them. | warning | p16 |

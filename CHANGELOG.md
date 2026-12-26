@@ -6,6 +6,15 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.8.1 (2026-12-26)
+
+### Bug Fixes
+
+- Trace a run bound after transpiling back to its source circuit
+  ([#22](https://github.com/kriss-u/QisDebug/pull/22),
+  [`679f042`](https://github.com/kriss-u/QisDebug/commit/679f042dc273e1b5b91bfae8970348bdbe55bd7f))
+
+
 ## v1.8.0 (2026-12-26)
 
 ### Continuous Integration

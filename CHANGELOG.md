@@ -6,6 +6,30 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.8.0 (2026-12-26)
+
+### Continuous Integration
+
+- Skip tests a run already passed on the same file tree
+  ([#18](https://github.com/kriss-u/QisDebug/pull/18),
+  [`00cd247`](https://github.com/kriss-u/QisDebug/commit/00cd247b1c2832ffad5d26dcba353fbe544fa53c))
+
+### Features
+
+- Check Estimator values, early conditions, exports and swept transpiles
+  ([#20](https://github.com/kriss-u/QisDebug/pull/20),
+  [`12c7628`](https://github.com/kriss-u/QisDebug/commit/12c76283c406f34ff63d51879bc1a99605c17424))
+
+- S2-S5 also read a measured circuit that was only transpiled
+  ([#19](https://github.com/kriss-u/QisDebug/pull/19),
+  [`aba1463`](https://github.com/kriss-u/QisDebug/commit/aba14635b18e9a7f1ad5766399b9a44c084132ef))
+
+### Testing
+
+- Run the pattern corpus on Qiskit 2.0 to 2.6 ([#21](https://github.com/kriss-u/QisDebug/pull/21),
+  [`75f00cf`](https://github.com/kriss-u/QisDebug/commit/75f00cfe070078975f1189f4a7606b9f1f9a2e92))
+
+
 ## v1.7.1 (2026-12-12)
 
 ### Bug Fixes

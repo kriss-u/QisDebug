@@ -23,9 +23,11 @@ import functools
 import inspect
 import math
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence, ValuesView
 from types import FrameType
 from typing import Any
+
+import numpy as np
 
 from ...core import patches
 from ...core.model import LineageVia, Use
@@ -33,6 +35,8 @@ from . import Reentry, active
 
 _probe = {"hits": 0}
 _circuit_class: dict[str, Any] = {}
+
+REREADABLE = (Sequence, ValuesView, np.ndarray)
 
 DERIVATIONS: tuple[tuple[str, LineageVia], ...] = (
     ("copy", "copy"),
@@ -323,17 +327,20 @@ def _numbers(parameters: list[Any], values: Any) -> list[float | None] | None:
     """Return the number given to each of ``parameters``, or None if any was not a real number.
 
     A mapping may be keyed by a parameter, its name or a whole vector; a
-    parameter it leaves out is None. An iterator is left alone: reading it
-    here would leave the user's call nothing to read.
+    parameter it leaves out is None. Only containers known to give their
+    values again are read: reading an iterator here, even one with a length,
+    would leave the user's call nothing to read.
     """
     if not isinstance(values, Mapping):
-        if not hasattr(values, "__len__") or len(values) != len(parameters):
+        if not isinstance(values, REREADABLE) or len(values) != len(parameters):
             return None
         given = {p.name: value for p, value in zip(parameters, values)}
     else:
         given = {}
         for key, value in values.items():
             if hasattr(key, "params"):
+                if not isinstance(value, REREADABLE):
+                    return None
                 given.update({p.name: v for p, v in zip(key.params, value)})
             else:
                 given[getattr(key, "name", key)] = value

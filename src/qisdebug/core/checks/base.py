@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from ..adapter import Adapter
 
 ALIGNED_DERIVATIONS = frozenset({"copy", "assign_parameters"})
+SAME_CIRCUIT = ALIGNED_DERIVATIONS | {"transpile"}
 MAX_PLACES = 50
 
 Evidence = float | int | str | bool | None | list[str]
@@ -172,6 +173,16 @@ class RunIndex:
             current = edge.parent
         return None
 
+    def origin(self, program_id: str) -> str:
+        """Return the circuit ``program_id`` was copied, bound or transpiled from, however often."""
+        seen = {program_id}
+        edge = self.parents.get(program_id)
+        while edge is not None and edge.via in SAME_CIRCUIT and edge.parent not in seen:
+            program_id = edge.parent
+            seen.add(program_id)
+            edge = self.parents.get(program_id)
+        return program_id
+
     def bound_since_transpile(self, item: ExecItem) -> dict[str, float]:
         """Return the values given with ``assign_parameters`` to the transpiled circuit that ran."""
         values: dict[str, float] = {}
@@ -291,11 +302,11 @@ class CheckContext:
         transpile = self._built_from(item)
         if transpile is None or transpile.input_b64 is None:
             return item.circuit_b64
-        values = self.index.bound_since_transpile(item)
-        if item.circuit_b64 is None or not (values or item.parameter_values):
+        if item.circuit_b64 is None:
             return transpile.input_b64
+        values = self.index.bound_since_transpile(item)
         bound = self.adapter.bound_as(transpile.input_b64, values, item.circuit_b64)
-        return bound if isinstance(bound, str) else None
+        return bound if isinstance(bound, str) else transpile.input_b64
 
     def built_program(self, item: ExecItem) -> Program | None:
         """Return the program whose bytes :meth:`built_bytes` gives, with its registers."""

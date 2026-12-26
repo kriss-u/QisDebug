@@ -9,8 +9,8 @@
   (a ``z`` on ``|0⟩`` shown on purpose) is not reported. Neither is one
   input of several: when the program also ran the same gates after ``x``
   gates that prepare another input, the all-zeros case is meant. Neither is
-  one value of a sweep: the same gates with other angles did change the
-  state. Neither is a circuit run on a unitary simulator, where the unitary is
+  one value of a sweep: the same circuit bound to other angles did change
+  the state. Neither is a circuit run on a unitary simulator, where the unitary is
   what the program reads.
 * **S11** a gate's ``ctrl_state`` is never met on any run, while the same
   state read in the other direction is (warning). ``ctrl_state`` strings
@@ -256,8 +256,8 @@ def idle_circuit(context: CheckContext) -> CheckResult:
     result = CheckResult()
     ran = list(circuits_ran(context))
     prepared = _other_inputs(ran)
-    idle: list[tuple[Body, Finding]] = []
-    working: set[Body] = set()
+    idle: list[tuple[tuple[str, Body], Finding]] = []
+    working: set[tuple[str, Body]] = set()
     for execution, item, data, instructions in ran:
         gates = _idle_candidate(instructions, prepared)
         if gates is None or _reads_unitary(execution):
@@ -268,12 +268,12 @@ def idle_circuit(context: CheckContext) -> CheckResult:
         if skipped is not None:
             result.skipped.append(skipped)
             continue
-        body = _gates_only(instructions, gates)
+        swept = (context.index.origin(first[0]), _gates_only(instructions, gates))
         if changed:
-            working.add(body)
+            working.add(swept)
         else:
-            idle.append((body, _idle_finding(execution, first, instructions, gates)))
-    result.findings.extend(found for body, found in idle if body not in working)
+            idle.append((swept, _idle_finding(execution, first, instructions, gates)))
+    result.findings.extend(found for swept, found in idle if swept not in working)
     return result
 
 

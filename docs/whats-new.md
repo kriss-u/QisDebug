@@ -1,6 +1,6 @@
 # What's new
 
-## 1.9
+## 1.8.1
 
 - **Values bound after transpiling no longer hide a run's source.** A sweep
   often transpiles once and then runs `isa.assign_parameters(...)` for each
@@ -15,7 +15,7 @@
   After `isa.measure_all()`, a run of `isa.copy()` was compared with the
   circuit before the measurements.
 - **S9 is quiet about the zero of a sweep.** At angle 0 the gates do nothing;
-  that is no fault when the same gates do something at another angle.
+  that is no fault when the same circuit does something at another angle.
 - Run files are schema 10. Older files still open, but lack the bound values.
 
 ## 1.8

@@ -222,3 +222,72 @@ def test_the_zero_of_a_sweep_is_not_an_idle_circuit(
                 _simulate(transpile(qc, basis_gates=BASIS).assign_parameters({A: angle}))
 
     assert rules(record_and_analyze(body)) == found
+
+
+class _SizedIterator:
+    """An iterator that knows its length, as some libraries' readers do."""
+
+    def __init__(self, values: list[float]) -> None:
+        self._values = list(values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+    def __iter__(self) -> _SizedIterator:
+        return self
+
+    def __next__(self) -> float:
+        if not self._values:
+            raise StopIteration
+        return self._values.pop(0)
+
+
+def test_values_that_can_be_read_once_are_left_for_the_users_call() -> None:
+    """Recording reads no iterator, on its own or as a vector's values, even one with a length."""
+    vector = ParameterVector("w", 2)
+    left: list[int] = []
+
+    def body() -> None:
+        qc = QuantumCircuit(1)
+        qc.rx(vector[0], 0)
+        qc.rz(vector[1], 0)
+        values: Any = _SizedIterator([1.0, 2.0])
+        left.append(qc.assign_parameters(values).num_parameters)
+        keyed: Any = {vector: _SizedIterator([1.0, 2.0])}
+        left.append(qc.assign_parameters(keyed).num_parameters)
+
+    edges = [edge for edge in record(body).lineage if edge.via == "assign_parameters"]
+    assert left == [0, 0]
+    assert [edge.parameter_values for edge in edges] == [None, None]
+
+
+def test_a_transpile_that_drops_every_parameter_is_still_compared() -> None:
+    """With nothing left to bind, the source's own parameters still get a value."""
+
+    def body() -> None:
+        qc = QuantumCircuit(1, 1)
+        qc.h(0)
+        qc.rz(A, 0)
+        qc.measure(0, 0)
+        isa = transpile(qc, BasicSimulator(), optimization_level=2)
+        assert not isa.parameters
+        _simulate(isa)
+
+    run = record_and_analyze(body)
+    assert run.findings == []
+    assert _compared(run), run.coverage.checks
+
+
+def test_a_working_circuit_does_not_hide_an_unrelated_idle_one() -> None:
+    """S9 is quiet only for values of one circuit, not for any circuit with like-named gates."""
+
+    def body() -> None:
+        swap = np.eye(4)[[0, 2, 1, 3]]
+        flip = np.eye(4)[[3, 1, 2, 0]]
+        for matrix in (swap, flip):
+            qc = QuantumCircuit(2, 2)
+            qc.unitary(matrix, [0, 1])
+            qc.measure([0, 1], [0, 1])
+            _simulate(qc)
+
+    assert rules(record_and_analyze(body)) == [("S9", "warning")]

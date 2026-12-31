@@ -6,6 +6,14 @@ from Conventional Commit messages; do not edit released sections by hand.
 
 <!-- version list -->
 
+## v1.8.2 (2026-12-31)
+
+### Bug Fixes
+
+- Build the docs for release tags again ([#23](https://github.com/kriss-u/QisDebug/pull/23),
+  [`f23c5d4`](https://github.com/kriss-u/QisDebug/commit/f23c5d427f9ffb2b94663a40131546daebc1ce07))
+
+
 ## v1.8.1 (2026-12-26)
 
 ### Bug Fixes

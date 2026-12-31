@@ -34,6 +34,7 @@ from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel
 
 from ..core.adapter import Amplitudes, Skip
@@ -284,7 +285,9 @@ def _trial(setup: _Setup, inputs: list[Amplitudes]) -> str:
     return ""
 
 
-def _clbit_distribution(state: Amplitudes, qubits: list[int], width: int) -> Amplitudes:
+def _clbit_distribution(
+    state: Amplitudes, qubits: list[int], width: int
+) -> NDArray[np.float64]:
     """Return the outcome probabilities of measuring ``qubits`` (in that order) of ``state``.
 
     Entry ``k`` is the probability that the measured bits, read with the
